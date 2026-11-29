@@ -51,7 +51,7 @@ const out = {
   levels: [],
   site: [],
   views: ex.views || [], // Revit perspective views: {name, eye:[x,y,z], dir:[x,y,z]} in metres
-  // furniture re-dressed by the viewer: {id, name, p:[x,y,z], ax:[x,y] (instance X axis in plan)}
+  // Furniture replacement metadata. Older exports omit kind.
   furniture: ex.furniture || []
 };
 for (const L of ex.levels) {
@@ -79,10 +79,24 @@ for (const L of ex.levels) {
   }
 }
 if (meshPath) {
-  out.mesh = await packMesh(JSON.parse(await readFile(meshPath, 'utf8')), `${OUT}/${slug}.bin`);
+  const mesh = JSON.parse(await readFile(meshPath, 'utf8'));
+  if (Array.isArray(mesh.visibleFurniture)) {
+    const visibleFurniture = new Set(mesh.visibleFurniture);
+    out.furniture = out.furniture.filter((f) => visibleFurniture.has(f.id));
+  }
+  out.mesh = await packMesh(mesh, `${OUT}/${slug}.bin`);
   out.mesh.file = `data/${slug}.bin`;
   // The real geometry replaces the rebuilt walls and site; rooms and slabs stay for labels and bounds.
-  out.levels.forEach((L) => { delete L.walls; });
+  out.levels.forEach((L) => {
+    L.doorOpenings = (L.walls || []).flatMap((wall) => {
+      const dx = wall.b[0] - wall.a[0], dy = wall.b[1] - wall.a[1], length = Math.hypot(dx, dy);
+      if (length < 0.1) return [];
+      const point = (t) => [wall.a[0] + t * dx / length, wall.a[1] + t * dy / length].map((n) => Math.round(n * 1000) / 1000);
+      return (wall.openings || []).filter((o) => o.type === 'door' && o.w > 0.35)
+        .map((o) => [point(o.at - o.w / 2), point(o.at + o.w / 2)]);
+    });
+    delete L.walls;
+  });
   delete out.site;
 }
 
@@ -147,7 +161,10 @@ async function packMesh(mesh, binPath) {
     if (!tris.length) continue;
     const wide = pos.length / 3 > 65535;
     buckets.push({
-      grp, ...(grp === 'leaf' ? {door: +door, hinge: +hinge} : {}), ...(grp === 'furn' && door ? {elem: +door} : {}), ...(lookKey && lookIndex.has(lookKey) ? {look: lookIndex.get(lookKey)} : {}), color: '#' + rgb.split(',').map((n) => (+n).toString(16).padStart(2, '0')).join(''),
+      grp, ...(grp === 'leaf' ? {door: +door, hinge: +hinge} : {}),
+      ...(grp === 'furn' && door ? {elem: +door, ...(hinge === 'fixture' ? {fixture: true} : {}),
+        ...(['casework', 'equipment'].includes(hinge) ? {sourceCategory: hinge} : {})} : {}),
+      ...(lookKey && lookIndex.has(lookKey) ? {look: lookIndex.get(lookKey)} : {}), color: '#' + rgb.split(',').map((n) => (+n).toString(16).padStart(2, '0')).join(''),
       opacity: Math.round(100 - +transp) / 100,
       pos: push(Int16Array.from(pos)), verts: pos.length / 3,
       idx: push(wide ? Uint32Array.from(tris) : Uint16Array.from(tris)), count: tris.length, wide
@@ -159,7 +176,9 @@ async function packMesh(mesh, binPath) {
   // origin is in viewer axes (x, z, -y), millimetres; the viewer re-centres it.
   // hinges: [x, y (m, model plan), sign (+1 = counter-clockwise seen from above), angle (rad)]
   console.log(`looks: ${looks.length}, textures copied: ${[...texIndex.values()].filter(Boolean).length}`);
-  return {origin, step, bytes: bin.length, buckets, doors: (mesh.doors || []).map((d) => d.hinges), looks};
+  return {origin, step, bytes: bin.length, buckets, doors: (mesh.doors || []).map((d) => d.hinges), looks,
+    ...(mesh.fixtureCategories ? {fixtureCategories: true} : {}),
+    ...(mesh.furnitureCategories ? {furnitureCategories: true} : {})};
 }
 
 const body = `/* NITAQ Showcase — ${out.project.name} (${out.project.ref || slug}).

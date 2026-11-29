@@ -1,0 +1,64 @@
+{
+  "sofa": {
+    "code": "NQ-FUR-001",
+    "file": "sofa.glb",
+    "bounds": [
+      2.8,
+      0.96,
+      0.83
+    ],
+    "bytes": 93804,
+    "triangles": 3900,
+    "materialSlots": [
+      "walnut",
+      "upholstery",
+      "linen",
+      "accent"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z"
+  },
+  "sectional": {
+    "code": "NQ-FUR-007",
+    "file": "sectional.glb",
+    "bounds": [
+      2.8,
+      1.9,
+      0.83
+    ],
+    "bytes": 100760,
+    "triangles": 4200,
+    "materialSlots": [
+      "walnut",
+      "upholstery",
+      "linen",
+      "accent"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z",
+    "mainDepth": 0.96,
+    "returnWidth": 0.98
+  },
+  "bed": {
+    "code": "NQ-FUR-020",
+    "file": "bed.glb",
+    "bounds": [
+      1.94,
+      2.2,
+      1.274
+    ],
+    "bytes": 121572,
+    "triangles": 5100,
+    "materialSlots": [
+      "walnut",
+      "upholstery",
+      "linen",
+      "accent"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z"
+  }
+}

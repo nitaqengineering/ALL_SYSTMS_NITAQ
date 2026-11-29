@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 # NITAQ Showcase — read rooms, floor slabs, walls, doors and windows from the open
 # Revit model and return them in the shape public/showcase/data/*.js expects (metres).
 # Read-only: run through the pyRevit agent (run_query). IronPython 2.7 and CPython.
@@ -172,19 +173,52 @@ for i, lv in enumerate(levels):
 # Furniture the viewer re-dresses as realistic pieces in the same layout: sofas and armchairs,
 # beds, tables and chairs. Each instance: names, insertion point and its X axis in plan (the
 # viewer reads the actual shape from the instance's own exported geometry).
-REDRESS = re.compile(r'sofa|couch|divano|poltrona|armchair|chair|sedia|bed|letto|table|tavolo|blocks_corner|entertainment|tv unit|plant|vase|foliage|bamboo|ficus|olive', re.I)
+FURNITURE_CATEGORIES = set(int(c) for c in (DB.BuiltInCategory.OST_Furniture,
+                                           DB.BuiltInCategory.OST_FurnitureSystems,
+                                           DB.BuiltInCategory.OST_GenericModel, DB.BuiltInCategory.OST_Casework))
+FURNITURE_NAMES = [
+    ('desk', r'\b(?:desk|scrivania|bureau|(?:dressing|vanity|study|office) table)s?\b|مكتب|تسريحة'),
+    ('plant', r'\b(?:potted plant|plant|foliage|ficus|olive tree|bamboo plant)s?\b|نبات|شجرة|زرع'),
+    ('tv', r'\b(?:entertainment unit|entertainment center|entertainment centre|tv unit|tv stand)\b|وحدة\s*(?:التلفزيون|تلفزيون)'),
+    ('seat', r'\b(?:sofa|couch|divano|poltrona|armchair|sectional|blocks corner)s?\b|كنب|أريكة|اريكة'),
+    ('bed', r'\b(?:bed|letto)s?\b|سرير'),
+    ('dining', r'\b(?:dining table|dining set|tavolo da pranzo|\d+ chairs?)\b|(?:طاولة|ترابيزة)\s*(?:طعام|سفرة)'),
+    ('chair', r'\b(?:chair|sedia|katakana|bar stool|barstool)s?\b|كرسي|كراسي'),
+    ('table', r'\b(?:table|tavolo|tavolino|coffee table|nightstand)s?\b|طاولة|ترابيزة|كومود'),
+]
+FURNITURE_NAMES = [(kind, re.compile(pattern, re.I | re.U)) for kind, pattern in FURNITURE_NAMES]
+FURNITURE_KEEP = re.compile(r'\b(?:chair rail|chair lift|bed frame component|flower bed|plant room|table lamp|tablecloth|vase|planter|(?:table|tv|bed|chair) (?:cover|mount|bracket)|bamboo (?:floor|panel|screen)|bunk bed|loft bed|sofa bed)\b', re.I)
+FURNITURE_KINDS = set(kind for kind, pattern in FURNITURE_NAMES)
+
+
+def furniture_kind(fi, name):
+    # Optional firm-standard field for families whose names are narrowly abbreviated.
+    for source in (fi, fi.Symbol):
+        for param in source.GetParameters('NITAQ_ShowcaseKind'):
+            value = (param.AsString() or '').strip().lower() if param.StorageType == DB.StorageType.String else ''
+            if value == 'original' or value in FURNITURE_KINDS:
+                return value
+    words = re.sub(r'[_-]+', ' ', name)
+    if FURNITURE_KEEP.search(words):
+        return 'original'
+    if re.search(r'\bbed\s*(?:side|side table)\b', words, re.I):
+        return 'table'
+    return next((kind for kind, pattern in FURNITURE_NAMES if pattern.search(words)), 'original')
+
+
 furniture = []
 for fi in DB.FilteredElementCollector(doc).OfClass(DB.FamilyInstance):
-    cat = fi.Category.Name if fi.Category else ''
-    if cat.strip() not in ('Furniture', 'Furniture Systems', 'Generic Models') or not isinstance(fi.Location, DB.LocationPoint):
+    if (not fi.Category or not fi.Symbol or eid(fi.Category) not in FURNITURE_CATEGORIES
+            or not isinstance(fi.Location, DB.LocationPoint)):
         continue
-    name = '%s %s' % (fi.Symbol.FamilyName, fi.Name)
-    if not REDRESS.search(name):
+    name = u'%s %s' % (fi.Symbol.FamilyName, fi.Name)
+    kind = furniture_kind(fi, name)
+    if kind == 'original' or (eid(fi.Category) == int(DB.BuiltInCategory.OST_Casework) and kind != 'desk'):
         continue
     t = fi.GetTotalTransform()
     pt = fi.Location.Point
     bb = fi.get_BoundingBox(None)
-    furniture.append({'id': eid(fi), 'name': ''.join([ch for ch in name if ord(ch) < 128])[:80],
+    furniture.append({'id': eid(fi), 'name': name[:120], 'kind': kind,
                       'p': [r3(pt.X), r3(pt.Y), r3(pt.Z)], 'ax': [round(t.BasisX.X, 4), round(t.BasisX.Y, 4)],
                       'bb': [r3(bb.Min.X), r3(bb.Min.Y), r3(bb.Min.Z), r3(bb.Max.X), r3(bb.Max.Y), r3(bb.Max.Z)] if bb else None})
 views = []

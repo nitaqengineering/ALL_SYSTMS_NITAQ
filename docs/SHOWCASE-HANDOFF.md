@@ -13,7 +13,7 @@
   - المشروع على حساب Supabase **منفصل** عن حساب المكتب، والمستخدم عمله مخصوص لروابط الملاك.
   - **مفيش MCP لحساب ده.** الشغل عليه من الداشبورد في المتصفح، والمستخدم مسجّل دخول هناك.
 - فيلا 4067 مرفوعة (version 2، المستخدم رفعها من زرار الريفت)، ورابط المالك شغّال على الموقع العام:
-  `https://nitaqengineering.github.io/ALL_SYSTMS_NITAQ/showcase/?v=villa-4067-42ah9arrc54f`
+  `https://nitaqengineering.github.io/ALL_SYSTMS_NITAQ/showcase/?v=<owner-token>`
 - **مفاتيح النشر المسجّلة:**
   - `Office admin PC`: جهاز المستخدم، والزرار عنده متثبّت.
   - `OMAR` و `MARWA`: ملفات التثبيت بتاعتهم في `dist/engineers/*.zip`، ولسه ما ثبّتوش.

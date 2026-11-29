@@ -13,6 +13,8 @@ import json
 
 FT_MM = 304.8
 OUT = inputs['out']
+furniture_kinds = inputs.get('furnitureKinds')
+visible_furniture = []
 
 # The model as a whole: the active 3D view when it is an ordinary (not camera) one, else the
 # default {3D} view, else any non-perspective 3D view. Camera views would crop the model.
@@ -25,16 +27,15 @@ SKIP = set(['Cameras', 'Lines', 'Curtain Wall Grids', 'Rooms', 'Areas', 'HVAC Zo
 FURN = set(['Furniture', 'Furniture Systems', 'Plumbing Fixtures', 'Casework', 'Specialty Equipment',
             'Parking', 'Planting', 'Entourage', 'Lighting Fixtures', 'Electrical Fixtures',
             'Generic Models'])  # loose decor (rugs, plants) in villa models
+FURN_IDS = set(int(c) for c in (DB.BuiltInCategory.OST_Furniture, DB.BuiltInCategory.OST_FurnitureSystems,
+                               DB.BuiltInCategory.OST_GenericModel))
 
 opts = DB.Options()
 opts.DetailLevel = DB.ViewDetailLevel.Medium
 opts.IncludeNonVisibleObjects = False
 
 DEFAULT = ((214, 210, 202), 0, '')
-REDRESS = re.compile(r'sofa|couch|divano|poltrona|armchair|chair|sedia|bed|letto|table|tavolo|blocks_corner|entertainment|tv unit|plant|vase|foliage|bamboo|ficus|olive', re.I)
-# Plants are rebuilt from their bounding box (a light olive tree), so their very heavy leaf
-# geometry is not exported at all.
-PLANT = re.compile(r'plant|vase|foliage|bamboo|ficus|olive', re.I)
+REDRESS = re.compile(r'sofa|couch|divano|poltrona|armchair|chair|sedia|bed|letto|table|tavolo|desk|scrivania|bureau|blocks_corner|entertainment|tv unit|plant|vase|foliage|bamboo|ficus|olive', re.I)
 mats = {}
 
 
@@ -325,6 +326,13 @@ for e in DB.FilteredElementCollector(doc, view.Id).WhereElementIsNotElementType(
     c = e.Category
     if c is None or c.CategoryType != DB.CategoryType.Model or c.Name in SKIP:
         continue
+    # The metadata export selects the same IDs for localized and office-specific families.
+    element_id = eid(e.Id)
+    kind = furniture_kinds.get(element_id) if furniture_kinds is not None else None
+    # Plants with valid replacement bounds can avoid exporting heavy source foliage.
+    if kind == 'plant':
+        visible_furniture.append(element_id)
+        continue
     geo = e.get_Geometry(opts)
     if geo is None:
         continue
@@ -332,12 +340,24 @@ for e in DB.FilteredElementCollector(doc, view.Id).WhereElementIsNotElementType(
     if c.Material is not None:
         fb = material(c.Material.Id, DEFAULT)
     # doors are their own group: the walk mode lets the visitor pass through them
-    grp = 'furn' if c.Name in FURN else 'door' if c.Name == 'Doors' else 'arch'
+    grp = 'furn' if c.Name in FURN or eid(c.Id) in FURN_IDS else 'door' if c.Name == 'Doors' else 'arch'
     # pieces the viewer re-dresses keep their own group, so it can read each one's shape and hide it
-    if grp == 'furn' and c.Name.strip() in ('Furniture', 'Furniture Systems', 'Generic Models') and isinstance(e, DB.FamilyInstance)             and REDRESS.search('%s %s' % (e.Symbol.FamilyName, e.Name)):
-        if PLANT.search('%s %s' % (e.Symbol.FamilyName, e.Name)):
-            continue
-        grp = 'furn:%d' % eid(e.Id)
+    category_id = eid(c.Id)
+    if category_id == int(DB.BuiltInCategory.OST_PlumbingFixtures):
+        grp = 'furn:%d:fixture' % element_id
+    elif category_id == int(DB.BuiltInCategory.OST_Casework):
+        grp = 'furn:%d:casework' % element_id
+    elif category_id in (int(DB.BuiltInCategory.OST_SpecialityEquipment), int(DB.BuiltInCategory.OST_LightingFixtures)):
+        grp = 'furn:%d:equipment' % element_id
+    elif kind:
+        grp = 'furn:%d' % element_id
+    elif (furniture_kinds is None and grp == 'furn'
+          and c.Name.strip() in ('Furniture', 'Furniture Systems', 'Generic Models')
+          and isinstance(e, DB.FamilyInstance) and e.Symbol
+          and isinstance(e.Location, DB.LocationPoint)):
+        name = u'%s %s' % (e.Symbol.FamilyName, e.Name)
+        if REDRESS.search(name):
+            grp = 'furn:%d' % element_id
     route = None
     if c.Name == 'Doors':
         hs = hinges_of(e)
@@ -345,6 +365,8 @@ for e in DB.FilteredElementCollector(doc, view.Id).WhereElementIsNotElementType(
         doors.append({'id': eid(e.Id), 'hinges': hs})
     n = walk(geo, grp, fb, route, surface_kind(e, c.Name))
     if n:
+        if kind:
+            visible_furniture.append(element_id)
         stats['elements'] += 1
         stats['tris'] += n
         stats['byCategory'][c.Name] = stats['byCategory'].get(c.Name, 0) + n
@@ -354,7 +376,10 @@ f = io.open(OUT, 'w', encoding='utf-8')
 f.write(u'{"view":%s,"buckets":{' % json.dumps(view.Name))
 for n, (k, b) in enumerate(buckets.items()):
     f.write(u'%s"%s":{"p":[%s],"i":[%s]}' % (u',' if n else u'', k, u','.join(map(str, b['p'])), u','.join(map(str, b['i']))))
-f.write(u'},"doors":%s,"looks":%s}' % (json.dumps(doors), json.dumps(looks)))
+f.write(u'},"doors":%s,"looks":%s,"fixtureCategories":true,"furnitureCategories":true' % (json.dumps(doors), json.dumps(looks)))
+if furniture_kinds is not None:
+    f.write(u',"visibleFurniture":%s' % json.dumps(visible_furniture))
+f.write(u'}')
 f.close()
 stats['doors'] = len(doors)
 stats['hingedLeaves'] = sum(len(d['hinges']) for d in doors)

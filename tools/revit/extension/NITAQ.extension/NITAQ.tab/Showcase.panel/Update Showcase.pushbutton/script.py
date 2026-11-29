@@ -61,7 +61,8 @@ try:
             f.write(text if isinstance(text, type(u'')) else text.decode('utf-8'))
         bar.title = u'تحديث العرض: قراءة المجسّم والفرش والأبواب…'
         bar.update_progress(2, 4)
-        stats = sc.run_export(doc, 'showcase_export_mesh.py', {'out': mesh_path})
+        kinds = {f['id']: f['kind'] for f in data['furniture'] if f['kind'] != 'plant' or f['bb']}
+        stats = sc.run_export(doc, 'showcase_export_mesh.py', {'out': mesh_path, 'furnitureKinds': kinds})
         bar.title = u'تحديث العرض: تجهيز العرض…'
         bar.update_progress(3, 4)
         config = os.path.join(work, slug + '.config.json')
