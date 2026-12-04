@@ -115,6 +115,9 @@
   // and furniture reads flat; with it each face of a piece is lit differently (form, depth), at no
   // cost and with no noise. Walk mode, daytime only.
   var keyLight = new THREE.DirectionalLight(0xFFF4E6, 0); keyLight.position.set(-0.55, 1, 0.35); scene.add(keyLight);
+  // Its counterpart from the opposite side, nearly as strong and as warm: light bounced round a room
+  // reaches every wall, so all the walls of a room read as one paint, only a touch apart.
+  var fillLight = new THREE.DirectionalLight(0xFFF1E2, 0); fillLight.position.set(0.45, 0.8, -0.55); scene.add(fillLight);
   var lamps = new THREE.Group(); lamps.visible = false; scene.add(lamps);
 
   var ground = new THREE.Mesh(new THREE.PlaneGeometry(SIZE * 8, SIZE * 8), new THREE.ShadowMaterial({ opacity: 0.16 }));
@@ -382,6 +385,7 @@
     upRay.set(camera.position, UPV); upRay.near = 0.05; upRay.far = 40;
     return upRay.intersectObjects(roofList, false).length === 0;
   }
+  var HEMI_SKY = new THREE.Color(0xD9E5F2);
   function dayLight(dt, snap) {
     if (S.night) { scene.fog.near = 25; scene.fog.far = 170; return; }
     outT -= dt;
@@ -389,7 +393,11 @@
     outAmt = snap ? outGoal : outAmt + (outGoal - outAmt) * (1 - Math.exp(-dt * 1.8));
     var o = outAmt;
     renderer.toneMappingExposure = 0.72 + (0.5 - 0.72) * o;
-    keyLight.intensity = 0.7 + (0.12 - 0.7) * o;
+    keyLight.intensity = 0.52 + (0.12 - 0.52) * o; fillLight.intensity = keyLight.intensity * 0.85;
+    // Under a roof the sun only reaches a room through its windows and lights one wall far brighter
+    // than the next (two paints, to the eye); indoors it is turned down so the even window light leads.
+    sun.intensity = 1.1 + (2.5 - 1.1) * o;
+    hemi.color.setRGB(1, 1, 1).lerp(HEMI_SKY, o); // neutral under a roof, sky blue only outdoors
     hemi.intensity = 0.14 + (0.24 - 0.14) * o;
     scene.fog.near = 70 - 15 * o; scene.fog.far = 300 - 60 * o;
   }
@@ -401,7 +409,7 @@
     if (MESH) {
       scene.environment = S.night ? ENV.night : ENV.day; paintSky();
       hemi.intensity = S.night ? 0.08 : (S.walk ? 0.14 : 0.22);
-      keyLight.intensity = S.walk && !S.night ? 0.75 : 0; sun.intensity = S.night ? 0.03 : (S.walk ? 2.5 : 1.35);
+      keyLight.intensity = S.walk && !S.night ? 0.75 : 0; fillLight.intensity = keyLight.intensity * 0.85; sun.intensity = S.night ? 0.03 : (S.walk ? 2.5 : 1.35);
       sun.color.set(S.walk && !S.night ? 0xFFE6C4 : 0xfff1dc); // warm afternoon sun against a blue sky fill
       if (S.walk && !S.night) { hemi.color.set(0xD9E5F2); hemi.groundColor.set(0xF2E6D6); } // sky above, light bouncing up from the floors
       else hemi.groundColor.set(0xcfc8bb);
