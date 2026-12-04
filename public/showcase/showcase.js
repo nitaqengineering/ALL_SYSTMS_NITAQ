@@ -4962,13 +4962,24 @@
     var r = F.r, du = r.u1 - r.u0, dv = r.v1 - r.v0, cu = (r.u0 + r.u1) / 2, cv = (r.v0 + r.v1) / 2;
     if (!F.backs.length) { var bm = -1; F.sides.forEach(function (st, s) { if (st.maxh > bm) { bm = st.maxh; F.backs = [s]; } }); }
     var BK = 0.18, plH = 0.1, seatTop = 0.38;
-    (occFrac(F.m, r, 0.15) > 0.8 ? [r] : seatCells(F, r, 1.2, 0.6)).forEach(function (q) { // walnut base with a gold inlay band
+    // an L or U run (seating Revit exported without an element comes as one piece) takes shorter mattresses, so every arm is covered
+    var whole = occFrac(F.m, r, 0.15) > 0.8, inner = innerRect(F, BK, 0), mats = seatCells(F, inner, whole ? 1.9 : 0.95, 0.75);
+    // Walnut base with a gold inlay band. Under an L or U run it follows the mattresses (each one
+    // carried back to the wall, under the back cushions), never cut on a grid of its own: a base
+    // cell no mattress covered stood out in front of the seat as a bare wooden step (4067, 2026-12-04).
+    (whole ? [r] : mats.map(function (q) {
+      var b = { u0: q.u0, u1: q.u1, v0: q.v0, v1: q.v1 }, e = 1e-6;
+      F.backs.forEach(function (sd) {
+        if (sd === 0 && q.u0 - inner.u0 < e) b.u0 = r.u0; if (sd === 1 && inner.u1 - q.u1 < e) b.u1 = r.u1;
+        if (sd === 2 && q.v0 - inner.v0 < e) b.v0 = r.v0; if (sd === 3 && inner.v1 - q.v1 < e) b.v1 = r.v1;
+      });
+      return b;
+    })).forEach(function (q) {
       var w = q.u1 - q.u0, d = q.v1 - q.v0, x = (q.u0 + q.u1) / 2, z = (q.v0 + q.v1) / 2;
       put(G, rboxGeo(w - 0.02 + 0.002, plH, d - 0.02 + 0.002, 0.008), mt.walnut || mt.wood, x, plH / 2, z);
       put(G, rboxGeo(w - 0.004, 0.012, d - 0.004, 0.002), mt.brass || mt.metal, x, plH - 0.03, z);
     });
-    // an L or U run (seating Revit exported without an element comes as one piece) takes shorter mattresses, so every arm is covered
-    seatCells(F, innerRect(F, BK, 0), occFrac(F.m, r, 0.15) > 0.8 ? 1.9 : 0.95, 0.75).forEach(function (q) { // piped seat mattresses
+    mats.forEach(function (q) { // piped seat mattresses
       var w = q.u1 - q.u0 - 0.012, d = q.v1 - q.v0 - 0.012, h = seatTop - plH, x = (q.u0 + q.u1) / 2, z = (q.v0 + q.v1) / 2;
       put(G, puffyGeo(w, h, d, 0.035, 0.008, 0.022, 0.008), mt.majSeat || mt.cushion, x, plH + h / 2, z);
       var y = seatTop - 0.018, pg = function (len) { return new THREE.CylinderGeometry(0.0065, 0.0065, len, 8); };
