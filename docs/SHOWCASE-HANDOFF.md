@@ -250,3 +250,17 @@ Revit (زرار pyRevit «تحديث العرض»)
 - **الألوان:** درجة ألوان زي السينما، الظل مايل للبارد والنور مايل للدافي مع منحنى فيلمي (`GRADE`)، وبعد FXAA فيه sharpen خفيف وdither ضد الـ banding (`FINISH`). الـ bloom شغال بالنهار كمان على الحاجات اللي منوّرة جدًا بس، وبيتقفل بالنهار على الأجهزة الضعيفة (لما الـ AO يتقفل).
 - **حيطة بلونين جوه الأوضة (اتصلحت 2026-12-04):** الدهان واحد (`#e8e0d2`)، بس الحيطة اللي الشمس جاية عليها من الشباك كانت بتنوّر أكتر بكتير من اللي جنبها، فالعين بتشوفهم لونين. الحل: الشمس تحت سقف بقت 1.1 بدل 2.5 (في `dayLight`، وبرا لسه 2.5)، و`fillLight` دافي من الناحية التانية بـ 0.85 من نور الشباك، ونور السما (`hemi`) محايد جوه وأزرق برا بس. اتجرّب كمان إن كل الحيطان تعمل ظل من الوشين (`shadowSide = DoubleSide`) وما فرقش، فاتشال.
 - **قاعدة جلسة المجلس (اتصلحت 2026-12-04):** في جلسة L أو U جاية من Revit قطعة واحدة، القاعدة الخشب كانت بتتقطع على شبكة لوحدها (1.2×0.6) غير شبكة المراتب (0.95×0.75)، فكان فيه حتة قاعدة من غير مرتبة طالعة لقدّام زي درجة خشب. دلوقتي القاعدة بتمشي تحت كل مرتبة وراجعة لحد الحيطة تحت مساند الضهر (`seatMajlis`).
+
+## WC and vanity to studied dimensions (2026-12-04)
+
+User feedback: the WC did not look real, the vanity was too wide, and the dimensions needed study.
+
+- **WC**: a rimless wall-hung pan, 36 cm wide and about 55 cm out from the wall. The seat is at 42 cm and the bowl is clear of the floor. The profile is a lathe (`WC_PAN`) scaled to an oval. The cistern is concealed: only a low china back and the brass flush plate at 1 m show. No tank-like box.
+- **Vanity**:
+  - Width is the basin plus 10 cm each side, clamped to 60–90 cm. It never goes into a side wall (`reach`, with the top's 1 cm overhang allowed for).
+  - Its edge keeps 40 cm clear of any WC's centre line on the same wall.
+  - Where the walls are tight, it slides off the basin's centre towards the open side; the bowl stays inside the top.
+  - Depth is 47 cm, or 40 cm where less than about 1.1 m is free in front.
+  - The mirror follows the vanity's width and offset.
+- **How it is built**: `replaceSanitary` runs over the pieces twice. The first pass only records where the WCs stand (`wcSpots`), so each vanity is sized knowing the WC beside it. Side effects are guarded with `scanning`.
+- **Debug**: `__walk.vanities()` gives each vanity's width, offset, depth and side limits; `__walk.sanitary()` gives the classified pieces.

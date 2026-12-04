@@ -1374,7 +1374,7 @@
     out.ok = Object.keys(out).every(function (key) { return !out[key].bad || !out[key].bad.length; });
     return out;
   }
-  if (/[?&]debug(&|$)/.test(location.search)) window.__walk = { audit: audit, planSkipped: function () { return planSkipped; }, idless: function () { return idlessLog; }, idlessMap: function (i) { var m = idlessLog[i].map; if (!m) return null; var rows = []; for (var j = 0; j < m.nv; j += 3) { var s = ""; for (var k = 0; k < m.nu; k += 3) { var h = m.H[k * m.nv + j]; s += h > 0.9 ? "#" : h > 0.6 ? "B" : h > 0.3 ? "s" : h > 0.02 ? "." : " "; } rows.push(s); } return rows.join("|"); }, rugs: function () { return rugLog; }, planTry: function (pid) { var e = planSkippedF.filter(function (x) { return x.pid === pid; })[0]; if (!e) return "none"; try { var p = planLiving(e.F); return p ? { s: p.s, c: p.c, Ls: p.Ls, dF: p.dF } : null; } catch (err) { return String(err) + " " + err.stack; } }, planSkippedF: function () { return planSkippedF.map(function (e) { return { pid: e.pid, R: e.F.R, blocked: e.F.blocked.filter(function (b) { return !b.keep; }), kept: e.F.blocked.filter(function (b) { return b.keep; }).length, sides: e.F.sides.map(function (sd) { return { a0: sd.a0, a1: sd.a1, k: sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join("") }; }) }; }); }, planGeo: function () { return { under: underCut.size, fixed: planCuts && planCuts.fixed.length, geo: planLooseGeo.map(function (e) { return [e.g.attributes.position.count, e.removed, e.g.index === e.cut, !!e.orig]; }) }; }, plan: function () { return planRooms.map(function (p) { return { name: p.name, level: p.level, R: p.F.R, O: [p.F.O.x + CX, -p.F.O.z + CY], A: [p.F.A.x, -p.F.A.z], y: p.F.y, sides: p.F.sides.map(function (sd) { return sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join(""); }), loose: p.loose, blocked: p.F.blocked, bed: p.plan.s != null ? { s: p.plan.s, c: p.plan.c, W: p.plan.W, stands: p.plan.stands } : null, hidden: p.hidden.length }; }); }, dining: function () { return diningDbg; }, chairs: function () { return chairLog.map(function (c) { var e = c.G.matrix.elements, p = new THREE.Vector3(c.u, 0, c.v).applyMatrix4(c.G.matrix), d = new THREE.Vector3(c.fu, 0, c.fv).transformDirection(c.G.matrix); return { elem: c.G.userData.elem, kind: c.G.userData.kind, x: +p.x.toFixed(2), z: +p.z.toFixed(2), fx: +d.x.toFixed(2), fz: +d.z.toFixed(2) }; }); }, W: W, mask: function (x, z, li) { var Z = zoneUniforms(), cv = Z.zoneMask.value.image, N = cv.height, px = Math.floor((x - Z.zoneB.value.x) / Z.zoneB.value.z * N + li * N), pz = Math.floor((z - Z.zoneB.value.y) / Z.zoneB.value.z * N); var d = cv.getContext('2d').getImageData(px, pz, 1, 1).data; return [d[0], d[1], d[2]]; }, wash: function () { return washSpots; }, probeAt: function (eye, at, nx, ny) { camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); hit.setFromCamera(new THREE.Vector2(nx, ny), camera); hit.near = 0; hit.far = 80; var h = hit.intersectObjects(scene.children, true).filter(function (x) { return x.object.isMesh && x.object.visible; })[0]; if (!h) return null; var b = h.object.userData.bk, lk = b && lookOf(b), o = h.object, g = ''; while (o) { for (var k in meshGroups) if (meshGroups[k] === o) g = k; o = o.parent; } return { grp: g, look: lk ? lk.name : null, li: b ? b.look : null, rev: b ? b.color : null, col: h.object.material.color ? '#' + h.object.material.color.getHexString() : null, kind: h.object.material.userData && h.object.material.userData.kind, n: [h.face.normal.x, h.face.normal.y, h.face.normal.z].map(function (v) { return +v.toFixed(2); }), y: +h.point.y.toFixed(2), d: +h.distance.toFixed(2) }; }, stepAt: function (x, z) { return stepAt(x, z); }, unpack: function (b) { return unpackModel(b); }, blockedAt: blockedAt, floorAt: floorAt, solids: function () { return solids; }, doors: function () { return leafPivots; }, place: function (x, z) { return placeWalker(x, z); }, scene: scene, groups: meshGroups, cx: CX, cy: CY, orbit: function (x, y, h, r, th, ph) { goal.t.copy(P(x, y, h)); goal.r = r; goal.th = th; goal.ph = ph; }, frame: function (eye, at) { if (S.walk !== lastWalkL && meshReady) { lastWalkL = S.walk; applyNight(); } if (sky) sky.visible = S.walk; mirrorGroup.visible = S.walk; renderer.setSize(1200, 800, false); camera.aspect = 1.5; applyLens(); sizeAO(); renderer.shadowMap.needsUpdate = true; camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); if (sky) skyFollow(); if (S.walk && MESH) dayLight(0, true); if (useAO()) composer.render(); else renderer.render(scene, camera); var url = renderer.domElement.toDataURL('image/jpeg', 0.85); resize(); return url; }, interior: function () { return { spots: spots, cove: coveGroup.children.map(function (c) { return c.count; }), finish: finishMeshes.map(function (f) { return f.kind; }) }; } };
+  if (/[?&]debug(&|$)/.test(location.search)) window.__walk = { audit: audit, planSkipped: function () { return planSkipped; }, idless: function () { return idlessLog; }, idlessMap: function (i) { var m = idlessLog[i].map; if (!m) return null; var rows = []; for (var j = 0; j < m.nv; j += 3) { var s = ""; for (var k = 0; k < m.nu; k += 3) { var h = m.H[k * m.nv + j]; s += h > 0.9 ? "#" : h > 0.6 ? "B" : h > 0.3 ? "s" : h > 0.02 ? "." : " "; } rows.push(s); } return rows.join("|"); }, rugs: function () { return rugLog; }, planTry: function (pid) { var e = planSkippedF.filter(function (x) { return x.pid === pid; })[0]; if (!e) return "none"; try { var p = planLiving(e.F); return p ? { s: p.s, c: p.c, Ls: p.Ls, dF: p.dF } : null; } catch (err) { return String(err) + " " + err.stack; } }, planSkippedF: function () { return planSkippedF.map(function (e) { return { pid: e.pid, R: e.F.R, blocked: e.F.blocked.filter(function (b) { return !b.keep; }), kept: e.F.blocked.filter(function (b) { return b.keep; }).length, sides: e.F.sides.map(function (sd) { return { a0: sd.a0, a1: sd.a1, k: sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join("") }; }) }; }); }, planGeo: function () { return { under: underCut.size, fixed: planCuts && planCuts.fixed.length, geo: planLooseGeo.map(function (e) { return [e.g.attributes.position.count, e.removed, e.g.index === e.cut, !!e.orig]; }) }; }, plan: function () { return planRooms.map(function (p) { return { name: p.name, level: p.level, R: p.F.R, O: [p.F.O.x + CX, -p.F.O.z + CY], A: [p.F.A.x, -p.F.A.z], y: p.F.y, sides: p.F.sides.map(function (sd) { return sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join(""); }), loose: p.loose, blocked: p.F.blocked, bed: p.plan.s != null ? { s: p.plan.s, c: p.plan.c, W: p.plan.W, stands: p.plan.stands } : null, hidden: p.hidden.length }; }); }, dining: function () { return diningDbg; }, chairs: function () { return chairLog.map(function (c) { var e = c.G.matrix.elements, p = new THREE.Vector3(c.u, 0, c.v).applyMatrix4(c.G.matrix), d = new THREE.Vector3(c.fu, 0, c.fv).transformDirection(c.G.matrix); return { elem: c.G.userData.elem, kind: c.G.userData.kind, x: +p.x.toFixed(2), z: +p.z.toFixed(2), fx: +d.x.toFixed(2), fz: +d.z.toFixed(2) }; }); }, W: W, mask: function (x, z, li) { var Z = zoneUniforms(), cv = Z.zoneMask.value.image, N = cv.height, px = Math.floor((x - Z.zoneB.value.x) / Z.zoneB.value.z * N + li * N), pz = Math.floor((z - Z.zoneB.value.y) / Z.zoneB.value.z * N); var d = cv.getContext('2d').getImageData(px, pz, 1, 1).data; return [d[0], d[1], d[2]]; }, wash: function () { return washSpots; }, vanities: function () { return vanityLog; }, sanitary: function () { return sanitaryLog; }, probeAt: function (eye, at, nx, ny) { camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); hit.setFromCamera(new THREE.Vector2(nx, ny), camera); hit.near = 0; hit.far = 80; var h = hit.intersectObjects(scene.children, true).filter(function (x) { return x.object.isMesh && x.object.visible; })[0]; if (!h) return null; var b = h.object.userData.bk, lk = b && lookOf(b), o = h.object, g = ''; while (o) { for (var k in meshGroups) if (meshGroups[k] === o) g = k; o = o.parent; } return { grp: g, look: lk ? lk.name : null, li: b ? b.look : null, rev: b ? b.color : null, col: h.object.material.color ? '#' + h.object.material.color.getHexString() : null, kind: h.object.material.userData && h.object.material.userData.kind, n: [h.face.normal.x, h.face.normal.y, h.face.normal.z].map(function (v) { return +v.toFixed(2); }), y: +h.point.y.toFixed(2), d: +h.distance.toFixed(2) }; }, stepAt: function (x, z) { return stepAt(x, z); }, unpack: function (b) { return unpackModel(b); }, blockedAt: blockedAt, floorAt: floorAt, solids: function () { return solids; }, doors: function () { return leafPivots; }, place: function (x, z) { return placeWalker(x, z); }, scene: scene, groups: meshGroups, cx: CX, cy: CY, orbit: function (x, y, h, r, th, ph) { goal.t.copy(P(x, y, h)); goal.r = r; goal.th = th; goal.ph = ph; }, frame: function (eye, at) { if (S.walk !== lastWalkL && meshReady) { lastWalkL = S.walk; applyNight(); } if (sky) sky.visible = S.walk; mirrorGroup.visible = S.walk; renderer.setSize(1200, 800, false); camera.aspect = 1.5; applyLens(); sizeAO(); renderer.shadowMap.needsUpdate = true; camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); if (sky) skyFollow(); if (S.walk && MESH) dayLight(0, true); if (useAO()) composer.render(); else renderer.render(scene, camera); var url = renderer.domElement.toDataURL('image/jpeg', 0.85); resize(); return url; }, interior: function () { return { spots: spots, cove: coveGroup.children.map(function (c) { return c.count; }), finish: finishMeshes.map(function (f) { return f.kind; }) }; } };
   window.addEventListener('keydown', function (e) {
     if (!S.walk || photoDialog.open || /input|textarea/i.test(e.target.tagName)) return;
     var k = e.key.toLowerCase();
@@ -1905,7 +1905,7 @@
   // Basins outside wet rooms (wash areas by the dining room, guest wash niches): the plan within
   // 0.9 m of each basin found by replaceSanitary joins the wet-room mask, so the wall behind it
   // is tiled like a bathroom. Ceramic vases and lamps are not basins and stay out.
-  var washSpots = [], sanitaryLog = [];
+  var washSpots = [], sanitaryLog = [], vanityLog = [];
   function maskWashAreas() {
     if (!washSpots.length) return;
     var Z = zoneUniforms(), cv = Z.zoneMask.value.image, c = cv.getContext('2d'), N = cv.height;
@@ -3164,13 +3164,16 @@
     var pieces = {};
     T.forEach(function (t, i) { if (t.chrome) return; var r = find(i), P = pieces[r] || (pieces[r] = { cls: t.cls, fixture: t.fixture, tris: [], x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9, z0: 1e9, z1: -1e9 }); P.tubNamed = P.tubNamed || t.tubNamed; P.tris.push(i); P.x0 = Math.min(P.x0, t.x0); P.x1 = Math.max(P.x1, t.x1); P.y0 = Math.min(P.y0, t.y0); P.y1 = Math.max(P.y1, t.y1); P.z0 = Math.min(P.z0, t.z0); P.z1 = Math.max(P.z1, t.z1); });
     var drop = {}, toBrass = {}, slabs = [], cutBoxes = []; // triangles moved to the original-only mesh / turned to brass
-    Object.keys(pieces).forEach(function (r) {
+    /* Two passes over the pieces: the first only finds the WCs (where each one stands), the second
+       builds, so a vanity is sized knowing the WC beside it. */
+    var scanning = true, wcSpots = [];
+    function doPiece(r) {
       var P = pieces[r], cx = (P.x0 + P.x1) / 2, cz = (P.z0 + P.z1) / 2, L = levelAt(P.y0 + 0.05), fy = L.elevation + (L._slabTop || 0);
       var dbg = {};
       if (!sanitaryZone(cx, P.y0 + 0.05, cz)) { dbg.r = 'room'; return; }
       var hy0 = P.y0 - fy, hy1 = P.y1 - fy;
-      if (P.cls === 'c' && Math.max(P.x1 - P.x0, P.z1 - P.z0, P.y1 - P.y0) < 0.35 && hy0 > 0.5) { P.tris.forEach(function (i) { toBrass[i] = 1; }); return; } // a small china fitting (mixer, tap): brushed brass
-      if ((P.fixture || P.tubNamed) && hy0 < 0.15 && hy1 > 0.4 && hy1 < 0.8 && Math.max(P.x1 - P.x0, P.z1 - P.z0) > 1.2) {
+      if (P.cls === 'c' && Math.max(P.x1 - P.x0, P.z1 - P.z0, P.y1 - P.y0) < 0.35 && hy0 > 0.5) { if (!scanning) P.tris.forEach(function (i) { toBrass[i] = 1; }); return; } // a small china fitting (mixer, tap): brushed brass
+      if (!scanning && (P.fixture || P.tubNamed) && hy0 < 0.15 && hy1 > 0.4 && hy1 < 0.8 && Math.max(P.x1 - P.x0, P.z1 - P.z0) > 1.2) {
         var sx = 0, sz = 0, nP = 0, cxx = 0, czz = 0, cxz = 0;
         P.tris.forEach(function (i) { T[i].pts.forEach(function (q) { sx += q.x; sz += q.z; nP++; }); }); sx /= nP; sz /= nP;
         P.tris.forEach(function (i) { T[i].pts.forEach(function (q) { var ax = q.x - sx, az = q.z - sz; cxx += ax * ax; czz += az * az; cxz += ax * az; }); });
@@ -3222,6 +3225,7 @@
       var pickF = frames.filter(function (f2) { return f2.k === 'wc'; })[0] || frames.filter(function (f2) { return f2.k === 'basin'; }).sort(function (p1, p2) { return p1.dist - p2.dist; })[0] || frames.sort(function (p1, p2) { return p1.dist - p2.dist; })[0];
       var F = pickF.F, X = pickF.X, O = pickF.O, W = pickF.W, Dp = pickF.Dp, xm = pickF.xm, kind = pickF.k, d0 = pickF.d0, d1 = pickF.d1;
       dbg.W = +W.toFixed(2); dbg.D = +Dp.toFixed(2); dbg.d0 = +pickF.d0.toFixed(2); dbg.h = [+hy0.toFixed(2), +hy1.toFixed(2)];
+      if (scanning) { if (kind === 'wc' && d0 <= 0.25) wcSpots.push(new THREE.Vector3(O.x + X.x * xm, fy, O.z + X.z * xm)); return; }
       if (pickF.d0 > 0.25) { dbg.r = 'far'; return; } // not against a wall
       if (P.cls === 'x' && kind !== 'wc') kind = ''; // from other furniture: only a WC is taken
       dbg.k = kind; sanitaryLog.push({ x: cx, z: cz, y: fy, kind: kind, W: W, D: Dp, h: [hy0, hy1], frames: frames.map(function (f2) { return f2.k || '-'; }).join('') });
@@ -3274,14 +3278,31 @@
           rc.set(po, new THREE.Vector3(0, -1, 0)); rc.far = 0.3;
           var hh = rc.intersectObjects(meshGroups.furn.children.length ? counterMeshes : [], false)[0]; if (hh && hh.point.y > P.y1 - 0.12) cTop = hh.point.y - fy;
         });
-        var counter = cTop != null || (hy0 > 0.55 && hy0 < 0.95 && Dp < 0.3), top = cTop != null ? cTop : counter ? hy0 : 0.84, Wv = Math.min(Math.max(W + 0.25, 0.7), 1.0);
-        if (!counter) mirrorOver(0, Wv - 0.05, top + 0.4, 0.8, true);
+        var counter = cTop != null || (hy0 > 0.55 && hy0 < 0.95 && Dp < 0.3), top = cTop != null ? cTop : counter ? hy0 : 0.84;
+        /* Vanity size, as a bathroom is planned: 60-90 cm wide (the basin plus 10 cm each side), never
+           into a side wall, and 40 cm clear from a WC's centre line to the vanity's edge (the WC's own
+           space); 47 cm deep, 40 where the room is too shallow to keep 60 cm clear in front. */
+        var bc = new THREE.Vector3(O.x + X.x * xm, fy, O.z + X.z * xm), capL = reach(X.clone().negate(), 0.6), capR = reach(X, 0.6);
+        wcSpots.forEach(function (s) {
+          if (Math.abs(s.y - fy) > 0.3) return;
+          var dx = (s.x - bc.x) * X.x + (s.z - bc.z) * X.z, dz = (s.x - bc.x) * F.x + (s.z - bc.z) * F.z;
+          if (dz < -0.15 || dz > 1.2 || Math.abs(dx) > 1.8) return;
+          if (dx > 0) capR = Math.min(capR, dx - 0.4); else capL = Math.min(capL, -dx - 0.4);
+        });
+        capL -= 0.01; capR -= 0.01; // the stone top overhangs the cabinet by 1 cm
+        var Wv = Math.max(0.5, Math.min(Math.min(Math.max(W + 0.2, 0.6), 0.9), capL + capR));
+        // centred on the basin when there is room, else slid towards the open side (the bowl stays inside the top)
+        var vx = Math.min(Math.max(0, Wv / 2 - capL), capR - Wv / 2);
+        vx = Math.max(-(Wv / 2 - 0.2), Math.min(Wv / 2 - 0.2, vx));
+        var Dv = reach(F, 1.5) + 0.3 < 1.1 ? 0.4 : 0.47;
+        vanityLog.push({ x: bc.x, z: bc.z, y: fy, Wv: Wv, Dv: Dv, vx: vx, capL: capL, capR: capR, W: W });
+        if (!counter) mirrorOver(vx, Wv - 0.05, top + 0.4, 0.8, true);
         if (!counter) { // floating walnut vanity with a Calacatta top
-          add(rboxGeo(Wv, 0.42, 0.47, 0.01), mt.walnut, 0, top - 0.02 - 0.21, 0.235);
-          add(rboxGeo(Wv - 0.06, 0.004, 0.01, 0.001), brass, 0, top - 0.24, 0.472); // brass reveal between the drawers
-          add(rboxGeo(Wv + 0.02, 0.02, 0.5, 0.004), mt.calacatta, 0, top - 0.01, 0.25);
+          add(rboxGeo(Wv, 0.42, Dv, 0.01), mt.walnut, vx, top - 0.02 - 0.21, Dv / 2);
+          add(rboxGeo(Wv - 0.06, 0.004, 0.01, 0.001), brass, vx, top - 0.24, Dv + 0.002); // brass reveal between the drawers
+          add(rboxGeo(Wv + 0.02, 0.02, Dv + 0.03, 0.004), mt.calacatta, vx, top - 0.01, (Dv + 0.03) / 2);
         }
-        var bz = counter ? Math.max(0.18, (d0 + d1) / 2) : 0.27;
+        var bz = counter ? Math.max(0.18, (d0 + d1) / 2) : Dv * 0.57;
         if (cTop != null) { // on an existing counter: a Calacatta top over the whole counter, the vessel and a brass mixer on it
           var cy0 = fy + cTop, here = Gp.matrix.clone(), inv = new THREE.Matrix4().copy(here).invert();
           function onCounter(lx, lz) { var w3 = new THREE.Vector3(lx, cTop + 0.1, lz).applyMatrix4(here); rc.set(w3, new THREE.Vector3(0, -1, 0)); rc.far = 0.16; var hh = rc.intersectObjects(counterMeshes, false)[0]; return hh && Math.abs(hh.point.y - cy0) < 0.03; }
@@ -3312,15 +3333,18 @@
         var lv = add(new THREE.CylinderGeometry(0.006, 0.006, 0.07, 10), brass, 0.03, top + 0.25, tz); lv.rotation.z = -1.1;
         // brass taps of the original fittings near this basin go with it
         T.forEach(function (t, i) { if (t.chrome && t.x1 - t.x0 < 0.25 && t.z1 - t.z0 < 0.25 && t.x1 > P.x0 - 0.15 && t.x0 < P.x1 + 0.15 && t.z1 > P.z0 - 0.15 && t.z0 < P.z1 + 0.15 && t.y0 > P.y0 - 0.05 && t.y1 < P.y1 + 0.35) drop[i] = 1; }); // its old taps (small parts only, never the mirror frame)
-      } else { // wall-hung WC, concealed cistern with a brass flush plate
-        add(rboxGeo(0.38, 0.34, 0.12, 0.03), china, 0, 0.24 + 0.17, 0.06);
-        add(new THREE.CylinderGeometry(0.175, 0.13, 0.3, 40), china, 0, 0.27, 0.33, 1, 1, 1.35);
-        add(new THREE.CylinderGeometry(0.182, 0.182, 0.025, 40), china, 0, 0.432, 0.335, 1, 1, 1.37); // seat and lid
+      } else { // wall-hung WC: a rimless pan 36 x 55 cm, seat at 42 cm, bowl clear of the floor; the cistern is
+        // concealed in the wall (only its brass flush plate shows, at 1 m), so nothing behind the pan stands above the seat
+        add(rboxGeo(0.3, 0.29, 0.17, 0.05), china, 0, 0.255, 0.085); // the pan's back against the wall
+        add(lathe('wcPan', WC_PAN), china, 0, 0.1, 0.3, 1, 1, 1.4); // the bowl, oval in plan
+        add(new THREE.CylinderGeometry(0.184, 0.184, 0.02, 48), china, 0, 0.41, 0.3, 1, 1, 1.4); // slim seat
+        add(new THREE.CylinderGeometry(0.178, 0.18, 0.016, 48), china, 0, 0.428, 0.295, 1, 1, 1.4); // closed lid
         add(rboxGeo(0.24, 0.16, 0.012, 0.01), brass, 0, 1.02, 0.006);
         add(rboxGeo(0.07, 0.1, 0.004, 0.006), mt.ink || brass, -0.045, 1.02, 0.014); add(rboxGeo(0.07, 0.1, 0.004, 0.006), mt.ink || brass, 0.045, 1.02, 0.014);
       }
       P.tris.forEach(function (i) { drop[i] = 1; });
-    });
+    }
+    Object.keys(pieces).forEach(doPiece); scanning = false; Object.keys(pieces).forEach(doPiece);
     // old taps on replaced counters: triangles wholly inside a basin's box move to the original-only mesh
     T.forEach(function (t, i) { if (t.chrome && cutBoxes.some(function (cb) { return cb.containsPoint(new THREE.Vector3(t.x0, t.y0, t.z0)) && cb.containsPoint(new THREE.Vector3(t.x1, t.y1, t.z1)); })) drop[i] = 1; });
     Object.keys(toBrass).forEach(function (i) { var t = T[i]; if (cutBoxes.some(function (cb) { return cb.containsPoint(new THREE.Vector3(t.x0, t.y0, t.z0)) && cb.containsPoint(new THREE.Vector3(t.x1, t.y1, t.z1)); })) { delete toBrass[i]; drop[i] = 1; } });
@@ -4792,6 +4816,7 @@
     if (!latheCache[key]) { var g = new THREE.LatheGeometry(prof.map(function (q) { return new THREE.Vector2(q[0], q[1]); }), 40); g.computeVertexNormals(); latheCache[key] = g; }
     return latheCache[key];
   }
+  var WC_PAN = [[0, 0], [0.1, 0], [0.135, 0.05], [0.163, 0.13], [0.178, 0.21], [0.184, 0.28], [0.176, 0.3], [0, 0.3]]; // radius, height (m)
   var VASES = {
     tall: [[0, 0], [0.06, 0], [0.075, 0.04], [0.085, 0.12], [0.07, 0.22], [0.035, 0.29], [0.03, 0.32], [0.036, 0.335], [0, 0.335]],
     round: [[0, 0], [0.05, 0], [0.095, 0.05], [0.105, 0.1], [0.085, 0.16], [0.045, 0.19], [0.04, 0.2], [0, 0.2]],
