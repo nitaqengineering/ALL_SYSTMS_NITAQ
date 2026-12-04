@@ -20,7 +20,7 @@
       built: 'المساحة المبنية م²', plot: 'مساحة الأرض م²', beds: 'غرف نوم', baths: 'حمامات',
       floors: 'طوابق', ft: 'قدم²', m: 'م²', cta: 'تواصل مع نطاق',
       hint: 'اسحب للدوران · العجلة للتقريب · اضغط على فراغ للتركيز',
-      walkHint: 'اسحب للنظر حولك · اضغط على الأرض للانتقال', inRoom: 'أنت في', share: 'مشاركة', hintT: 'اسحب للدوران · صباعين للتقريب والتحريك · اضغط مرتين للرجوع', walkHintT: 'الدائرة للمشي · اسحب للنظر حولك · صباعين للتقريب', blocked: 'الطريق مقفول من هنا', farTap: 'اقترب أكثر واضغط على الأرض', eyeH: 'ارتفاع النظر', lens: 'العدسة', pace: 'سرعة المشي', bob: 'حركة طبيعية للرأس', ao: 'ظلال واقعية (جودة عالية)', mUnit: 'م', mm: 'مم', ms: 'م/ث',
+      walkHint: 'WASD للمشي · Shift للجري · C للانحناء · M للخريطة · دبل كليك للتحكم بالماوس زي الألعاب', steps: 'أصوات الخطوات', mapN: 'ش', lockOn: 'الماوس للنظر · Esc للخروج', inRoom: 'أنت في', share: 'مشاركة', hintT: 'اسحب للدوران · صباعين للتقريب والتحريك · اضغط مرتين للرجوع', walkHintT: 'الدائرة للمشي · اسحب للنظر حولك · صباعين للتقريب', blocked: 'الطريق مقفول من هنا', farTap: 'اقترب أكثر واضغط على الأرض', eyeH: 'ارتفاع النظر', lens: 'العدسة', pace: 'سرعة المشي', bob: 'حركة طبيعية للرأس', ao: 'ظلال واقعية (جودة عالية)', mUnit: 'م', mm: 'مم', ms: 'م/ث',
       foot: 'المجسّم للتوضيح فقط. المساحات والأبعاد المعتمدة هي الواردة في المخططات الموقّعة.' },
     en: { k: 'Interactive viewing', sample: 'Sample model', night: 'Night', day: 'Day', lang: 'ع',
       rotate: 'Rotate', walk: 'Walk', doll: 'Dollhouse', plan: 'Floor plan', walls: 'Full walls', reset: 'Reset', furn: 'Furniture',
@@ -32,7 +32,7 @@
       built: 'Built-up m²', plot: 'Plot m²', beds: 'Bedrooms', baths: 'Bathrooms',
       floors: 'Floors', ft: 'ft²', m: 'm²', cta: 'Contact NITAQ',
       hint: 'Drag to rotate · scroll to zoom · click a space to focus',
-      walkHint: 'Drag to look around · click the floor to go there', inRoom: 'You are in', share: 'Share', hintT: 'Drag to rotate · two fingers to zoom and move · double tap to reset', walkHintT: 'Circle to walk · drag to look · pinch to zoom', blocked: 'The way is blocked here', farTap: 'Move closer and tap the floor', eyeH: 'Eye height', lens: 'Lens', pace: 'Walking speed', bob: 'Natural head motion', ao: 'Realistic shadows (high quality)', mUnit: 'm', mm: 'mm', ms: 'm/s',
+      walkHint: 'WASD to walk · Shift to run · C to crouch · M for the map · double-click for game-style mouse look', steps: 'Footsteps', mapN: 'N', lockOn: 'Mouse looks around · Esc to release', inRoom: 'You are in', share: 'Share', hintT: 'Drag to rotate · two fingers to zoom and move · double tap to reset', walkHintT: 'Circle to walk · drag to look · pinch to zoom', blocked: 'The way is blocked here', farTap: 'Move closer and tap the floor', eyeH: 'Eye height', lens: 'Lens', pace: 'Walking speed', bob: 'Natural head motion', ao: 'Realistic shadows (high quality)', mUnit: 'm', mm: 'mm', ms: 'm/s',
       foot: 'Model is illustrative. Approved areas and dimensions are those on the signed drawings.' }
   };
   var FLOOR = { living: 0xC8A57A, dining: 0xC8A57A, majlis: 0xB9905F, bedroom: 0xD2B48C,
@@ -41,7 +41,7 @@
 
   // Open on the lowest level that has rooms (the ground floor, not a basement).
   var firstRooms = D.levels.findIndex(function (l) { return l.rooms.length; });
-  var S = { lang: 'ar', night: false, level: Math.max(firstRooms, 0), full: false, furn: true, walk: false, finish: 'classic', ceil: 'spots', realFurn: true, doorWood: 'white', eye: 1.6, lens: 24, pace: 1.4, bob: true, ao: false, auto: false, sel: null, hover: null };
+  var S = { lang: 'ar', night: false, level: Math.max(firstRooms, 0), full: false, furn: true, walk: false, finish: 'classic', ceil: 'spots', realFurn: true, doorWood: 'white', eye: 1.6, lens: 24, pace: 1.4, bob: true, steps: true, ao: false, auto: false, sel: null, hover: null };
   var MESH = D.mesh; // real Revit geometry (see tools/revit/showcase_export_mesh.py)
   var T = function (k) { return STR[S.lang][k]; };
   var nm = function (o) { return S.lang === 'ar' ? (o.nameAr || o.name) : (o.name || o.nameAr); };
@@ -526,8 +526,8 @@
   // indoor walking pace, Shift doubles it. A stride is ~0.7 m: one head bob per step.
   var EYE = 1.6, CHEST = 1.2, RADIUS = 0.3, MAX_STEP = 0.35, STRIDE = 0.7;
   var W = { pos: new THREE.Vector3(), eye: new THREE.Vector3(), target: null, yaw: 0, pitch: 0.05, floor: 0, keys: {}, joy: [0, 0], turn: 0, glide: 0,
-    vel: new THREE.Vector3(), vy: 0, vp: 0.05, phase: 0, amp: 0, bobY: 0, bobX: 0 };
-  var hit = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), tmp = new THREE.Vector3(), org = new THREE.Vector3();
+    vel: new THREE.Vector3(), vy: 0, vp: 0.05, phase: 0, amp: 0, bobY: 0, bobX: 0, crouch: false, run: 0, lean: 0, lastStep: 0 };
+  var hitN = new THREE.Vector3(), hit = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), tmp = new THREE.Vector3(), org = new THREE.Vector3();
   var solids = [], backs = [];
   function colliders() {
     solids = []; backs = [];
@@ -558,6 +558,7 @@
         hit.far = far;
         if (back && back.distance - f.distance < 0.08) continue; // a door leaf or thin panel: pass through
       }
+      if (f.face) hitN.copy(f.face.normal).transformDirection(f.object.matrixWorld); else hitN.set(0, 0, 0);
       return f.distance;
     }
     return Infinity;
@@ -668,15 +669,20 @@
   };
   // Last pass, after FXAA: a light unsharp mask gives back the crispness FXAA takes, and a
   // one-level dither keeps smooth skies and walls free of colour banding.
+  // While walking (live: 1, photo export: 0) it also behaves like a real camera lens: a trace of
+  // colour fringing towards the frame's edges and a fine moving film grain.
   var FINISH = {
-    uniforms: { tDiffuse: { value: null }, texel: { value: new THREE.Vector2(1 / 1024, 1 / 1024) }, amt: { value: 0.35 } },
+    uniforms: { tDiffuse: { value: null }, texel: { value: new THREE.Vector2(1 / 1024, 1 / 1024) }, amt: { value: 0.35 }, live: { value: 0 }, time: { value: 0 } },
     vertexShader: GRADE.vertexShader,
-    fragmentShader: ['uniform sampler2D tDiffuse; uniform vec2 texel; uniform float amt; varying vec2 vUv;',
+    fragmentShader: ['uniform sampler2D tDiffuse; uniform vec2 texel; uniform float amt; uniform float live; uniform float time; varying vec2 vUv;',
       'float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }',
       'void main() { vec4 c = texture2D(tDiffuse, vUv);',
+      'vec2 dd = (vUv - 0.5) * dot(vUv - 0.5, vUv - 0.5) * 0.006 * live;',
+      'c.r = mix(c.r, texture2D(tDiffuse, vUv + dd).r, live); c.b = mix(c.b, texture2D(tDiffuse, vUv - dd).b, live);',
       'vec3 n = texture2D(tDiffuse, vUv + vec2(texel.x, 0.0)).rgb + texture2D(tDiffuse, vUv - vec2(texel.x, 0.0)).rgb +',
       '  texture2D(tDiffuse, vUv + vec2(0.0, texel.y)).rgb + texture2D(tDiffuse, vUv - vec2(0.0, texel.y)).rgb;',
-      'vec3 x = c.rgb + (c.rgb - n * 0.25) * amt + (h(gl_FragCoord.xy) - 0.5) * (1.5 / 255.0);',
+      'float g = h(gl_FragCoord.xy + fract(time) * 97.0) - 0.5; float lum = dot(c.rgb, vec3(0.3, 0.59, 0.11));',
+      'vec3 x = c.rgb + (c.rgb - n * 0.25) * amt + (h(gl_FragCoord.xy) - 0.5) * (1.5 / 255.0) + g * live * (5.0 / 255.0) * (1.0 - lum * 0.6);',
       'gl_FragColor = vec4(clamp(x, 0.0, 1.0), c.a); }'].join('\n')
   };
   // Bloom: at night the lamps; by day only what is truly bright (sun on glass and stone, windows
@@ -858,7 +864,7 @@
       name.textContent = c[1]; show();
       row.appendChild(name); row.appendChild(val); row.appendChild(inp); box.appendChild(row);
     });
-    [['bob', T('bob')], ['ao', T('ao')]].forEach(function (o) {
+    [['bob', T('bob')], ['steps', T('steps')], ['ao', T('ao')]].forEach(function (o) {
       var lab = document.createElement('label'), cb = document.createElement('input');
       lab.className = 'chk'; cb.type = 'checkbox'; cb.checked = S[o[0]];
       cb.onchange = function () { S[o[0]] = cb.checked; if (o[0] === 'ao') aoAuto = false; };
@@ -978,7 +984,7 @@
       var sy = Math.sin(W.yaw), cy = Math.cos(W.yaw);
       move.set(sy * fwd + cy * side, 0, -cy * fwd + sy * side);
       if (move.length() > 1) move.normalize();
-      move.multiplyScalar(S.pace * (W.keys.shift ? 2 : 1));
+      move.multiplyScalar(S.pace * (W.crouch ? 0.5 : W.keys.shift ? 2 : 1));
     } else if (W.target) {
       move.copy(W.target).sub(W.pos); move.y = 0;
       var d = move.length();
@@ -992,7 +998,23 @@
     if (len > 1e-5) {
       dir.copy(move).divideScalar(len);
       var wall = blockedAt(org.set(W.pos.x, W.floor + CHEST, W.pos.z), dir, len + RADIUS);
-      if (wall < len + RADIUS) { len = Math.max(0, wall - RADIUS); W.target = null; W.vel.set(0, 0, 0); }
+      if (wall < len + RADIUS) {
+        // as in a game: the body slides along the wall instead of stopping dead
+        var nx0 = hitN.x, nz0 = hitN.z, nl = Math.hypot(nx0, nz0), slid = false;
+        if (nl > 0.3 && !W.target) {
+          nx0 /= nl; nz0 /= nl;
+          var into = dir.x * nx0 + dir.z * nz0;
+          if (into < 0) {
+            var sx2 = dir.x - into * nx0, sz2 = dir.z - into * nz0, sl = Math.hypot(sx2, sz2);
+            if (sl > 0.05) {
+              var slen = len * sl; dir.set(sx2 / sl, 0, sz2 / sl);
+              var w2 = blockedAt(org.set(W.pos.x, W.floor + CHEST, W.pos.z), dir, slen + RADIUS);
+              if (w2 >= slen + RADIUS) { len = slen; slid = true; var vd = W.vel.x * nx0 + W.vel.z * nz0; if (vd < 0) { W.vel.x -= vd * nx0; W.vel.z -= vd * nz0; } }
+            }
+          }
+        }
+        if (!slid) { len = Math.max(0, wall - RADIUS); W.target = null; W.vel.set(0, 0, 0); }
+      }
       var nx = W.pos.x + dir.x * len, nz = W.pos.z + dir.z * len;
       var st = stepAt(nx, nz);
       if (st.ok) { W.pos.x = nx; W.pos.z = nz; if (st.f != null) W.floor = st.f; }
@@ -1005,11 +1027,44 @@
     var speed = W.vel.length();
     W.amp += ((S.bob ? Math.min(1, speed / 1.4) : 0) - W.amp) * Math.min(1, dt * 5);
     W.phase += speed / STRIDE * Math.PI * dt;
+    // a footfall every half bob cycle (each step), heard only while really walking
+    var stepN = Math.floor(W.phase / Math.PI);
+    if (stepN !== W.lastStep) { W.lastStep = stepN; if (speed > 0.35) footstep(speed); }
+    // running: a slightly wider lens; side-stepping: the head leans a little
+    var running = W.keys.shift && !W.crouch && speed > S.pace * 1.3 ? 1 : 0;
+    W.run += (running - W.run) * Math.min(1, dt * 4);
+    var sideV = W.vel.x * Math.cos(W.vy) + W.vel.z * Math.sin(W.vy);
+    W.lean += ((S.bob ? -sideV * 0.012 : 0) - W.lean) * Math.min(1, dt * 6);
     W.bobY = 0.022 * W.amp * Math.sin(2 * W.phase); W.bobX = 0.012 * W.amp * Math.sin(W.phase);
-    W.eye.lerp(tmp.set(W.pos.x, W.floor + EYE, W.pos.z), Math.min(1, dt * 10)); // smooths stairs too
+    if (S.bob) { W.breath = (W.breath || 0) + dt; W.bobY += 0.0035 * (1 - W.amp) * Math.sin(W.breath * 1.7); } // standing still: breathing
+    W.eye.lerp(tmp.set(W.pos.x, W.floor + (W.crouch ? Math.min(EYE, 1.1) : EYE), W.pos.z), Math.min(1, dt * 10)); // smooths stairs and crouching too
     // Look: the head turns toward where the pointer drags it, eased.
     var k = 1 - Math.exp(-dt * 14);
     W.vy += (W.yaw - W.vy) * k; W.vp += (W.pitch - W.vp) * k;
+  }
+  /* Footsteps: synthesised (no sound files): a short filtered noise tap, brighter on stone and
+     tiles indoors, duller on the ground outside, louder when running. Starts after the first
+     walk gesture (browsers only allow sound after one). */
+  var actx = null, noiseBuf = null;
+  function footstep(speed) {
+    if (!S.steps || !S.walk) return;
+    try {
+      if (!actx) { var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; actx = new AC(); }
+      if (actx.state === 'suspended') actx.resume();
+      if (!noiseBuf) { noiseBuf = actx.createBuffer(1, Math.round(actx.sampleRate * 0.12), actx.sampleRate); var d = noiseBuf.getChannelData(0); for (var i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3); }
+      var out = outsideGround && !containsPlot(W.pos.x, W.pos.z), now = actx.currentTime;
+      var src = actx.createBufferSource(), bp = actx.createBiquadFilter(), g = actx.createGain();
+      src.buffer = noiseBuf; src.playbackRate.value = 0.85 + Math.random() * 0.3;
+      bp.type = 'bandpass'; bp.frequency.value = out ? 700 : 1900 + Math.random() * 500; bp.Q.value = out ? 0.7 : 1.4;
+      var vol = Math.min(0.32, 0.1 + speed * 0.06) * (W.crouch ? 0.5 : 1);
+      g.gain.setValueAtTime(vol, now); g.gain.exponentialRampToValueAtTime(0.001, now + (out ? 0.12 : 0.09));
+      src.connect(bp); bp.connect(g); g.connect(actx.destination); src.start(now); src.stop(now + 0.13);
+      if (!out) { // the heel's low knock on a hard floor
+        var o = actx.createOscillator(), g2 = actx.createGain(); o.frequency.value = 95 + Math.random() * 20;
+        g2.gain.setValueAtTime(vol * 0.5, now); g2.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+        o.connect(g2); g2.connect(actx.destination); o.start(now); o.stop(now + 0.08);
+      }
+    } catch (err) { S.steps = false; }
   }
   // Walking is real-time at any frame rate: a long frame is split into short physics steps, so
   // a slow phone neither walks in slow motion nor skips treads.
@@ -1029,15 +1084,26 @@
 
   /* Mini-map: the level's slab outlines and rooms, north up, with the walker and its view.
      Tapping it moves the walker there. */
-  var map = $('map'), mctx = map.getContext('2d'), mapFit = null, mapLevel = -1;
+  var map = $('map'), mctx = map.getContext('2d'), mapFit = null, mapLevel = -1, mapBig = false, PLAN_PX = 1024;
+  /* Two maps, as in a game: the small one is round, centred on the walker and turns with the
+     view (ahead is always up, the N mark shows north); M or a tap opens the whole floor, north
+     up, with the room names, where a tap moves the walker there. */
+  function setMapBig(on) {
+    mapBig = !!on; map.classList.toggle('big', mapBig);
+    if (mapBig && document.pointerLockElement) document.exitPointerLock();
+    var sz = map.clientWidth || 170, dpr = Math.min(window.devicePixelRatio || 1, 2);
+    map.width = map.height = Math.round(sz * dpr);
+    if (S.walk) drawMap();
+  }
   function fitMap() {
     var L = D.levels[S.level], x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     (L.slabs || []).concat(L.rooms).forEach(function (o) {
       o.poly.forEach(function (q) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); });
     });
     if (!isFinite(x0)) { x0 = minX; x1 = maxX; y0 = minY; y1 = maxY; }
-    var size = map.clientWidth || 170, dpr = Math.min(window.devicePixelRatio || 1, 2), pad = 10;
-    map.width = map.height = size * dpr;
+    // the plan image is PLAN_PX square whatever the canvas size; mapFit maps plan metres to its pixels
+    var size = PLAN_PX, dpr = 1, pad = 24, cssW = map.clientWidth || 170, cdpr = Math.min(window.devicePixelRatio || 1, 2);
+    map.width = map.height = Math.round(cssW * cdpr);
     var k = (size - pad * 2) / Math.max(x1 - x0, y1 - y0, 1);
     mapFit = { k: k * dpr, ox: (size - (x1 - x0) * k) / 2 * dpr, oy: (size - (y1 - y0) * k) / 2 * dpr, x0: x0, y1: y1, dpr: dpr, size: size };
     mapLevel = S.level;
@@ -1047,7 +1113,7 @@
   // furniture, stairs, doors), the same section the dollhouse uses, so it is the floor's plan.
   var planR = null, planImg = null;
   function renderPlan() {
-    var px = map.width, L = D.levels[S.level], floorY = L.elevation + (L._slabTop || 0);
+    var px = PLAN_PX, L = D.levels[S.level], floorY = L.elevation + (L._slabTop || 0);
     if (!planR) {
       planR = new THREE.WebGLRenderer({ antialias: true, alpha: true });
       planR.localClippingEnabled = true; planR.outputEncoding = THREE.sRGBEncoding;
@@ -1068,26 +1134,58 @@
   function fromMap(px, py) { return [(px * mapFit.dpr - mapFit.ox) / mapFit.k + mapFit.x0, mapFit.y1 - (py * mapFit.dpr - mapFit.oy) / mapFit.k]; }
   function drawMap() {
     if (mapLevel !== S.level || !mapFit) fitMap();
-    var L = D.levels[S.level], c = mctx;
-    c.clearRect(0, 0, map.width, map.height);
+    var L = D.levels[S.level], c = mctx, cw = map.width, cdpr = cw / (map.clientWidth || 170);
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cw, cw);
     function path(poly) { c.beginPath(); poly.forEach(function (q, i) { var m = toMap(q[0], q[1]); c[i ? 'lineTo' : 'moveTo'](m[0], m[1]); }); c.closePath(); }
-    c.lineWidth = mapFit.dpr;
-    if (planImg) c.drawImage(planImg, 0, 0);
-    else {
-      (L.slabs || []).forEach(function (sl) { path(sl.poly); c.fillStyle = 'rgba(238,237,234,.92)'; c.fill(); c.strokeStyle = '#6E7787'; c.stroke(); });
-      L.rooms.forEach(function (r) { path(r.poly); c.strokeStyle = 'rgba(110,119,135,.7)'; c.stroke(); });
+    function plan(unit) {
+      if (planImg) c.drawImage(planImg, 0, 0);
+      else {
+        c.lineWidth = unit;
+        (L.slabs || []).forEach(function (sl) { path(sl.poly); c.fillStyle = 'rgba(238,237,234,.92)'; c.fill(); c.strokeStyle = '#6E7787'; c.stroke(); });
+        L.rooms.forEach(function (r) { path(r.poly); c.strokeStyle = 'rgba(110,119,135,.7)'; c.stroke(); });
+      }
     }
-    var me = toMap(W.pos.x + CX, -W.pos.z + CY), a = Math.atan2(Math.cos(W.yaw), Math.sin(W.yaw)), r = 26 * mapFit.dpr;
-    c.beginPath(); c.moveTo(me[0], me[1]); c.arc(me[0], me[1], r, -a - 0.6, -a + 0.6); c.closePath();
-    c.fillStyle = 'rgba(201,162,93,.35)'; c.fill();
-    c.beginPath(); c.arc(me[0], me[1], 4.5 * mapFit.dpr, 0, Math.PI * 2); c.fillStyle = '#C9A25D'; c.fill();
-    c.strokeStyle = '#101725'; c.lineWidth = 1.5 * mapFit.dpr; c.stroke();
+    var me = toMap(W.pos.x + CX, -W.pos.z + CY);
+    c.fillStyle = '#CFCBC3';
+    if (mapBig) { // the whole floor, north up, with the names of the spaces
+      c.fillRect(0, 0, cw, cw);
+      var s = cw / PLAN_PX, u = 1 / s;
+      c.setTransform(s, 0, 0, s, 0, 0); plan(u * cdpr);
+      c.font = '600 ' + (12 * cdpr * u) + 'px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      L.rooms.map(function (r) { return { p: r._c, o: r }; }).concat((L.notes || []).map(function (n) { return { p: [n.x, n.y], o: n }; })).forEach(function (q) {
+        if (!q.p) return; var m = toMap(q.p[0], q.p[1]), tx = nm(q.o); if (!tx) return;
+        c.lineWidth = 3 * cdpr * u; c.strokeStyle = 'rgba(255,255,255,.85)'; c.strokeText(tx, m[0], m[1]); c.fillStyle = '#101725'; c.fillText(tx, m[0], m[1]);
+      });
+      var a = Math.atan2(Math.cos(W.vy), Math.sin(W.vy)), r = 34 * cdpr * u;
+      c.beginPath(); c.moveTo(me[0], me[1]); c.arc(me[0], me[1], r, -a - 0.6, -a + 0.6); c.closePath(); c.fillStyle = 'rgba(201,162,93,.4)'; c.fill();
+      c.beginPath(); c.arc(me[0], me[1], 7 * cdpr * u, 0, Math.PI * 2); c.fillStyle = '#C9A25D'; c.fill(); c.strokeStyle = '#101725'; c.lineWidth = 2 * cdpr * u; c.stroke();
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      return;
+    }
+    // round minimap: 7 m around the walker, the view direction up
+    var R = cw / 2, sc = (R / 7) / mapFit.k, rot = -W.vy;
+    c.save(); c.beginPath(); c.arc(R, R, R, 0, Math.PI * 2); c.clip();
+    c.fillRect(0, 0, cw, cw);
+    c.translate(R, R); c.rotate(rot); c.scale(sc, sc); c.translate(-me[0], -me[1]);
+    plan(1 / sc * cdpr);
+    c.restore();
+    c.save(); c.translate(R, R); // view cone and the walker, always pointing up
+    c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, R * 0.55, -Math.PI / 2 - 0.55, -Math.PI / 2 + 0.55); c.closePath(); c.fillStyle = 'rgba(201,162,93,.32)'; c.fill();
+    c.beginPath(); c.moveTo(0, -9 * cdpr); c.lineTo(6.5 * cdpr, 7 * cdpr); c.lineTo(0, 3.5 * cdpr); c.lineTo(-6.5 * cdpr, 7 * cdpr); c.closePath();
+    c.fillStyle = '#C9A25D'; c.fill(); c.strokeStyle = '#101725'; c.lineWidth = 1.5 * cdpr; c.stroke();
+    var nx = Math.sin(rot), ny = -Math.cos(rot), nr = R - 11 * cdpr; // north on the rim
+    c.beginPath(); c.arc(nx * nr, ny * nr, 8.5 * cdpr, 0, Math.PI * 2); c.fillStyle = '#101725'; c.fill();
+    c.fillStyle = '#fff'; c.font = '700 ' + (10 * cdpr) + 'px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(T('mapN'), nx * nr, ny * nr + 0.5 * cdpr);
+    c.restore();
   }
   map.addEventListener('pointerdown', function (e) {
     e.stopPropagation();
     if (!mapFit) return;
-    var b = map.getBoundingClientRect(), q = fromMap(e.clientX - b.left, e.clientY - b.top);
-    var w = P(q[0], q[1]); placeWalker(w.x, w.z);
+    if (!mapBig) { setMapBig(true); return; }
+    var b = map.getBoundingClientRect(), k = PLAN_PX / b.width, q = fromMap((e.clientX - b.left) * k, (e.clientY - b.top) * k);
+    var w = P(q[0], q[1]);
+    if (placeWalker(w.x, w.z)) { W.yaw = openView(); W.vy = W.yaw; W.pitch = W.vp = 0.05; W.vel.set(0, 0, 0); } // arrive looking into the room
+    setMapBig(false);
   });
   // Name of the space under the walker: a Revit room, else the nearest plan note within 4 m.
   var lastRoom = null;
@@ -1374,15 +1472,37 @@
     out.ok = Object.keys(out).every(function (key) { return !out[key].bad || !out[key].bad.length; });
     return out;
   }
-  if (/[?&]debug(&|$)/.test(location.search)) window.__walk = { audit: audit, planSkipped: function () { return planSkipped; }, idless: function () { return idlessLog; }, idlessMap: function (i) { var m = idlessLog[i].map; if (!m) return null; var rows = []; for (var j = 0; j < m.nv; j += 3) { var s = ""; for (var k = 0; k < m.nu; k += 3) { var h = m.H[k * m.nv + j]; s += h > 0.9 ? "#" : h > 0.6 ? "B" : h > 0.3 ? "s" : h > 0.02 ? "." : " "; } rows.push(s); } return rows.join("|"); }, rugs: function () { return rugLog; }, planTry: function (pid) { var e = planSkippedF.filter(function (x) { return x.pid === pid; })[0]; if (!e) return "none"; try { var p = planLiving(e.F); return p ? { s: p.s, c: p.c, Ls: p.Ls, dF: p.dF } : null; } catch (err) { return String(err) + " " + err.stack; } }, planSkippedF: function () { return planSkippedF.map(function (e) { return { pid: e.pid, R: e.F.R, blocked: e.F.blocked.filter(function (b) { return !b.keep; }), kept: e.F.blocked.filter(function (b) { return b.keep; }).length, sides: e.F.sides.map(function (sd) { return { a0: sd.a0, a1: sd.a1, k: sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join("") }; }) }; }); }, planGeo: function () { return { under: underCut.size, fixed: planCuts && planCuts.fixed.length, geo: planLooseGeo.map(function (e) { return [e.g.attributes.position.count, e.removed, e.g.index === e.cut, !!e.orig]; }) }; }, plan: function () { return planRooms.map(function (p) { return { name: p.name, level: p.level, R: p.F.R, O: [p.F.O.x + CX, -p.F.O.z + CY], A: [p.F.A.x, -p.F.A.z], y: p.F.y, sides: p.F.sides.map(function (sd) { return sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join(""); }), loose: p.loose, blocked: p.F.blocked, bed: p.plan.s != null ? { s: p.plan.s, c: p.plan.c, W: p.plan.W, stands: p.plan.stands } : null, hidden: p.hidden.length }; }); }, dining: function () { return diningDbg; }, chairs: function () { return chairLog.map(function (c) { var e = c.G.matrix.elements, p = new THREE.Vector3(c.u, 0, c.v).applyMatrix4(c.G.matrix), d = new THREE.Vector3(c.fu, 0, c.fv).transformDirection(c.G.matrix); return { elem: c.G.userData.elem, kind: c.G.userData.kind, x: +p.x.toFixed(2), z: +p.z.toFixed(2), fx: +d.x.toFixed(2), fz: +d.z.toFixed(2) }; }); }, W: W, mask: function (x, z, li) { var Z = zoneUniforms(), cv = Z.zoneMask.value.image, N = cv.height, px = Math.floor((x - Z.zoneB.value.x) / Z.zoneB.value.z * N + li * N), pz = Math.floor((z - Z.zoneB.value.y) / Z.zoneB.value.z * N); var d = cv.getContext('2d').getImageData(px, pz, 1, 1).data; return [d[0], d[1], d[2]]; }, wash: function () { return washSpots; }, vanities: function () { return vanityLog; }, sanitary: function () { return sanitaryLog; }, sanitarySkip: function () { return sanitarySkip; }, kitchenFromLabel: function () { return kitchenFromLabel; }, probeAt: function (eye, at, nx, ny) { camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); hit.setFromCamera(new THREE.Vector2(nx, ny), camera); hit.near = 0; hit.far = 80; var h = hit.intersectObjects(scene.children, true).filter(function (x) { return x.object.isMesh && x.object.visible; })[0]; if (!h) return null; var b = h.object.userData.bk, lk = b && lookOf(b), o = h.object, g = ''; while (o) { for (var k in meshGroups) if (meshGroups[k] === o) g = k; o = o.parent; } return { grp: g, look: lk ? lk.name : null, li: b ? b.look : null, rev: b ? b.color : null, col: h.object.material.color ? '#' + h.object.material.color.getHexString() : null, kind: h.object.material.userData && h.object.material.userData.kind, n: [h.face.normal.x, h.face.normal.y, h.face.normal.z].map(function (v) { return +v.toFixed(2); }), y: +h.point.y.toFixed(2), d: +h.distance.toFixed(2) }; }, stepAt: function (x, z) { return stepAt(x, z); }, unpack: function (b) { return unpackModel(b); }, blockedAt: blockedAt, floorAt: floorAt, solids: function () { return solids; }, doors: function () { return leafPivots; }, place: function (x, z) { return placeWalker(x, z); }, scene: scene, groups: meshGroups, cx: CX, cy: CY, orbit: function (x, y, h, r, th, ph) { goal.t.copy(P(x, y, h)); goal.r = r; goal.th = th; goal.ph = ph; }, frame: function (eye, at) { if (S.walk !== lastWalkL && meshReady) { lastWalkL = S.walk; applyNight(); } if (sky) sky.visible = S.walk; mirrorGroup.visible = S.walk; renderer.setSize(1200, 800, false); camera.aspect = 1.5; applyLens(); sizeAO(); renderer.shadowMap.needsUpdate = true; camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); if (sky) skyFollow(); if (S.walk && MESH) dayLight(0, true); if (useAO()) composer.render(); else renderer.render(scene, camera); var url = renderer.domElement.toDataURL('image/jpeg', 0.85); resize(); return url; }, interior: function () { return { spots: spots, cove: coveGroup.children.map(function (c) { return c.count; }), finish: finishMeshes.map(function (f) { return f.kind; }) }; } };
+  if (/[?&]debug(&|$)/.test(location.search)) window.__walk = { audit: audit, planSkipped: function () { return planSkipped; }, idless: function () { return idlessLog; }, idlessMap: function (i) { var m = idlessLog[i].map; if (!m) return null; var rows = []; for (var j = 0; j < m.nv; j += 3) { var s = ""; for (var k = 0; k < m.nu; k += 3) { var h = m.H[k * m.nv + j]; s += h > 0.9 ? "#" : h > 0.6 ? "B" : h > 0.3 ? "s" : h > 0.02 ? "." : " "; } rows.push(s); } return rows.join("|"); }, rugs: function () { return rugLog; }, planTry: function (pid) { var e = planSkippedF.filter(function (x) { return x.pid === pid; })[0]; if (!e) return "none"; try { var p = planLiving(e.F); return p ? { s: p.s, c: p.c, Ls: p.Ls, dF: p.dF } : null; } catch (err) { return String(err) + " " + err.stack; } }, planSkippedF: function () { return planSkippedF.map(function (e) { return { pid: e.pid, R: e.F.R, blocked: e.F.blocked.filter(function (b) { return !b.keep; }), kept: e.F.blocked.filter(function (b) { return b.keep; }).length, sides: e.F.sides.map(function (sd) { return { a0: sd.a0, a1: sd.a1, k: sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join("") }; }) }; }); }, planGeo: function () { return { under: underCut.size, fixed: planCuts && planCuts.fixed.length, geo: planLooseGeo.map(function (e) { return [e.g.attributes.position.count, e.removed, e.g.index === e.cut, !!e.orig]; }) }; }, plan: function () { return planRooms.map(function (p) { return { name: p.name, level: p.level, R: p.F.R, O: [p.F.O.x + CX, -p.F.O.z + CY], A: [p.F.A.x, -p.F.A.z], y: p.F.y, sides: p.F.sides.map(function (sd) { return sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join(""); }), loose: p.loose, blocked: p.F.blocked, bed: p.plan.s != null ? { s: p.plan.s, c: p.plan.c, W: p.plan.W, stands: p.plan.stands } : null, hidden: p.hidden.length }; }); }, dining: function () { return diningDbg; }, chairs: function () { return chairLog.map(function (c) { var e = c.G.matrix.elements, p = new THREE.Vector3(c.u, 0, c.v).applyMatrix4(c.G.matrix), d = new THREE.Vector3(c.fu, 0, c.fv).transformDirection(c.G.matrix); return { elem: c.G.userData.elem, kind: c.G.userData.kind, x: +p.x.toFixed(2), z: +p.z.toFixed(2), fx: +d.x.toFixed(2), fz: +d.z.toFixed(2) }; }); }, W: W, mask: function (x, z, li) { var Z = zoneUniforms(), cv = Z.zoneMask.value.image, N = cv.height, px = Math.floor((x - Z.zoneB.value.x) / Z.zoneB.value.z * N + li * N), pz = Math.floor((z - Z.zoneB.value.y) / Z.zoneB.value.z * N); var d = cv.getContext('2d').getImageData(px, pz, 1, 1).data; return [d[0], d[1], d[2]]; }, wash: function () { return washSpots; }, vanities: function () { return vanityLog; }, sanitary: function () { return sanitaryLog; }, sanitarySkip: function () { return sanitarySkip; }, kitchenFromLabel: function () { return kitchenFromLabel; }, me: function (yaw) { if (yaw != null) { W.yaw = W.vy = yaw; } return { x: W.pos.x, z: W.pos.z, y: W.floor, yaw: W.yaw, eye: W.eye.y }; }, probeAt: function (eye, at, nx, ny) { camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); hit.setFromCamera(new THREE.Vector2(nx, ny), camera); hit.near = 0; hit.far = 80; var h = hit.intersectObjects(scene.children, true).filter(function (x) { return x.object.isMesh && x.object.visible; })[0]; if (!h) return null; var b = h.object.userData.bk, lk = b && lookOf(b), o = h.object, g = ''; while (o) { for (var k in meshGroups) if (meshGroups[k] === o) g = k; o = o.parent; } return { grp: g, look: lk ? lk.name : null, li: b ? b.look : null, rev: b ? b.color : null, col: h.object.material.color ? '#' + h.object.material.color.getHexString() : null, kind: h.object.material.userData && h.object.material.userData.kind, n: [h.face.normal.x, h.face.normal.y, h.face.normal.z].map(function (v) { return +v.toFixed(2); }), y: +h.point.y.toFixed(2), d: +h.distance.toFixed(2) }; }, stepAt: function (x, z) { return stepAt(x, z); }, unpack: function (b) { return unpackModel(b); }, blockedAt: blockedAt, floorAt: floorAt, solids: function () { return solids; }, doors: function () { return leafPivots; }, place: function (x, z) { return placeWalker(x, z); }, scene: scene, groups: meshGroups, cx: CX, cy: CY, orbit: function (x, y, h, r, th, ph) { goal.t.copy(P(x, y, h)); goal.r = r; goal.th = th; goal.ph = ph; }, frame: function (eye, at) { if (S.walk !== lastWalkL && meshReady) { lastWalkL = S.walk; applyNight(); } if (sky) sky.visible = S.walk; mirrorGroup.visible = S.walk; renderer.setSize(1200, 800, false); camera.aspect = 1.5; applyLens(); sizeAO(); renderer.shadowMap.needsUpdate = true; camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); if (sky) skyFollow(); if (S.walk && MESH) dayLight(0, true); if (useAO()) composer.render(); else renderer.render(scene, camera); var url = renderer.domElement.toDataURL('image/jpeg', 0.85); resize(); return url; }, interior: function () { return { spots: spots, cove: coveGroup.children.map(function (c) { return c.count; }), finish: finishMeshes.map(function (f) { return f.kind; }) }; } };
+  // Keys by their place on the keyboard (e.code), so WASD works on an Arabic layout too.
+  var KEYCODE = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd', ArrowUp: 'arrowup', ArrowDown: 'arrowdown', ArrowLeft: 'arrowleft', ArrowRight: 'arrowright' };
+  function keyOf(e) { return KEYCODE[e.code] || (e.key || '').toLowerCase(); }
+  var lockEnded = 0;
   window.addEventListener('keydown', function (e) {
     if (!S.walk || photoDialog.open || /input|textarea/i.test(e.target.tagName)) return;
-    var k = e.key.toLowerCase();
-    if (k === 'escape') { mode(false); return; }
+    var k = keyOf(e);
+    if (k === 'escape') {
+      if (mapBig) { setMapBig(false); return; }
+      if (document.pointerLockElement || performance.now() - lockEnded < 400) return; // Esc first frees the mouse
+      mode(false); return;
+    }
+    if (e.code === 'KeyC' && !e.repeat) { W.crouch = !W.crouch; return; }
+    if (e.code === 'KeyM' && !e.repeat) { setMapBig(!mapBig); return; }
     W.keys[k] = true; W.keys.shift = e.shiftKey;
-    if (/^arrow/.test(k)) e.preventDefault();
+    if (/^arrow/.test(k) || e.code === 'Space') e.preventDefault();
   });
-  window.addEventListener('keyup', function (e) { W.keys[e.key.toLowerCase()] = false; W.keys.shift = e.shiftKey; });
+  window.addEventListener('keyup', function (e) { W.keys[keyOf(e)] = false; W.keys.shift = e.shiftKey; });
+  // Game-style mouse look: double-click while walking locks the pointer; Esc frees it.
+  canvas.addEventListener('dblclick', function () { if (S.walk && canvas.requestPointerLock) canvas.requestPointerLock(); });
+  document.addEventListener('pointerlockchange', function () {
+    var on = document.pointerLockElement === canvas;
+    if (!on) lockEnded = performance.now();
+    document.body.classList.toggle('locked', on);
+    if (on) { walkMarker.visible = false; say(T('lockOn')); }
+  });
+  document.addEventListener('mousemove', function (e) {
+    if (document.pointerLockElement !== canvas || !S.walk) return;
+    W.yaw -= e.movementX * 0.0022; W.pitch = Math.max(-1.2, Math.min(1.2, W.pitch - e.movementY * 0.0022));
+  });
   window.addEventListener('blur', function () { W.keys = {}; W.joy = [0, 0]; });
 
   /* ---------- phone controls ----------
@@ -1469,10 +1589,12 @@
     if (photoDialog.open) { clock.getDelta(); requestAnimationFrame(frame); return; }
     var real = Math.min(clock.getDelta(), 0.4), dt = Math.min(real, 0.1);
     swingDoors(dt); updateExteriorGates(); nightLights(performance.now());
+    [compLite, compAO].forEach(function (cmp) { if (cmp && cmp._fin) { var fu = cmp._fin.material.uniforms; fu.live.value = S.walk ? 1 : 0; fu.time.value = performance.now() / 1000; } });
     if (S.walk) {
       walkFrame(real);
       camera.position.set(W.eye.x + Math.cos(W.vy) * W.bobX, W.eye.y + W.bobY, W.eye.z + Math.sin(W.vy) * W.bobX);
-      camera.rotation.set(-W.vp, -W.vy, 0, 'YXZ');
+      camera.rotation.set(-W.vp, -W.vy, W.lean, 'YXZ');
+      var fl = S.lens / (1 + 0.12 * W.run); if (Math.abs(camera.getFocalLength() - fl) > 0.05) camera.setFocalLength(fl);
     } else {
       if (S.auto) goal.th += 0.0035;
       if (!spin.live && (spin.th || spin.ph)) {

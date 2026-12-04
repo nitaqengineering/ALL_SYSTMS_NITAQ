@@ -284,3 +284,26 @@ User feedback: no panel behind the TV; a broken basin in 4006's ground-floor bat
   - It stays out of `L.rooms`: the panel's room list, outlines and labels need Revit rooms (area, outline mesh), and a missing area there had aborted loading.
   - Result in 4006: 4 cabinet runs, the sink in its counter, the range and the fridge in place, and tiled walls.
 - **Debug**: `__walk.sanitarySkip()` lists the china pieces left as Revit, with their box (`[width, bottom, top, depth]` above the floor); `__walk.kitchenFromLabel()` lists the label kitchens.
+
+## Game-style walking, controls and map (2026-12-04)
+
+User request: move towards a game feel in movement, look, controls and the map, and more realism, without growing the files (no new assets; everything is code).
+
+- **Movement** (`stepWalk`):
+  - Hitting a wall at an angle slides along it (the wall normal comes from `blockedAt` into `hitN`) instead of stopping dead; head-on still stops.
+  - C toggles crouch: eye at 1.1 m, half pace.
+  - Running (Shift) widens the lens about 12%.
+  - Side-stepping leans the head slightly.
+  - Standing still keeps a faint breathing motion when head motion is on.
+- **Footsteps**: synthesised with WebAudio, so there are no sound files. One per step: brighter with a heel knock on indoor stone, duller outside, softer when crouching. They can be switched off in the walk settings ("أصوات الخطوات").
+- **Keys**:
+  - Read by position (`e.code`), so WASD works on an Arabic layout.
+  - M opens or closes the full map.
+  - Double-click locks the mouse for game-style look; Esc first frees the mouse, and a second Esc leaves walk mode.
+- **Map**:
+  - The minimap is round, centred on the walker, about 7 m across in each direction, and turns with the view; ahead is always up and the ش/N mark shows north.
+  - Tapping it (or M) opens the whole floor north-up in the middle of the screen, with room and label names. Tapping there jumps to that spot facing the open side of the room (`openView`).
+  - The plan image is rendered at a fixed `PLAN_PX` (1024) whatever the canvas size.
+- **Lens realism** (`FINISH` pass, walk only; `live` uniform is 0 for photo export): a trace of colour fringing towards the frame edges and a fine moving film grain.
+- **Debug**: `__walk.me(yaw?)` returns, and can set, the walker's position and heading.
+- **Known, by design**: glass in the architecture does not block walking (sliding doors are often modelled as glass), so the walker can pass through a window.
