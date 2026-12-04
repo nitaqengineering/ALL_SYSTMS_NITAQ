@@ -326,6 +326,8 @@ for e in DB.FilteredElementCollector(doc, view.Id).WhereElementIsNotElementType(
     c = e.Category
     if c is None or c.CategoryType != DB.CategoryType.Model or c.Name in SKIP:
         continue
+    if isinstance(e, DB.ModelText):  # 3D notes for the team ("HIDDEN DOOR" in villa 4006), not part of the house
+        continue
     # The metadata export selects the same IDs for localized and office-specific families.
     element_id = eid(e.Id)
     kind = furniture_kinds.get(element_id) if furniture_kinds is not None else None

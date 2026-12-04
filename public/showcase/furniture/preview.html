@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>NITAQ Furniture Library preview</title>
+<style>
+  :root { --bg: #EEEDEA; --ink: #101725; --muted: #6E7787; --gold: #C9A25D; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 "Segoe UI", Tahoma, sans-serif; padding: 16px; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  p { margin: 0 0 14px; color: var(--muted); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+  figure { margin: 0; background: #F7F6F3; border: 1px solid #DEDBD4; border-radius: 6px; overflow: hidden; }
+  canvas { display: block; width: 100%; aspect-ratio: 4 / 3; }
+  figcaption { padding: 8px 12px; display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+  figcaption b { font-family: Consolas, monospace; color: #8A6A2E; }
+  label { font-size: 13px; color: var(--muted); }
+</style>
+</head>
+<body>
+<h1>NITAQ Furniture Library</h1>
+<p>Every item in index.json, rendered from its GLB with the viewer's own materials (read from showcase.js: honey oak grain, weave, boucle, travertine, Calacatta, leather, brushed steel) and its daylight environment. <label><input type="checkbox" id="lod1"> LOD1 (phones)</label></p>
+<div class="grid" id="grid"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script>
+(async function () {
+  const index = await (await fetch('index.json')).json(), grid = document.getElementById('grid');
+  const lod1 = new URLSearchParams(location.search).get('lod') === '1';
+  document.getElementById('lod1').checked = lod1;
+  document.getElementById('lod1').onchange = e => { location.search = e.target.checked ? '?lod=1' : ''; };
+  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(1); renderer.setSize(640, 480); renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.82; renderer.shadowMap.enabled = true; // the viewer's exposure, hemisphere and sun
+  window.__shots = {};
+  /* The viewer's material code, sliced out of showcase.js so the preview is the same render, not a stand-in. */
+  const src = await (await fetch('../showcase.js', { cache: 'no-cache' })).text();
+  const cut = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i + a.length); if (i < 0 || j < 0) throw new Error('showcase.js: ' + a); return src.slice(i, j); };
+  const viewerMaterials = new Function('THREE', 'renderer',
+    'var procTex = {}, realMats = {}, finishCache = {}, furnMats = [], cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e6);\n' +
+    'function zoneUniforms() { return {}; }\n' +
+    cut('  function rng(seed)', '\n') + '\n' + cut('  function veins(c, n, r,', '  function floorMarble(') +
+    cut('  function grain(c, n, r)', '  /* Interior palettes') + cut('  var HONEY_OAK = ', '\n') + '\n' +
+    cut('  function rmat(', '  function M()') + cut('  var LIB_DEPTH = ', '  function placePilotModel(') +
+    cut('  function envFrom(', '  var ENV = ') +
+    '\nreturn { libMaterials: libMaterials, env: envFrom(0xBFD3E6, 0xF3EEE6, 0x9C968B) };')(THREE, renderer);
+  for (const item of index.items) {
+    const meta = await (await fetch(item.path + 'metadata.json')).json();
+    const fig = document.createElement('figure'), cv = document.createElement('canvas');
+    cv.width = 640; cv.height = 480;
+    fig.innerHTML = '<figcaption><b>' + meta.code + '</b><span>' + meta.name + '</span><span>' + meta.lod[lod1 ? 'lod1.glb' : 'model.glb'].triangles.toLocaleString() + ' tris</span></figcaption>';
+    fig.prepend(cv); grid.appendChild(fig);
+    const gltf = await new Promise((res, rej) => new THREE.GLTFLoader().load(item.path + (lod1 ? 'lod1.glb' : 'model.glb'), res, undefined, rej));
+    const scene = new THREE.Scene(); scene.background = new THREE.Color('#ECE8E1'); scene.environment = viewerMaterials.env;
+    scene.add(new THREE.HemisphereLight(0xffffff, 0xcfc8bb, 0.85));
+    const sun = new THREE.DirectionalLight(0xfff1dc, 0.75); sun.position.set(-3, 5, 4); sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3 }); scene.add(sun);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), new THREE.ShadowMaterial({ opacity: 0.22 }));
+    floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+    const mats = viewerMaterials.libMaterials(meta);
+    gltf.scene.traverse(o => {
+      if (!o.isMesh) return; o.castShadow = o.receiveShadow = true;
+      o.material = mats[o.material.name] || o.material;
+    });
+    scene.add(gltf.scene);
+    const [w, d, h] = meta.dimensionsM, cam = new THREE.PerspectiveCamera(30, 4 / 3, 0.1, 50);
+    const R = Math.max(Math.max(w, d, h * 1.2) * 1.75, 2.1); cam.position.set(-R * 0.62, h * 0.6 + R * 0.38, d / 2 + R * 0.8); cam.lookAt(0, h * 0.42, d / 2); // small pieces framed whole, not cropped
+    renderer.render(scene, cam);
+    cv.getContext('2d').drawImage(renderer.domElement, 0, 0);
+    window.__shots[meta.code] = renderer.domElement.toDataURL('image/webp', 0.82);
+  }
+  document.body.dataset.ready = '1';
+})();
+</script>
+</body>
+</html>

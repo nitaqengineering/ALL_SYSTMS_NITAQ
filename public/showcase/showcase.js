@@ -1085,8 +1085,13 @@
         n.crossVectors(e1.subVectors(b, a), e2.subVectors(c, a)); var area = n.length() / 2; if (area < 0.02) continue; n.normalize(); if (Math.abs(n.y) > 0.5) continue;
         var cen = a.clone().add(b).add(c).multiplyScalar(1 / 3), k = li(cen.y); if (cen.y - lv[k] > 3.2) continue; out.tiles.checked++;
         var sp = cen.addScaledVector(n, 0.15), m = mask(sp.x, sp.z, k); if (!(m[2] > 127 && (m[0] > 127 || m[1] > 127))) continue; out.tiles.tiled++;
-        var rt = roomTypeAt(sp.x, lv[k] + 0.1, sp.z); if (rt === 'wet' || rt === 'kitchen' || seenByBasin(sp, k)) continue;
-        out.tiles.bad.push(D.levels[k].id + ' ' + sp.x.toFixed(1) + ',' + sp.z.toFixed(1) + ' ' + (rt || '(no room)'));
+        // The end of a 10 cm partition butting into a cross wall (villa 4006, between two wet rooms)
+        // is a buried strip whose point in front lies in no room: the rooms on either side decide,
+        // or the room 30 cm out (a slab edge inside a 20 cm wall).
+        var rt = roomTypeAt(sp.x, lv[k] + 0.1, sp.z);
+        if (!rt) [[-0.12, 0], [0.12, 0], [0, 0.15]].forEach(function (s) { var r2 = roomTypeAt(sp.x - n.z * s[0] + n.x * s[1], lv[k] + 0.1, sp.z + n.x * s[0] + n.z * s[1]); if (r2 === 'wet' || r2 === 'kitchen') rt = r2; });
+        if (rt === 'wet' || rt === 'kitchen' || seenByBasin(sp, k)) continue;
+        out.tiles.bad.push(D.levels[k].id + ' ' + sp.x.toFixed(1) + ',' + sp.z.toFixed(1) + ' ' + (rt || '(no room)') + ' facing ' + n.x.toFixed(1) + ',' + n.z.toFixed(1) + ' y ' + (sp.y - lv[k]).toFixed(1));
       }
     });
     // sanitary: group classified pieces by the wet room (or bath label) they stand in
@@ -1121,28 +1126,53 @@
     out.chairs = { placed: chairLog.length, bad: [] };
     var byG = new Map(); chairLog.forEach(function (c) { if (!byG.has(c.G)) byG.set(c.G, []); byG.get(c.G).push(c); });
     (D.furniture || []).forEach(function (f) {
-      if (kitchenElements[f.id]) return;
+      if (kitchenElements[f.id] || planReplacedIds.has(String(f.id))) return;
       var kind = redressKind(f); if (kind !== 'dining' && kind !== 'chair') return;
       var G = null; byG.forEach(function (list, g) { if (g.userData.elem === f.id) G = g; });
+      /* A dining family whose chairs Revit exports on their own: exactly one modern chair per Revit
+         chair, each facing the table (villa 4006 showed a second set generated over them), and the
+         top reaching each chair (a top cut to a stale "2000x1000" type name left 12 chairs ringing
+         a 2 m table). */
+      var SG = null; realGroup.children.forEach(function (g) { if (g.userData.elem === f.id && g.userData.sourceChairs) SG = g; });
+      if (kind === 'dining' && SG) {
+        var mine = byG.get(SG) || [], src0 = SG.userData.sourceChairs;
+        if (mine.length !== src0.length) out.chairs.bad.push(f.id + ': ' + mine.length + ' chairs for ' + src0.length + ' Revit chairs');
+        src0.forEach(function (c) { if (!elemGroups[c.id] || (S.realFurn && elemGroups[c.id].visible)) out.chairs.bad.push(f.id + ': Revit chair ' + c.id + ' still shown'); });
+        var trf = SG.userData.table && SG.userData.table.rect;
+        if (trf) mine.forEach(function (c) { var tu = Math.max(trf.u0, Math.min(trf.u1, c.u)) - c.u, tv = Math.max(trf.v0, Math.min(trf.v1, c.v)) - c.v, L = Math.hypot(tu, tv); if (L > 0.01 && (tu * c.fu + tv * c.fv) / L < 0.7) out.chairs.bad.push(f.id + ': a chair not facing the table'); });
+        var tr0 = SG.userData.table && SG.userData.table.rect, inv = new THREE.Matrix4().copy(SG.matrix).invert();
+        if (!tr0) out.chairs.bad.push(f.id + ': no table top');
+        else SG.userData.sourceChairs.forEach(function (c) {
+          var q = P((c.bb[0] + c.bb[3]) / 2, (c.bb[1] + c.bb[4]) / 2).applyMatrix4(inv);
+          var du = Math.max(tr0.u0 - q.x, 0, q.x - tr0.u1), dv = Math.max(tr0.v0 - q.z, 0, q.z - tr0.v1);
+          var deep = Math.min(q.x - tr0.u0, tr0.u1 - q.x, q.z - tr0.v0, tr0.v1 - q.z);
+          if (Math.hypot(du, dv) > 0.45) out.chairs.bad.push(f.id + ': Revit chair ' + c.id + ' ' + Math.hypot(du, dv).toFixed(2) + ' m off the table');
+          else if (deep > 0.3) out.chairs.bad.push(f.id + ': Revit chair ' + c.id + ' inside the table top');
+        });
+        return;
+      }
       if (!G) { if (kind === 'chair') out.chairs.bad.push(f.id + ' ' + f.name.slice(0, 30) + ': not placed'); return; }
       var list = byG.get(G);
       if (kind === 'dining') {
-        var cm = /\((\d+)\s*chairs?\)/i.exec(f.name); if (cm && +cm[1] !== list.length) out.chairs.bad.push(f.id + ': ' + list.length + ' chairs, Revit ' + cm[1]);
+        var count = diningChairCount(f.name); if (count && count !== list.length) out.chairs.bad.push(f.id + ': ' + list.length + ' chairs, Revit ' + count);
         var tr = G.userData.table && G.userData.table.rect;
         if (tr) list.forEach(function (c) { var tu = Math.max(tr.u0, Math.min(tr.u1, c.u)) - c.u, tv = Math.max(tr.v0, Math.min(tr.v1, c.v)) - c.v, L = Math.hypot(tu, tv) || 1; if ((tu * c.fu + tv * c.fv) / L < 0.7) out.chairs.bad.push(f.id + ': a chair not facing the table'); });
       } else {
         var c = list[0]; if (c.fu < 0.95) out.chairs.bad.push(f.id + ' ' + f.name.slice(0, 30) + ': not facing the Revit direction');
       }
     });
-    var chairIds = new Set((D.furniture || []).filter(keepsRevitChair).map(function (f) { return f.id; }));
-    var deskIds = new Set((D.furniture || []).filter(keepsRevitDesk).map(function (f) { return f.id; }));
+    // Revit chairs of a dining set that were swapped for the modern chair are checked above.
+    var chairIds = new Set((D.furniture || []).filter(function (f) { return keepsRevitChair(f) && !replacedChairIds.has(f.id) && !planReplacedIds.has(String(f.id)); }).map(function (f) { return f.id; }));
+    var deskIds = new Set((D.furniture || []).filter(function (f) { return keepsRevitDesk(f) && !planReplacedIds.has(String(f.id)); }).map(function (f) { return f.id; }));
     var expectedChairBuckets = MESH.buckets.filter(function (b) { return b.grp === 'furn' && b.opacity === 1 && chairIds.has(b.elem) && !deskIds.has(b.elem); });
     var expectedDeskBuckets = MESH.buckets.filter(function (b) { return b.grp === 'furn' && b.opacity === 1 && deskIds.has(b.elem); });
-    out.revitChairs = { kept: new Set(revitChairSources.map(function (c) { return c.bucket.elem; })).size, bad: [] };
-    out.revitDesks = { kept: new Set(revitDeskSources.map(function (c) { return c.bucket.elem; })).size, bad: [] };
-    if (expectedChairBuckets.length !== revitChairSources.length) out.revitChairs.bad.push('missing source surfaces');
-    if (expectedDeskBuckets.length !== revitDeskSources.length) out.revitDesks.bad.push('missing source surfaces');
-    revitChairSources.concat(revitDeskSources).forEach(function (c) {
+    var keptChairSources = revitChairSources.filter(function (c) { return !replacedChairIds.has(c.bucket.elem) && !planReplacedIds.has(String(c.bucket.elem)); });
+    var keptDeskSources = revitDeskSources.filter(function (c) { return !planReplacedIds.has(String(c.bucket.elem)); });
+    out.revitChairs = { kept: new Set(keptChairSources.map(function (c) { return c.bucket.elem; })).size, bad: [] };
+    out.revitDesks = { kept: new Set(keptDeskSources.map(function (c) { return c.bucket.elem; })).size, bad: [] };
+    if (expectedChairBuckets.length !== keptChairSources.length) out.revitChairs.bad.push('missing source surfaces');
+    if (expectedDeskBuckets.length !== keptDeskSources.length) out.revitDesks.bad.push('missing source surfaces');
+    keptChairSources.concat(keptDeskSources).forEach(function (c) {
       var position = c.mesh.geometry.attributes.position, id = c.bucket.elem;
       var same = position.count === c.indices.length && c.indices.every(function (v, j) {
         return position.getX(j) === c.position.getX(v) && position.getY(j) === c.position.getY(v) && position.getZ(j) === c.position.getZ(v);
@@ -1246,9 +1276,12 @@
           (spotMesh && !spots.some(function (s) { return s.ceiling === c.mesh && Math.abs(s.p.y + 0.012 - y) < 0.001; }))) out.suspendedCeilings.bad.push(i);
     });
     out.floorZones = auditFloorZones();
+    out.planRooms = auditPlanRooms();
     out.sourceFurniture = { checked: 0, bad: [] };
     var dressedIds = new Set(realGroup.children.filter(function (g) { return g.visible && g.userData.elem != null; })
       .map(function (g) { return String(g.userData.elem); }));
+    if (realGroup.visible) planRooms.forEach(function (p) { p.hidden.forEach(function (id) { dressedIds.add(String(id)); }); }); // furnished from the plan
+    realGroup.children.forEach(function (g) { if (g.visible && g.userData.sourceChairs) g.userData.sourceChairs.forEach(function (c) { dressedIds.add(String(c.id)); }); }); // swapped with their table
     Object.keys(elemGroups).forEach(function (id) {
       var g = elemGroups[id];
       out.sourceFurniture.checked++;
@@ -1282,7 +1315,7 @@
     out.ok = Object.keys(out).every(function (key) { return !out[key].bad || !out[key].bad.length; });
     return out;
   }
-  if (/[?&]debug(&|$)/.test(location.search)) window.__walk = { audit: audit, dining: function () { return diningDbg; }, chairs: function () { return chairLog.map(function (c) { var e = c.G.matrix.elements, p = new THREE.Vector3(c.u, 0, c.v).applyMatrix4(c.G.matrix), d = new THREE.Vector3(c.fu, 0, c.fv).transformDirection(c.G.matrix); return { elem: c.G.userData.elem, kind: c.G.userData.kind, x: +p.x.toFixed(2), z: +p.z.toFixed(2), fx: +d.x.toFixed(2), fz: +d.z.toFixed(2) }; }); }, W: W, mask: function (x, z, li) { var Z = zoneUniforms(), cv = Z.zoneMask.value.image, N = cv.height, px = Math.floor((x - Z.zoneB.value.x) / Z.zoneB.value.z * N + li * N), pz = Math.floor((z - Z.zoneB.value.y) / Z.zoneB.value.z * N); var d = cv.getContext('2d').getImageData(px, pz, 1, 1).data; return [d[0], d[1], d[2]]; }, wash: function () { return washSpots; }, probeAt: function (eye, at, nx, ny) { camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); hit.setFromCamera(new THREE.Vector2(nx, ny), camera); hit.near = 0; hit.far = 80; var h = hit.intersectObjects(scene.children, true).filter(function (x) { return x.object.isMesh && x.object.visible; })[0]; if (!h) return null; var b = h.object.userData.bk, lk = b && lookOf(b), o = h.object, g = ''; while (o) { for (var k in meshGroups) if (meshGroups[k] === o) g = k; o = o.parent; } return { grp: g, look: lk ? lk.name : null, li: b ? b.look : null, rev: b ? b.color : null, col: h.object.material.color ? '#' + h.object.material.color.getHexString() : null, kind: h.object.material.userData && h.object.material.userData.kind, n: [h.face.normal.x, h.face.normal.y, h.face.normal.z].map(function (v) { return +v.toFixed(2); }), y: +h.point.y.toFixed(2), d: +h.distance.toFixed(2) }; }, stepAt: function (x, z) { return stepAt(x, z); }, unpack: function (b) { return unpackModel(b); }, blockedAt: blockedAt, floorAt: floorAt, solids: function () { return solids; }, doors: function () { return leafPivots; }, place: function (x, z) { return placeWalker(x, z); }, scene: scene, groups: meshGroups, cx: CX, cy: CY, orbit: function (x, y, h, r, th, ph) { goal.t.copy(P(x, y, h)); goal.r = r; goal.th = th; goal.ph = ph; }, frame: function (eye, at) { if (S.walk !== lastWalkL && meshReady) { lastWalkL = S.walk; applyNight(); } if (sky) sky.visible = S.walk; mirrorGroup.visible = S.walk; renderer.setSize(1200, 800, false); camera.aspect = 1.5; applyLens(); sizeAO(); renderer.shadowMap.needsUpdate = true; camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); if (useAO()) composer.render(); else renderer.render(scene, camera); var url = renderer.domElement.toDataURL('image/jpeg', 0.85); resize(); return url; }, interior: function () { return { spots: spots, cove: coveGroup.children.map(function (c) { return c.count; }), finish: finishMeshes.map(function (f) { return f.kind; }) }; } };
+  if (/[?&]debug(&|$)/.test(location.search)) window.__walk = { audit: audit, planSkipped: function () { return planSkipped; }, idless: function () { return idlessLog; }, idlessMap: function (i) { var m = idlessLog[i].map; if (!m) return null; var rows = []; for (var j = 0; j < m.nv; j += 3) { var s = ""; for (var k = 0; k < m.nu; k += 3) { var h = m.H[k * m.nv + j]; s += h > 0.9 ? "#" : h > 0.6 ? "B" : h > 0.3 ? "s" : h > 0.02 ? "." : " "; } rows.push(s); } return rows.join("|"); }, rugs: function () { return rugLog; }, planTry: function (pid) { var e = planSkippedF.filter(function (x) { return x.pid === pid; })[0]; if (!e) return "none"; try { var p = planLiving(e.F); return p ? { s: p.s, c: p.c, Ls: p.Ls, dF: p.dF } : null; } catch (err) { return String(err) + " " + err.stack; } }, planSkippedF: function () { return planSkippedF.map(function (e) { return { pid: e.pid, R: e.F.R, blocked: e.F.blocked.filter(function (b) { return !b.keep; }), kept: e.F.blocked.filter(function (b) { return b.keep; }).length, sides: e.F.sides.map(function (sd) { return { a0: sd.a0, a1: sd.a1, k: sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join("") }; }) }; }); }, planGeo: function () { return { under: underCut.size, fixed: planCuts && planCuts.fixed.length, geo: planLooseGeo.map(function (e) { return [e.g.attributes.position.count, e.removed, e.g.index === e.cut, !!e.orig]; }) }; }, plan: function () { return planRooms.map(function (p) { return { name: p.name, level: p.level, R: p.F.R, O: [p.F.O.x + CX, -p.F.O.z + CY], A: [p.F.A.x, -p.F.A.z], y: p.F.y, sides: p.F.sides.map(function (sd) { return sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join(""); }), loose: p.loose, blocked: p.F.blocked, bed: p.plan.s != null ? { s: p.plan.s, c: p.plan.c, W: p.plan.W, stands: p.plan.stands } : null, hidden: p.hidden.length }; }); }, dining: function () { return diningDbg; }, chairs: function () { return chairLog.map(function (c) { var e = c.G.matrix.elements, p = new THREE.Vector3(c.u, 0, c.v).applyMatrix4(c.G.matrix), d = new THREE.Vector3(c.fu, 0, c.fv).transformDirection(c.G.matrix); return { elem: c.G.userData.elem, kind: c.G.userData.kind, x: +p.x.toFixed(2), z: +p.z.toFixed(2), fx: +d.x.toFixed(2), fz: +d.z.toFixed(2) }; }); }, W: W, mask: function (x, z, li) { var Z = zoneUniforms(), cv = Z.zoneMask.value.image, N = cv.height, px = Math.floor((x - Z.zoneB.value.x) / Z.zoneB.value.z * N + li * N), pz = Math.floor((z - Z.zoneB.value.y) / Z.zoneB.value.z * N); var d = cv.getContext('2d').getImageData(px, pz, 1, 1).data; return [d[0], d[1], d[2]]; }, wash: function () { return washSpots; }, probeAt: function (eye, at, nx, ny) { camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); hit.setFromCamera(new THREE.Vector2(nx, ny), camera); hit.near = 0; hit.far = 80; var h = hit.intersectObjects(scene.children, true).filter(function (x) { return x.object.isMesh && x.object.visible; })[0]; if (!h) return null; var b = h.object.userData.bk, lk = b && lookOf(b), o = h.object, g = ''; while (o) { for (var k in meshGroups) if (meshGroups[k] === o) g = k; o = o.parent; } return { grp: g, look: lk ? lk.name : null, li: b ? b.look : null, rev: b ? b.color : null, col: h.object.material.color ? '#' + h.object.material.color.getHexString() : null, kind: h.object.material.userData && h.object.material.userData.kind, n: [h.face.normal.x, h.face.normal.y, h.face.normal.z].map(function (v) { return +v.toFixed(2); }), y: +h.point.y.toFixed(2), d: +h.distance.toFixed(2) }; }, stepAt: function (x, z) { return stepAt(x, z); }, unpack: function (b) { return unpackModel(b); }, blockedAt: blockedAt, floorAt: floorAt, solids: function () { return solids; }, doors: function () { return leafPivots; }, place: function (x, z) { return placeWalker(x, z); }, scene: scene, groups: meshGroups, cx: CX, cy: CY, orbit: function (x, y, h, r, th, ph) { goal.t.copy(P(x, y, h)); goal.r = r; goal.th = th; goal.ph = ph; }, frame: function (eye, at) { if (S.walk !== lastWalkL && meshReady) { lastWalkL = S.walk; applyNight(); } if (sky) sky.visible = S.walk; mirrorGroup.visible = S.walk; renderer.setSize(1200, 800, false); camera.aspect = 1.5; applyLens(); sizeAO(); renderer.shadowMap.needsUpdate = true; camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); if (useAO()) composer.render(); else renderer.render(scene, camera); var url = renderer.domElement.toDataURL('image/jpeg', 0.85); resize(); return url; }, interior: function () { return { spots: spots, cove: coveGroup.children.map(function (c) { return c.count; }), finish: finishMeshes.map(function (f) { return f.kind; }) }; } };
   window.addEventListener('keydown', function (e) {
     if (!S.walk || photoDialog.open || /input|textarea/i.test(e.target.tagName)) return;
     var k = e.key.toLowerCase();
@@ -1543,7 +1576,7 @@
       // Revit models stack elements within a millimetre (a 10 cm "wet" floor 1 mm above the slab),
       // and their undersides showed through as navy triangles. Pushed back in depth, and only
       // drawn while a section cut is active (none in walk mode).
-      var cap = new THREE.MeshBasicMaterial({ color: 0x101725, side: THREE.BackSide, clippingPlanes: [cutPlane],
+      var cap = new THREE.MeshBasicMaterial({ color: 0xb3a99b, side: THREE.BackSide, clippingPlanes: [cutPlane],
         polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 8 });
       capMat = cap;
       var revitChairIds = new Set((D.furniture || []).filter(keepsRevitChair).map(function (f) { return f.id; }));
@@ -1644,7 +1677,7 @@
       if (firstSpin && !S.walk) { S.auto = true; syncDock(); } // a slow turn on first open
       [meshGroups.leaf, doorDetail].forEach(function (g) { if (g) g.traverse(function (o) { if (o.isMesh) o.castShadow = false; }); }); // doors swing: no shadows to redraw
       // Outline edges (like Revit's "shaded with edges"), built after the first frame is on screen.
-      var edgeMat = new THREE.LineBasicMaterial({ color: 0x101725, transparent: true, opacity: 0.45, clippingPlanes: [cutPlane] });
+      var edgeMat = new THREE.LineBasicMaterial({ color: 0x625a50, transparent: true, opacity: 0.28, clippingPlanes: [cutPlane] });
       setTimeout(function () {
         edgeQueue.forEach(function (e) { var eg = creaseEdges(e.g, 30); if (eg) e.grp.add(new THREE.LineSegments(eg, edgeMat)); });
         edgeQueue = [];
@@ -2804,7 +2837,10 @@
     realGroup.children.forEach(function (G) {
       if (!G.isGroup) return;
       var subs = G.children.filter(function (c) { return c.isGroup; });
-      if (G.userData.kind === 'dining') subs.forEach(function (C) { add(C, 1); }); else add(G, 1.0);
+      if (G.userData.shadowRects) G.userData.shadowRects.forEach(function (q) { // an L or U run: one soft shadow per straight part, not one over the whole box
+        items.push(new THREE.Matrix4().multiplyMatrices(G.matrixWorld, new THREE.Matrix4().compose(new THREE.Vector3((q.u0 + q.u1) / 2, 0.017, (q.v0 + q.v1) / 2), new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)), new THREE.Vector3((q.u1 - q.u0 + 0.18) / 0.6, (q.v1 - q.v0 + 0.18) / 0.6, 1))));
+      });
+      else if (G.userData.kind === 'dining') subs.forEach(function (C) { add(C, 1); }); else add(G, 1.0);
       if (G.userData.kind === 'dining') { var t = G.userData.table; if (t) {
         items.push(new THREE.Matrix4().multiplyMatrices(G.matrixWorld, new THREE.Matrix4().compose(new THREE.Vector3((t.rect.u0 + t.rect.u1) / 2, 0.017, (t.rect.v0 + t.rect.v1) / 2), new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)), new THREE.Vector3((t.rect.u1 - t.rect.u0 + 0.3) / 0.6, (t.rect.v1 - t.rect.v0 + 0.3) / 0.6, 1)))); } }
     });
@@ -3260,6 +3296,16 @@
     var plinth = new THREE.MeshStandardMaterial({ color: 0x79736B, roughness: 0.69, clippingPlanes: [cutPlane] });
     var pull = new THREE.MeshStandardMaterial({ color: 0xA8967A, metalness: 0.76, roughness: 0.36, clippingPlanes: [cutPlane] });
     var KX = MX(), quartz = KX.calacatta || KX.top, up = new THREE.Vector3(0, 1, 0);
+    /* Kitchen board 05 (approved 2026-12-04): honey oak fronts without handles (a finger groove on
+       base units, push-open uppers), travertine worktops on the wall runs, a fluted oak island under
+       Calacatta, the range in off-white enamel with brass knobs, a gas top and a black glass oven, and
+       a tapered plaster hood over a travertine backsplash. Runs keep their Revit lengths;
+       ?kitchen=classic shows the earlier white lacquer kitchen. */
+    var KS = new URLSearchParams(location.search).get('kitchen') !== 'classic';
+    var front = KS ? woodMaterial(true) : lacq, carcass = KS ? woodMaterial(false) : lacq;
+    var wallTop = KS ? KX.travertine : quartz, groove = rmat('groove', 0.1, '#2E2924', 0.8);
+    var enamel = KS ? rmat('enamel', 0.9, '#ECE6DA', 0.3) : lacq, hoodPlaster = rmat('plasterHood', 0.92, '#EEEAE3', 0.88, 'plaster', 0.6);
+    var iron = rmat('castIron', 0.08, '#1E1F21', 0.55, null, 1, 0.35), fluteG = null;
     var walls = []; ['wall', 'ext'].forEach(function (k) { if (meshGroups[k]) meshGroups[k].traverse(function (o) { if (o.isMesh && o.material !== glassMat && o.material.side !== THREE.BackSide) walls.push(o); }); });
     var rc = new THREE.Raycaster(), CELLK = 0.05;
     var steel = new THREE.MeshStandardMaterial({ color: '#C3C5C4', metalness: 0.68, roughness: 0.37,
@@ -3491,13 +3537,20 @@
           var island = !F; if (island) F = sideN.clone();
           return { ctr: ctr, len: len, dep: dep, F: F, X: new THREE.Vector3().crossVectors(up, F), island: island, rr: rr };
         }
+        function wallAhead(G, x, y, z, far) { // solid wall straight in front of a local point?
+          var o = new THREE.Vector3(x, y, z).applyMatrix4(G.matrix), d = new THREE.Vector3(0, 0, 1).transformDirection(G.matrix);
+          rc.set(o, d); rc.near = 0; rc.far = far; return rc.intersectObjects(walls, false)[0];
+        }
         function wallAt(G, x, y, z, far) { // solid wall straight behind a local point?
           var o = new THREE.Vector3(x, y, z).applyMatrix4(G.matrix), d = new THREE.Vector3(0, 0, -1).transformDirection(G.matrix);
           rc.set(o, d); rc.near = 0; rc.far = far; return rc.intersectObjects(walls, false)[0];
         }
         function group(f, h) { var G = new THREE.Group(); G.matrixAutoUpdate = false; G.matrix.makeBasis(f.X, up, f.F).setPosition(f.ctr.x, fy, f.ctr.z); kitchenGroup.add(G); G.updateMatrixWorld(true); return G; }
         function box(G, mat, w, h, d, x, y, z, r) { var m = new THREE.Mesh(r ? rboxGeo(w, h, d, r) : new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; G.add(m); return m; }
-        function handle(G, x, y, z, len, vertical) { var m = box(G, pull, vertical ? 0.012 : len, vertical ? len : 0.012, 0.014, x, y, z + 0.022, 0.004); return m; }
+        function handle(G, x, y, z, len, vertical) {
+          if (KS) return box(G, groove, len * 2 - 0.012, 0.014, 0.004, x, y + 0.032, z + 0.009); // finger groove along the top edge
+          var m = box(G, pull, vertical ? 0.012 : len, vertical ? len : 0.012, 0.014, x, y, z + 0.022, 0.004); return m;
+        }
         function finishAppliances() {
           var details = devices.filter(function (d) { return /fridge|refrigerator|ice panel|freezer/i.test(d.part.materialName); });
           devices.forEach(function (device) {
@@ -3576,8 +3629,8 @@
 
             var faceZ = depth / 2 - 0.014, panelWidth = width - 0.018;
             box(G, plinth, width - 0.035, 0.10, depth - 0.06, 0, 0.05, -0.02);
-            box(G, lacq, width - 0.006, height - 0.10, depth - 0.035, 0, (height + 0.10) / 2, -0.017);
-            box(G, quartz, width - 0.004, 0.035, depth, 0, height - 0.0175, 0);
+            box(G, enamel, width - 0.006, height - 0.10, depth - 0.035, 0, (height + 0.10) / 2, -0.017);
+            box(G, wallTop, width - 0.004, 0.035, depth, 0, height - 0.0175, 0);
             var hobWidth = width - 0.052, hobDepth = depth - 0.078;
             box(G, ovenGlass, hobWidth, 0.008, hobDepth, 0, height + 0.0035, -0.006, 0.002);
             var surface = new THREE.Mesh(new THREE.PlaneGeometry(hobWidth - 0.004, hobDepth - 0.004), hobMaterial(hobWidth, hobDepth));
@@ -3588,12 +3641,22 @@
 
             var panelTop = height - 0.070, panelBottom = 0.11, fasciaH = 0.062;
             box(G, ovenFrame, panelWidth, panelTop - panelBottom, 0.024, 0, (panelTop + panelBottom) / 2, faceZ, 0.003);
-            box(G, steel, panelWidth - 0.006, fasciaH, 0.010, 0, panelTop - fasciaH / 2, faceZ + 0.013, 0.002);
-            box(G, ovenGlass, Math.min(width * 0.21, 0.13), 0.027, 0.005, 0, panelTop - fasciaH / 2, faceZ + 0.019, 0.002);
+            box(G, KS ? enamel : steel, panelWidth - 0.006, fasciaH, 0.010, 0, panelTop - fasciaH / 2, faceZ + 0.013, 0.002);
+            if (KS) for (var kn = 0; kn < 5; kn++) { // five brass knobs: four burners and the oven
+              var knob = put(G, new THREE.CylinderGeometry(0.017, 0.019, 0.022, 20), KX.brass, (kn - 2) * Math.min(0.13, panelWidth * 0.17), panelTop - fasciaH / 2, faceZ + 0.029);
+              knob.rotation.x = Math.PI / 2;
+            } else box(G, ovenGlass, Math.min(width * 0.21, 0.13), 0.027, 0.005, 0, panelTop - fasciaH / 2, faceZ + 0.019, 0.002);
             var glassTop = panelTop - fasciaH - 0.008;
             box(G, ovenGlass, panelWidth - 0.012, glassTop - panelBottom - 0.008, 0.012, 0,
               (glassTop + panelBottom + 0.008) / 2, faceZ + 0.012, 0.004);
-            box(G, steel, panelWidth * 0.85, 0.015, 0.031, 0, glassTop - 0.035, faceZ + 0.031, 0.004);
+            box(G, KS ? KX.brass : steel, panelWidth * 0.85, 0.015, 0.031, 0, glassTop - 0.035, faceZ + 0.031, 0.004);
+            if (KS) { // a gas top: four burners under cast-iron grate bars
+              [[-0.25, -0.22, 0.045], [0.25, -0.22, 0.036], [-0.25, 0.2, 0.036], [0.25, 0.2, 0.045]].forEach(function (b) {
+                put(G, new THREE.CylinderGeometry(b[2], b[2] + 0.006, 0.014, 24), iron, b[0] * hobWidth * 1.6, height + 0.0147, b[1] * hobDepth * 1.6 - 0.006);
+              });
+              [-0.46, -0.02, 0.02, 0.46].forEach(function (fx) { box(G, iron, 0.012, 0.012, hobDepth - 0.02, fx * hobWidth, height + 0.027, -0.006); });
+              [-0.3, 0.3].forEach(function (fz) { box(G, iron, hobWidth - 0.02, 0.012, 0.012, 0, height + 0.027, fz * hobDepth - 0.006); });
+            }
 
           });
         }
@@ -3675,7 +3738,19 @@
           hood.matrix.makeBasis(h.X, up, h.F).setPosition(behind.x, base, behind.z);
           kitchenGroup.add(hood);
           var top = Math.min(fy + 2.58, base + 0.8);
-          if (top > base + 0.16) {
+          if (KS && top > base + 0.2) {
+            // the hood and the backsplash sit on the wall behind the range
+            var back = behind.clone(); back.y = h.y + 0.3; rc.set(back, h.F.clone().negate()); rc.near = 0; rc.far = 0.3;
+            var wallHit = rc.intersectObjects(walls, false)[0], zw = wallHit ? -wallHit.distance : -0.03;
+            var hw = Math.min(1.0, h.width + 0.15), lip = 0.07, taper = Math.min(0.42, top - base - lip), hd = 0.5;
+            box(hood, hoodPlaster, hw, lip, hd, 0, lip / 2, zw + hd / 2, 0.006);
+            var tg = new THREE.BoxGeometry(hw, taper, hd).translate(0, taper / 2, hd / 2), tp = tg.attributes.position;
+            for (var q = 0; q < tp.count; q++) if (tp.getY(q) > taper / 2) tp.setXYZ(q, tp.getX(q) * 0.4 / hw, tp.getY(q), tp.getZ(q) * 0.28 / hd);
+            tg.computeVertexNormals();
+            put(hood, tg, hoodPlaster, 0, lip, zw);
+            if (top - base - lip - taper > 0.02) box(hood, hoodPlaster, 0.4, top - base - lip - taper, 0.28, 0, (top - base + lip + taper) / 2, zw + 0.14);
+            box(hood, KX.travertine, hw, base - h.y, 0.014, 0, (h.y - base) / 2, zw + 0.007); // backsplash, counter to hood
+          } else if (top > base + 0.16) {
             box(hood, steel, Math.min(0.9, h.width + 0.09), 0.065, 0.43, 0, 0.034, 0.185, 0.007);
             box(hood, steel, 0.26, top - base - 0.062, 0.23, 0, (top - base + 0.062) / 2, 0.095, 0.004);
           }
@@ -3686,6 +3761,12 @@
           part.mesh.visible = part.cap.visible = false;
         });
         runs.forEach(function (f) {
+          if (f.island) { // both sides read as room: still face the doors away from a wall right behind them
+            var probe = function (dir, half) { var o = f.ctr.clone(); o.y = fy + 0.5; rc.set(o, dir); rc.near = 0; rc.far = half + 0.25; return !!rc.intersectObjects(walls, false).length; };
+            var turns = [f.F.clone(), f.F.clone().negate()].concat(Math.abs(f.len - f.dep) < 0.06 ? [f.X.clone(), f.X.clone().negate()] : []); // a square module may turn
+            var face = turns.filter(function (d) { return !probe(d, f.dep / 2) && probe(d.clone().negate(), f.dep / 2); })[0];
+            if (face) { f.F = face; f.X = new THREE.Vector3().crossVectors(up, face); }
+          }
           var G = group(f), Lr = f.len, Dd = Math.min(f.dep, 0.66), zb = -f.dep / 2, zf = zb + Dd, n = Math.max(1, Math.round(Lr / 0.6)), wm = Lr / n;
           var counterH = H, sourceRim = null;
           var left = -Lr / 2, right = Lr / 2;
@@ -3711,10 +3792,20 @@
           box(G, plinth, Lr, 0.1, Dd - 0.07, 0, 0.05, zb + (Dd - 0.07) / 2);
           // Lower the hidden carcass beneath the basin while keeping full-height doors out front.
           var bodyHeight = sinkHole ? Math.min(fh, 0.50) : fh;
-          box(G, lacq, Lr, bodyHeight, Dd - 0.02, 0, 0.1 + bodyHeight / 2, zb + (Dd - 0.02) / 2);
+          box(G, carcass, Lr, bodyHeight, Dd - 0.02, 0, 0.1 + bodyHeight / 2, zb + (Dd - 0.02) / 2);
+          var island = f.island && Lr >= 1.2 && !wallAt(G, 0, 0.5, zb + 0.05, 0.4) && !wallAhead(G, 0, 0.5, zf - 0.05, 0.4); // a free-standing island, not a module boxed in by the range
+          var topMat = island ? quartz : wallTop;
           function counter(x0, x1, z0, z1) {
             if (x1 - x0 < 0.008 || z1 - z0 < 0.008) return;
-            box(G, quartz, x1 - x0, 0.035, z1 - z0, (x0 + x1) / 2, counterH - 0.0175, (z0 + z1) / 2);
+            box(G, topMat, x1 - x0, 0.035, z1 - z0, (x0 + x1) / 2, counterH - 0.0175, (z0 + z1) / 2);
+          }
+          if (KS && island) { // fluted oak on the back and both ends of the island
+            fluteG = fluteG || new THREE.CylinderGeometry(0.011, 0.011, 1, 8);
+            var fl = top - 0.1, nb = Math.floor((Lr - 0.04) / 0.04), nd = Math.floor((Dd - 0.06) / 0.04);
+            for (var fb = 0; fb < nb; fb++) put(G, fluteG, front, -Lr / 2 + 0.02 + (fb + 0.5) * (Lr - 0.04) / nb, 0.1 + fl / 2, zb - 0.002).scale.y = fl;
+            [-1, 1].forEach(function (sd) {
+              for (var fe = 0; fe < nd; fe++) put(G, fluteG, front, sd * (Lr / 2 + 0.002), 0.1 + fl / 2, zb + 0.03 + (fe + 0.5) * (Dd - 0.06) / nd).scale.y = fl;
+            });
           }
           if (sinkHole) {
             counter(left, sinkHole.left, zb, zf);
@@ -3732,9 +3823,9 @@
             win.push(!f.island && !wallAt(G, x, 1.75, zb + 0.05, 0.3));
             if (m % 3 === 1 && !sinkHole) { // a drawer stack
               [[0.1, 0.2], [0.3, 0.26], [0.56, top - 0.56 - 0.1]].forEach(function (d) {
-                var y0 = top - d[0] - 0.003, h2 = Math.max(0.12, d[1]) - 0.004; box(G, lacq, wm - 0.004, h2, 0.018, x, y0 - h2 / 2, zF, 0.002); handle(G, x, y0 - 0.04, zF, wm * 0.5);
+                var y0 = top - d[0] - 0.003, h2 = Math.max(0.12, d[1]) - 0.004; box(G, front, wm - 0.004, h2, 0.018, x, y0 - h2 / 2, zF, 0.002); handle(G, x, y0 - 0.04, zF, wm * 0.5);
               });
-            } else { box(G, lacq, wm - 0.004, fh - 0.006, 0.018, x, 0.1 + fh / 2, zF, 0.002); handle(G, x, top - 0.05, zF, wm * 0.5); }
+            } else { box(G, front, wm - 0.004, fh - 0.006, 0.018, x, 0.1 + fh / 2, zF, 0.002); handle(G, x, top - 0.05, zF, wm * 0.5); }
           }
           // Upper cabinets read as a row. Keep windows, tall gaps and isolated modules clear.
           var upper = win.map(function (windowAtModule, index) {
@@ -3747,9 +3838,9 @@
           for (m = 0; m < n; m++) {
             if (!upper[m] || (!upper[m - 1] && !upper[m + 1])) continue;
             var x2 = -Lr / 2 + (m + 0.5) * wm;
-            box(G, lacq, wm - 0.004, 0.72, 0.33, x2, 1.45 + 0.36, zb + 0.165, 0.002);
-            box(G, lacq, wm - 0.006, 0.716, 0.018, x2, 1.45 + 0.36, zb + 0.339, 0.002);
-            handle(G, x2, 1.49, zb + 0.339, wm * 0.5);
+            box(G, carcass, wm - 0.004, 0.72, 0.33, x2, 1.45 + 0.36, zb + 0.165, 0.002);
+            box(G, front, wm - 0.006, 0.716, 0.018, x2, 1.45 + 0.36, zb + 0.339, 0.002);
+            if (!KS) handle(G, x2, 1.49, zb + 0.339, wm * 0.5); // board 05 uppers open with a push
             var led = new THREE.Mesh(new THREE.BoxGeometry(wm - 0.04, 0.006, 0.012), ledMat); led.position.set(x2, 1.447, zb + 0.29); G.add(led);
           }
           var styled = false;
@@ -4035,7 +4126,7 @@
       case 'metal': out.color.set('#B8BABC'); out.rough = 0.3; out.metal = 0.9; break;
       case 'porcelain': out.color.set('#F4F2EE'); out.rough = 0.3; break;
       case 'fabric': // linen / boucle in the same light family
-        out.color.setHSL(hsl.h, Math.min(hsl.s, 0.12), Math.min(Math.max(hsl.l, 0.55), 0.88)); out.rough = 0.95; out.tex = 'fabric'; out.scale = 0.18; break;
+        out.color.setHSL(hsl.h, Math.min(hsl.s, 0.12), Math.min(Math.max(hsl.l, 0.55), 0.79)); out.rough = 0.95; out.tex = 'fabric'; out.scale = 0.18; break;
       case 'charcoal': out.color.set(hsl.l < 0.2 ? '#2B2B2D' : '#4A4947'); out.rough = 0.95; out.tex = 'fabric'; out.scale = 0.18; break;
       case 'accent': // saturated upholstery reads better as a muted velvet of the same hue
         out.color.setHSL(hsl.h, Math.min(hsl.s * 0.55, 0.45), Math.min(Math.max(hsl.l, 0.22), 0.45)); out.rough = 0.85; out.tex = 'fabric'; out.scale = 0.18; break;
@@ -4234,7 +4325,7 @@
      original lightness choosing between light/dark variants, so bedding stays lighter than a
      headboard and cushions stay darker than a sofa. 'revit' keeps the per-piece proposal. */
   var furnMats = [];
-  var HONEY_OAK = { color: '#A67246', rough: 0.55, scale: 0.5 };
+  var HONEY_OAK = { color: '#5C2C10', rough: 0.55, scale: 0.5 }; // deepened 2026-12-04 to read like the board renders (was #A67246)
   var PALETTES = {
     classic: { fabL: '#EFE8DC', fabM: '#CDBFA8', fabD: '#6B5A4A', accent: '#7A5C3A', metal: '#B8955A', rug: '#5F5245' },
     warm: { fabL: '#ECE4D6', fabM: '#C9B79C', fabD: '#7B5E4B', accent: '#B5654A', metal: '#2A2A2A', metalRough: 0.45, rug: '#5E4A38' },
@@ -4372,7 +4463,7 @@
      dining table, then builds a detailed piece of the same size, position and orientation
      (cushions, base, legs, bedding, tufted headboard, marble tops). The Revit block is hidden;
      "Realistic furniture" in the finishes panel switches back to it. */
-  var elemGroups = {}, elemTris = {}, realGroup = new THREE.Group(), realBuilt = false;
+  var elemGroups = {}, elemTris = {}, realGroup = new THREE.Group(), realBuilt = false, replacedChairIds = new Set();
   var revitChairSources = [], revitDeskSources = [];
   scene.add(realGroup);
   function elemGroup(id, grp) {
@@ -4756,7 +4847,8 @@
       put(G, rboxGeo(w - 0.02 + 0.002, plH, d - 0.02 + 0.002, 0.008), mt.walnut || mt.wood, x, plH / 2, z);
       put(G, rboxGeo(w - 0.004, 0.012, d - 0.004, 0.002), mt.brass || mt.metal, x, plH - 0.03, z);
     });
-    seatCells(F, innerRect(F, BK, 0), 1.9, 0.75).forEach(function (q) { // piped seat mattresses
+    // an L or U run (seating Revit exported without an element comes as one piece) takes shorter mattresses, so every arm is covered
+    seatCells(F, innerRect(F, BK, 0), occFrac(F.m, r, 0.15) > 0.8 ? 1.9 : 0.95, 0.75).forEach(function (q) { // piped seat mattresses
       var w = q.u1 - q.u0 - 0.012, d = q.v1 - q.v0 - 0.012, h = seatTop - plH, x = (q.u0 + q.u1) / 2, z = (q.v0 + q.v1) / 2;
       put(G, puffyGeo(w, h, d, 0.035, 0.008, 0.022, 0.008), mt.majSeat || mt.cushion, x, plH + h / 2, z);
       var y = seatTop - 0.018, pg = function (len) { return new THREE.CylinderGeometry(0.0065, 0.0065, len, 8); };
@@ -4811,15 +4903,15 @@
   // Seating dispatch by room.
   function buildSeat(m, G, mt) {
     var F = seatFrame(m); if (!F) return false;
-    if (mt.room === 'majlis') return seatMajlis(F, G, mt);
-    if (mt.room === 'bedroom') return seatBedroom(F, G, mt);
-    var body = new THREE.Group();
-    var ok = seatLiving(F, body, mt, mt.sofaFab ? { fab: mt.sofaFab, plinth: mt.woodDetail, pillow: mt.pilCream, small: [mt.pilRust, mt.pilOlive], throwMat: mt.knitDark } : {});
+    if (mt.room === 'majlis') return seatMajlis(F, G, mt); // the majlis keeps its own seating (the user, 2026-11-30)
+    var body = new THREE.Group(), lo = Math.max(F.r.u1 - F.r.u0, F.r.v1 - F.r.v0);
+    var ok = mt.room === 'bedroom' ? seatBedroom(F, body, mt)
+      : seatLiving(F, body, mt, mt.sofaFab ? { fab: mt.sofaFab, plinth: mt.woodDetail, pillow: mt.pilCream, small: [mt.pilRust, mt.pilOlive], throwMat: mt.knitDark } : {});
     if (ok) {
       G.add(body);
-      if (Math.max(F.r.u1 - F.r.u0, F.r.v1 - F.r.v0) >= 1.9 && F.backs.length) {
-        furniturePilot.jobs.push({ target: G, body: body, seat: F });
-      }
+      // a single armchair (one straight back, up to 1.15 m) takes the library's chair for its room
+      if (lo <= 1.15 && F.backs.length === 1) { F.armchair = mt.room === 'bedroom' ? ARMCHAIR_BED : ARMCHAIR_LIVING; furniturePilot.jobs.push({ target: G, body: body, seat: F }); }
+      else if (mt.room !== 'bedroom' && lo >= 1.9 && F.backs.length) furniturePilot.jobs.push({ target: G, body: body, seat: F });
     }
     return ok;
   }
@@ -4890,13 +4982,14 @@
   }
   /* One rug per seating group (modules that touch): sized from the group, under the front of
      the seats and out over the side the seats face; skipped where a rug already lies. */
+  var rugLog = [];
   function groupRugs(recs, rugTaken) {
     var used = [];
     function gap(a, b) { return Math.max(a.wb[0] - b.wb[2], b.wb[0] - a.wb[2], a.wb[1] - b.wb[3], b.wb[1] - a.wb[3]); }
     recs.forEach(function (r0, i) {
       if (used[i]) return; used[i] = 1;
       var cl = [r0];
-      for (var q = 0; q < cl.length; q++) recs.forEach(function (r1, j) { if (!used[j] && Math.abs(r1.base - cl[q].base) < 0.5 && gap(cl[q], r1) < 0.35) { used[j] = 1; cl.push(r1); } });
+      for (var q = 0; q < cl.length; q++) recs.forEach(function (r1, j) { if (!used[j] && r1.plan === cl[q].plan && Math.abs(r1.base - cl[q].base) < 0.5 && gap(cl[q], r1) < 0.35) /* never across a wall into another plan room */ { used[j] = 1; cl.push(r1); } });
       var O = r0.O, A = r0.A, Cv = r0.Cv, R = { u0: Infinity, u1: -Infinity, v0: Infinity, v1: -Infinity }, style = 'modern', BK = r0.BK, backs = {};
       function fu(w) { return (w.x - O.x) * A.x + (w.z - O.z) * A.z; }
       function fv(w) { return (w.x - O.x) * Cv.x + (w.z - O.z) * Cv.z; }
@@ -4919,7 +5012,9 @@
       });
       placeArt(O, A, Cv, R, backs, r0.base, i);
       var du = Math.min(5, X.u1 - X.u0), dv = Math.min(5, X.v1 - X.v0), cu = (X.u0 + X.u1) / 2, cv = (X.v0 + X.v1) / 2;
-      if (du < 1.3 || dv < 1.3 || rugTaken(O, A, Cv, cu, cv, du, dv, r0.base)) return;
+      var taken = du >= 1.3 && dv >= 1.3 && rugTaken(O, A, Cv, cu, cv, du, dv, cl.some(function (rc) { return rc.plan; }) ? null : r0.base);
+      rugLog.push({ plan: r0.plan || null, du: +du.toFixed(2), dv: +dv.toFixed(2), taken: taken });
+      if (du < 1.3 || dv < 1.3 || taken) return; // a room furnished from the plan has had its Revit rugs taken out
       var G = new THREE.Group(); G.matrixAutoUpdate = false; G.matrix.makeBasis(A, new THREE.Vector3(0, 1, 0), Cv).setPosition(O.x, r0.base, O.z);
       var rug = put(G, rboxGeo(du, 0.014, dv, 0.005), rugMat(style, du / dv), cu, 0.007, cv); rug.castShadow = false;
       realGroup.add(G);
@@ -5089,7 +5184,7 @@
     glow.position.set(gl[0], hbTop + 0.18, gl[1]); glow.rotation.y = head === 2 ? 0 : head === 3 ? Math.PI : head === 0 ? Math.PI / 2 : -Math.PI / 2;
     G.add(glow); // LED wash on the wall above the headboard
     target = G; // Existing nightstands, lamps and rug remain separate from either bed body.
-    if (W >= 1.45 && best > 0.86) {
+    if (W >= 0.8 && best > 0.6) { // bedroom board 04: king, queen or single by the Revit mattress width
       furniturePilot.jobs.push({ target: G, body: body, bed: {
         size: [W, L, best], origin: at(W / 2, 0), yaw: [Math.PI / 2, -Math.PI / 2, 0, Math.PI][head], hand: 1
       } });
@@ -5139,22 +5234,32 @@
     G.userData.table = { rect: rect, topH: topH, dining: !!dining };
     var cu = (rect.u0 + rect.u1) / 2, cv = (rect.v0 + rect.v1) / 2, du = rect.u1 - rect.u0, dv = rect.v1 - rect.v0;
     var longU = du >= dv, lo = Math.max(du, dv), sh = Math.min(du, dv);
-    if (dining) { diningTable(G, mt, cu, cv, du, dv, topH); return; }
-    if (lo <= 0.62) { // side table: travertine drum
-      var R = sh / 2;
-      put(G, new THREE.CylinderGeometry(R * 0.78, R * 0.82, topH - 0.04, 36), mt.travertine, cu, (topH - 0.04) / 2, cv);
-      put(G, new THREE.CylinderGeometry(R, R, 0.04, 40), mt.travertine, cu, topH - 0.02, cv);
+    /* Table board 03 (approved 2026-12-04): the built table is a body the library table can replace
+       at the same footprint and height; decor stays on top of whichever shows. */
+    var T = new THREE.Group(); G.add(T);
+    var tcode = dining ? (lo / sh < 1.25 ? 'NQ-TBL-006' : 'NQ-TBL-005') : lo <= 0.62 ? 'NQ-TBL-004'
+      : lo / sh < 1.15 ? 'NQ-TBL-002' : round ? 'NQ-TBL-001' : 'NQ-TBL-003';
+    furniturePilot.jobs.push({ target: G, body: T, box: { code: tcode, cu: cu, cv: cv, du: du, dv: dv, h: topH, yaw: longU ? 0 : Math.PI / 2 } });
+    if (dining) { diningTable(T, mt, cu, cv, du, dv, topH); return; }
+    var oak = mt.walnutH || mt.wood;
+    if (lo <= 0.62) { // side table, catalogue NQ-FUR-005: a stone disc on a slim central pedestal
+      var R = sh / 2, tt = 0.045;
+      put(T, new THREE.CylinderGeometry(R, R, tt, 48), mt.travertine, cu, topH - tt / 2, cv);
+      put(T, new THREE.CylinderGeometry(R * 0.32, R * 0.36, topH - tt, 32), oak, cu, (topH - tt) / 2, cv);
       return;
     }
-    // coffee table: a honed travertine top on a recessed plinth (round when the piece is round or square)
-    var tb = topH - 0.05;
+    /* coffee table, catalogue NQ-FUR-004: a thin travertine slab (round or oval, as the piece is) on
+       one broad pedestal set well in, so it reads light; the old version, a wood top on a drum 60% of
+       its width, looked massive (the user, 2026-11-30) */
+    var t = 0.04, tb = topH - t;
     if (round || lo / sh < 1.15) {
-      put(G, new THREE.CylinderGeometry(sh / 2, sh / 2 - 0.004, 0.05, 64), mt.walnutH || mt.travertine, cu, topH - 0.025, cv);
-      put(G, new THREE.CylinderGeometry(sh * 0.3, sh * 0.32, tb, 48), mt.travertine, cu, tb / 2, cv);
-    } else {
-      put(G, rboxGeo(du, 0.05, dv, 0.012), mt.walnutH || mt.travertine, cu, topH - 0.025, cv);
-      put(G, rboxGeo(Math.max(0.2, du - 0.26), tb, Math.max(0.2, dv - 0.26), 0.008), mt.travertine, cu, tb / 2, cv);
+      put(T, new THREE.CylinderGeometry(0.5, 0.5, t, 72), mt.travertine, cu, topH - t / 2, cv).scale.set(du, 1, dv);
+      put(T, new THREE.CylinderGeometry(0.5, 0.5, tb, 48), oak, cu, tb / 2, cv).scale.set(du * 0.4, 1, dv * 0.4);
+    } else { // a rectangle stays a rectangle (the plan's shape), with soft corners
+      put(T, rboxGeo(du, t, dv, Math.min(0.06, sh * 0.1)), mt.travertine, cu, topH - t / 2, cv);
+      put(T, rboxGeo(du * 0.45, tb, dv * 0.45, 0.02), oak, cu, tb / 2, cv);
     }
+    if (mt.noDecor) return; // a nesting table under another one
     // styling: two stacked books and a low ceramic bowl
     var ox = longU ? lo * 0.2 : 0, oz = longU ? 0 : lo * 0.2;
     put(G, rboxGeo(0.3, 0.03, 0.22, 0.004), mt.cream, cu - ox, topH + 0.015, cv - oz, 0.15);
@@ -5209,7 +5314,7 @@
     var topH = 0; cellsWhere(m, function (h) { if (h > topH) topH = h; return false; });
     var rect = occRect(m, function (h) { return h > topH - 0.04; }); if (!rect) return false;
     var area = ((rect.u1 - rect.u0) / CELL) * ((rect.v1 - rect.v0) / CELL);
-    tableAt(G, mt, rect, topH, rect.n / area < 0.86, false);
+    tableAt(G, mt, rect, mt.tableH || topH, rect.n / area < 0.86, false); // tableH: the height tablePlan gives it in a seating area
     return true;
   }
   // Curved-back upholstered dining chair (reference), oak legs, facing (fu, fv).
@@ -5262,27 +5367,31 @@
   var chairLog = [], diningDbg = [], chairLegGeo; // the self-check reads each chair's local spot and facing
   function chairAt(G, mt, cu, cv, w, d, hTop, fu, fv) {
     chairLog.push({ G: G, u: cu, v: cv, fu: fu, fv: fv });
-    var C = new THREE.Group(); C.position.set(cu, 0, cv); C.rotation.y = Math.atan2(fu, fv); G.add(C);
+    var C0 = new THREE.Group(); C0.position.set(cu, 0, cv); C0.rotation.y = Math.atan2(fu, fv); G.add(C0);
     w = Math.min(Math.max(w, 0.39), 0.68); d = Math.min(Math.max(d, 0.36), 0.66);
     hTop = Math.min(Math.max(hTop, 0.73), 1.12);
+    // the built chair is a body inside the chair's frame, so the library's dining chair can take its place (front +Z)
+    var C = new THREE.Group(); C0.add(C);
+    furniturePilot.jobs.push({ target: C0, body: C, chair: { w: w, d: d, h: hTop } });
     var uph = mt.chairUph || mt.chairFab || mt.cushion, leg = mt.oakLeg || mt.wood;
-    var R = w / 2, T = 0.065, seat = 0.48, y0 = 0.37;
+    var R = w / 2, T = 0.044, seat = 0.475, y0 = 0.425;
     C.scale.z = d / w;
-    put(C, tubShellGeo(R, T, 2.05, y0, hTop, Math.min(0.64, hTop - 0.09)), uph, 0, 0, 0);
-    var cush = put(C, new THREE.CylinderGeometry(R - T + 0.004, R - T - 0.006, seat - y0 + 0.005, 40, 1), uph, 0, (y0 + seat) / 2, 0.02);
-    cush.scale.set(1, 1, 1.08); // seat a little deeper than wide, its front past the shell
-    put(C, rboxGeo(2 * (R - T) * 0.86, seat - y0, 0.16, 0.045), uph, 0, (y0 + seat) / 2 - 0.002, R - T - 0.02);
-    if (!chairLegGeo) chairLegGeo = new THREE.CylinderGeometry(0.016, 0.009, y0 + 0.01, 12);
+    put(C, tubShellGeo(R, T, 1.83, y0, hTop, Math.min(0.625, hTop - 0.09)), uph, 0, 0, 0);
+    // One continuous upholstered cushion with a rounded front edge and room inside the back.
+    var cushionWidth = 2 * (R - T) - 0.012;
+    put(C, rboxGeo(cushionWidth, seat - y0, R * 1.29, 0.022), uph, 0, (y0 + seat) / 2, R * 0.12);
+    if (!chairLegGeo) chairLegGeo = new THREE.CylinderGeometry(0.013, 0.008, 1, 12);
     var legs = new THREE.InstancedMesh(chairLegGeo, leg, 4), pose = new THREE.Object3D();
     legs.castShadow = legs.receiveShadow = true;
     [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach(function (s2, i) {
-      pose.position.set(s2[0] * R * 0.6, (y0 + 0.01) / 2, s2[1] * R * 0.6);
+      pose.position.set(s2[0] * cushionWidth * 0.34, (y0 + 0.01) / 2, R * (0.12 + s2[1] * 0.47));
+      pose.scale.y = y0 + 0.01;
       pose.rotation.set(-s2[1] * 0.14, 0, s2[0] * 0.14);
       pose.updateMatrix();
       legs.setMatrixAt(i, pose.matrix);
     });
     C.add(legs);
-    return C;
+    return C0;
   }
   // A single chair faces the way Revit says (its facing orientation is this frame's +u axis):
   // guessing the back from the tallest side turned some bar chairs round.
@@ -5292,7 +5401,7 @@
     chairAt(G, mt, (r.u0 + r.u1) / 2, (r.v0 + r.v1) / 2, r.v1 - r.v0, r.u1 - r.u0, best, 1, 0);
     return true;
   }
-  function buildDiningSet(m, G, mt, count, dims) {
+  function buildDiningSet(m, G, mt, count, dims, hasSourceChairs) {
     if (!Number.isInteger(count) || count < 2 || count > 24) return false;
     var hs = cellsWhere(m, function (h) { return h > 0.65 && h < 0.82; }).map(function (c) { return Math.round(c[2] * 50) / 50; });
     if (!hs.length) return false;
@@ -5310,6 +5419,26 @@
     }
     var cu = (rect.u0 + rect.u1) / 2, cv = (rect.v0 + rect.v1) / 2, inTable = function (u, v) { return u > rect.u0 - 0.05 && u < rect.u1 + 0.05 && v > rect.v0 - 0.05 && v < rect.v1 + 0.05; };
     tableAt(G, mt, rect, topH, false, true);
+    if (hasSourceChairs) {
+      /* Revit's own chairs (count and spots as designed) become the modern upholstered chair: each
+         one stays on its Revit spot, square to the table edge it sits at, as wide as its
+         neighbours allow. No centrepiece: the table stays calm. */
+      var spots = hasSourceChairs.map(function (s) {
+        var tu = Math.max(rect.u0, Math.min(rect.u1, s.u)) - s.u, tv = Math.max(rect.v0, Math.min(rect.v1, s.v)) - s.v, fu = 0, fv = 0;
+        if (tu || tv) { if (Math.abs(tu) >= Math.abs(tv)) fu = Math.sign(tu); else fv = Math.sign(tv); }
+        else { // tucked in under the top: the nearest edge
+          var e = [s.u - rect.u0, rect.u1 - s.u, s.v - rect.v0, rect.v1 - s.v], k = e.indexOf(Math.min.apply(null, e));
+          fu = [1, -1, 0, 0][k]; fv = [0, 0, 1, -1][k];
+        }
+        return { u: s.u, v: s.v, fu: fu, fv: fv };
+      });
+      spots.forEach(function (s) {
+        var gap = 1.2; spots.forEach(function (o) { if (o !== s && o.fu === s.fu && o.fv === s.fv) gap = Math.min(gap, s.fu ? Math.abs(o.v - s.v) : Math.abs(o.u - s.u)); });
+        chairAt(G, mt, s.u, s.v, Math.min(0.54, gap - 0.08), 0.55, 0.84, s.fu, s.fv);
+      });
+      diningDbg.push({ rect: rect, sourceChairs: spots.length });
+      return true;
+    }
     var seen = new Uint8Array(m.nu * m.nv), comps = [];
     for (var i = 0; i < m.nu; i++) for (var j = 0; j < m.nv; j++) {
       var idx = i * m.nv + j, u = m.u0 + (i + 0.5) * CELL, v = m.v0 + (j + 0.5) * CELL;
@@ -5354,7 +5483,6 @@
         chairAt(G, mt, u - fu * 0.05, v - fv * 0.05, Math.min(step, 0.58), 0.55, sp.cp.top, fu, fv);
       }
     });
-    // centrepiece: a stone vase with olive sprigs
     // centrepiece: a travertine tray with three vases of different heights and two brass candlesticks
     var lu = rect.u1 - rect.u0 >= rect.v1 - rect.v0, trayL = Math.min(1.0, Math.max(rect.u1 - rect.u0, rect.v1 - rect.v0) * 0.4);
     put(G, rboxGeo(lu ? trayL : 0.32, 0.02, lu ? 0.32 : trayL, 0.006), mt.walnutH || mt.travertine, cu, topH + 0.01, cv);
@@ -5403,6 +5531,153 @@
     return true;
   }
 
+  /* NITAQ furniture catalogue V2 (Desktop/NITAQ_Furniture_Catalogue_V2.pdf), the pieces the viewer
+     had no modern look for. Each keeps the footprint, height and orientation of the Revit piece; the
+     catalogue gives the design and finishes:
+       console    NQ-FUR-006  slim slab on two paired supports; walnut and travertine
+       sideboard  NQ-FUR-018  closed walnut body, front in three bands, recessed base
+       media      NQ-FUR-011  low closed walnut storage, recessed plinth
+       bench      NQ-FUR-022  upholstered boucle seat on slim walnut legs
+     On by default since the user approved the look (2026-11-30, in the house's honey oak); ?cat=off compares. */
+  var CAT_ON = !/[?&]cat=off(&|$)/.test(location.search), CASE_KINDS = { console: 1, sideboard: 1, media: 1, bench: 1 }, caseFronts = null;
+  /* The back of a case is the long side with a wall right behind it (nearest within 40 cm); with no
+     wall it is -1: a sideboard or media unit stands against a wall; a console (slab on two supports, the
+     same from both sides) may stand free, behind a sofa or on a rug (villa 4006 upstairs), and so may a
+     bench. With all4, every side is tried (a square nightstand). */
+  function caseBack(m, O, A, Cv, all4) {
+    if (!caseFronts) { caseFronts = []; ['wall', 'ext', 'arch'].forEach(function (k) { if (meshGroups[k]) meshGroups[k].traverse(function (o) { if (o.isMesh && o.material.side !== THREE.BackSide) caseFronts.push(o); }); }); }
+    var r = occRect(m, function () { return true; }), longU = (r.u1 - r.u0) >= (r.v1 - r.v0), sides = all4 ? [[0, -1, 0], [1, 1, 0], [2, 0, -1], [3, 0, 1]] : longU ? [[2, 0, -1], [3, 0, 1]] : [[0, -1, 0], [1, 1, 0]];
+    var best = 0.4, back = -1, rc = new THREE.Raycaster();
+    sides.forEach(function (sd) {
+      var cu = (r.u0 + r.u1) / 2, cv = (r.v0 + r.v1) / 2, half = sd[1] ? (r.u1 - r.u0) / 2 : (r.v1 - r.v0) / 2;
+      var o = O.clone().addScaledVector(A, cu).addScaledVector(Cv, cv); o.y = m.base + 1.2;
+      rc.set(o, A.clone().multiplyScalar(sd[1]).addScaledVector(Cv, sd[2])); rc.near = 0; rc.far = half + 0.4;
+      var hit = rc.intersectObjects(caseFronts, false)[0];
+      if (hit && hit.distance - half < best) { best = hit.distance - half; back = sd[0]; }
+    });
+    return back;
+  }
+  function caseKind(m, room) {
+    var r = occRect(m, function () { return true; }); if (!r) return '';
+    var du = r.u1 - r.u0, dv = r.v1 - r.v0, lo = Math.max(du, dv), sh = Math.min(du, dv), top = 0, cnt = 0, flat = 0;
+    cellsWhere(m, function (h) { if (h > top) top = h; return false; });
+    cellsWhere(m, function (h) { cnt++; if (Math.abs(h - top) < 0.04) flat++; return false; });
+    if (!cnt || flat / cnt < 0.6) return ''; // a case has one flat top
+    var closed = m.closed || 0;
+    // a desk (72-77 cm, open below) stays as Revit drew it; a console or sideboard stands a little higher
+    if (top >= 0.77 && top <= 0.95 && sh >= 0.25 && sh < 0.48 && lo >= 0.8 && lo / sh >= 2.2) return 'console';
+    if (top >= 0.77 && top <= 0.95 && sh >= 0.4 && sh <= 0.7 && lo >= 1.0 && closed >= 0.6) return 'sideboard';
+    if (top >= 0.35 && top <= 0.6 && sh >= 0.3 && sh <= 0.6 && lo > 1.6 && lo / sh > 2.6 && closed >= 0.6) return 'media';
+    if (room === 'bedroom' && top >= 0.38 && top <= 0.52 && sh >= 0.3 && sh <= 0.6 && lo >= 0.8 && lo <= 1.6 && lo / sh >= 2) return 'bench';
+    return '';
+  }
+  // how much of a piece's outline is closed down to the floor: vertical face area over perimeter x height
+  function closedness(tris, m) {
+    var r = occRect(m, function () { return true; }); if (!r) return 0;
+    var top = 0; cellsWhere(m, function (h) { if (h > top) top = h; return false; });
+    var a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), area = 0;
+    for (var i = 0; i < tris.length; i += 9) {
+      a.fromArray(tris, i); b.fromArray(tris, i + 3); c.fromArray(tris, i + 6);
+      n.crossVectors(e1.subVectors(b, a), e2.subVectors(c, a)); var l = n.length(); if (l < 1e-9) continue;
+      if (Math.abs(n.y / l) < 0.2) area += l / 2;
+    }
+    // a closed box reads about 1 (more with inner panels), a desk or table on legs well under half
+    return area / Math.max(0.01, 2 * ((r.u1 - r.u0) + (r.v1 - r.v0)) * top);
+  }
+  function buildCase(m, G, mt, kind, back) {
+    var r = occRect(m, function () { return true; }); if (!r) return false;
+    var top = 0; cellsWhere(m, function (h) { if (h > top) top = h; return false; });
+    var s = back, al = along(r, s), a0 = al[0], a1 = al[1], len = a1 - a0, dep = s < 2 ? r.u1 - r.u0 : r.v1 - r.v0, mid = (a0 + a1) / 2;
+    var walnut = mt.walnut || mt.wood, dark = mt.plinth, groove = mt.groove || (mt.groove = rmat("groove", 0.1, "#3B3026", 0.9));
+    function box(off, depth, h, y, w, mat, rad, at) {
+      var fr = sideRect(r, s, off, depth, (at == null ? mid : at) - w / 2, (at == null ? mid : at) + w / 2);
+      return put(G, rboxGeo(fr.du, h, fr.dv, rad == null ? Math.min(0.012, h / 2) : rad), mat, fr.u, y, fr.v);
+    }
+    function decor(y, atA, atB) { // a tall vase and a round one, set back from the front
+      var p = sideRect(r, s, dep * 0.45, 0.01, atA, atA + 0.01), q = sideRect(r, s, dep * 0.5, 0.01, atB, atB + 0.01);
+      vessel(G, 'tall', mt.ceramic, p.u, y, p.v, 1.1); vessel(G, 'round', mt.stone2 || mt.ceramic, q.u, y, q.v, 0.8);
+    }
+    if (kind === 'console') {
+      box(0, dep, 0.04, top - 0.02, len, mt.travertine, 0.012);
+      var sw = Math.min(0.14, len * 0.1), inset = Math.max(0.12, len * 0.16);
+      [a0 + inset, a1 - inset].forEach(function (at) { box(dep * 0.15, dep * 0.7, top - 0.04, (top - 0.04) / 2, sw, walnut, 0.03, at); });
+      decor(top, a1 - len * 0.22, a1 - len * 0.34);
+      return true;
+    }
+    if (kind === 'sideboard' || kind === 'media') {
+      var ph = kind === 'media' ? 0.06 : 0.08, bh = top - ph;
+      box(0.04, Math.max(0.1, dep - 0.08), ph, ph / 2, Math.max(0.2, len - 0.08), dark, 0.004); // recessed base
+      box(0, dep, bh, ph + bh / 2, len, walnut, 0.02);
+      [1, 2].forEach(function (k) { // the front in three bands
+        var y = ph + bh * k / 3, fr = sideRect(r, s, dep - 0.002, 0.006, a0 + 0.03, a1 - 0.03);
+        put(G, new THREE.BoxGeometry(fr.du, 0.006, fr.dv), groove, fr.u, y, fr.v);
+      });
+      if (kind === 'sideboard') decor(top, a1 - len * 0.2, a1 - len * 0.32);
+      else decor(top, a0 + len * 0.12, a0 + len * 0.2);
+      return true;
+    }
+    if (kind === 'bench') {
+      var ch = 0.16;
+      box(0, dep, ch, top - ch / 2, len, mt.boucle || mt.cushion, 0.05);
+      var lg = new THREE.CylinderGeometry(0.018, 0.016, top - ch, 14);
+      [[a0 + 0.08, 0.08], [a1 - 0.08, 0.08], [a0 + 0.08, dep - 0.08], [a1 - 0.08, dep - 0.08]].forEach(function (p) {
+        var fr = sideRect(r, s, p[1] - 0.01, 0.02, p[0] - 0.01, p[0] + 0.01);
+        put(G, lg, walnut, fr.u, (top - ch) / 2, fr.v);
+      });
+      return true;
+    }
+    return false;
+  }
+
+  /* A small table Revit draws beside a bed (villa 4067: "Furniture_Table_Coffee_2 .4" each side of
+     the beds) becomes the bed's nightstand, the same piece buildBed makes when the nightstands are
+     part of the bed family: cream gloss lacquer, waterfall sides, two rounded drawers with brass
+     teardrop pulls, an open base. It keeps the Revit footprint; its back is the wall behind it. */
+  function buildNightstand(m, G, mt, back, H) {
+    var r = occRect(m, function () { return true; }); if (!r) return false;
+    var s = back, al = along(r, s), mid = (al[0] + al[1]) / 2, nw = Math.min(al[1] - al[0], 0.6), nd = Math.min(s < 2 ? r.u1 - r.u0 : r.v1 - r.v0, 0.45);
+    var lac = mt.creamLacq || mt.ceramic, brass = mt.brass || mt.metal, G0 = G;
+    // the built nightstand is a body the library's NQ-TBL-007 can replace, its back to the wall
+    G = new THREE.Group(); G0.add(G);
+    furniturePilot.jobs.push({ target: G0, body: G, box: { code: 'NQ-TBL-007', cu: (r.u0 + r.u1) / 2, cv: (r.v0 + r.v1) / 2, du: r.u1 - r.u0, dv: r.v1 - r.v0, h: H, yaw: [Math.PI / 2, -Math.PI / 2, 0, Math.PI][s] } });
+    function bx(off, depth, h, y, a, w, rad) { var fr = sideRect(r, s, off, depth, a - w / 2, a + w / 2); return put(G, rboxGeo(fr.du, h, fr.dv, rad), lac, fr.u, y, fr.v); }
+    [-1, 1].forEach(function (sg) { bx(0, nd, H, H / 2, mid + sg * (nw / 2 - 0.016), 0.032, 0.015); }); // waterfall sides
+    bx(0, nd, 0.032, H - 0.016, mid, nw, 0.015); // top
+    bx(0.02, nd - 0.04, 0.008, H - 0.04 - 0.4 - 0.016, mid, nw - 0.064, 0.003); // shelf under the drawers
+    [0, 1].forEach(function (k) {
+      var y = H - 0.034 - 0.1 - k * 0.205;
+      bx(0.01, nd - 0.03, 0.194, y, mid, nw - 0.068, 0.035); // rounded drawer front, set back between the sides
+      var pp = sideRect(r, s, nd - 0.025, 0.01, mid - 0.005, mid + 0.005);
+      put(G, new THREE.CylinderGeometry(0.008, 0.003, 0.075, 14), brass, pp.u, y, pp.v); // teardrop pull
+    });
+    return true;
+  }
+  /* Coffee and side tables in a seating area keep their footprint but take a seating height: Revit
+     nesting sets come at 50-75 cm (villa 4006 living: 1.17 m round at 75 cm), which read as a dining
+     table in the middle of the sofas. Tables whose footprints overlap are one nesting set: the largest,
+     not the tallest (Revit heights vary), becomes the coffee table (42 cm, 55 for a side table), each next one 6 cm lower so it
+     slides under. A single small table beside a bed is its nightstand. */
+  function tablePlan() {
+    var tabs = (D.furniture || []).filter(function (f) { return Array.isArray(f.bb) && redressKind(f) === 'table'; });
+    var beds = (D.furniture || []).filter(function (f) { return Array.isArray(f.bb) && redressKind(f) === 'bed'; });
+    function ov(a, b, g) { return a[0] < b[3] + g && b[0] < a[3] + g && a[1] < b[4] + g && b[1] < a[4] + g && Math.abs(a[2] - b[2]) < 0.3; }
+    function hOf(f) { return f.bb[5] - f.bb[2]; }
+    function lo(f) { return Math.max(f.bb[3] - f.bb[0], f.bb[4] - f.bb[1]); }
+    var out = {}, seen = {};
+    tabs.forEach(function (t0) {
+      if (seen[t0.id]) return;
+      var cl = [t0], k = 0; seen[t0.id] = 1;
+      while (k < cl.length) { var a = cl[k++]; tabs.forEach(function (u) { if (!seen[u.id] && ov(a.bb, u.bb, -0.02)) { seen[u.id] = 1; cl.push(u); } }); }
+      cl.sort(function (p, q) { return lo(q) - lo(p) || hOf(q) - hOf(p); }); // the largest is the top of the set (villa 4067: the 1.2 m one over two of 0.88)
+      cl.forEach(function (f, i) {
+        var h = hOf(f);
+        if (cl.length === 1 && lo(f) <= 0.75 && h >= 0.3 && h <= 0.75 && beds.some(function (b) { return ov(f.bb, b.bb, 0.45); })) { out[f.id] = { night: true, h: Math.min(Math.max(h, 0.5), 0.6) }; return; }
+        out[f.id] = { h: i ? out[cl[i - 1].id].h - 0.06 : Math.min(h, lo(f) > 0.62 ? 0.42 : 0.55), nested: i > 0, set: cl.length > 1 }; // a nesting set is a coffee table wherever it stands
+      });
+    });
+    return out;
+  }
+
   // Potted olive tree (reference) from the plant's bounding box: textured stone planter, a few
   // slender trunks and a canopy of instanced leaves (one draw call per tree).
   var leafGeo = null;
@@ -5446,10 +5721,14 @@
     return G;
   }
 
+  function diningChairCount(name) {
+    var match = /\b(\d{1,2})\s+(?:chairs?|seats?)\b/i.exec((name || '').replace(/[_-]+/g, ' '));
+    return match ? +match[1] : 0;
+  }
   function keepsRevitChair(f) {
     var name = (f.name || '').replace(/[_-]+/g, ' ');
     if (f.kind != null) return f.kind === 'chair';
-    return !/\b(?:dining table|dining set|tavolo da pranzo|\d+ chairs?)\b/i.test(name) &&
+    return !(/\btable\b/i.test(name) && diningChairCount(name)) && !/\b(?:dining table|dining set|tavolo da pranzo|\d+ chairs?)\b/i.test(name) &&
       /\b(?:chair|sedia|katakana|bar stool|barstool)s?\b|كرسي|كراسي/i.test(name);
   }
   function keepsRevitDesk(f) {
@@ -5477,12 +5756,715 @@
     if (/entertainment|tv unit/.test(n)) return 'tv';
     if (/\bbed\s*side\b/.test(n)) return 'table';
     if (/\b(?:bed|letto)s?\b/.test(n)) return 'bed';
-    if (/dining table|chairs\)|tavolo da pranzo/.test(n)) return 'dining';
+    if (/dining table|chairs\)|tavolo da pranzo/.test(n) || (/\btable\b/.test(n) && diningChairCount(n))) return 'dining';
     if (/chair|sedia|katakana/.test(n)) return 'chair';
     if (/table|tavol|coffee/.test(n)) return 'table';
-    if (/sofa|couch|divano|poltrona|armchair|corner/.test(n)) return 'seat';
+    if (/\b(?:sofa|couch|divano|poltrona|armchair|sectional|blocks corner)s?\b|كنب|أريكة|اريكة/.test(n)) return 'seat';
     return '';
   }
+  /* ---------- Furniture from the floor plan ----------
+     Revit furniture names and blocks are unreliable (villa 4006: a "6 Seats" family with 12
+     chairs; dated tall chairs; sofas missing from the export). A room the plan describes well is
+     furnished from the plan itself: its outline, doors, windows and the tall pieces that stay
+     (wardrobes, shelving) decide where each piece goes, and the builders that redress Revit pieces
+     draw it from a height map made here, so both routes look the same. A room the plan says too
+     little about (an open area that is only a label, too small, no solid wall for the bed, no
+     seating run) keeps its Revit furniture, redressed as before. ?plan=off compares. */
+  // Off by default (2026-11-30): furnishing a room from its walls ignored the layout the architect drew in the plan; the
+  // user wants every piece where the plan puts it. Kept for study only: ?plan=on.
+  var planOff = new URLSearchParams(location.search).get('plan') !== 'on';
+  var planRooms = [], planReplacedIds = new Set(), planSkipped = [], planSkippedF = [];
+  var PLAN_TALL = 1.6; // pieces this tall stay where Revit put them and are worked around
+  function rectHit(a, b, tol) { return Math.min(a.u1, b.u1) - Math.max(a.u0, b.u0) > tol && Math.min(a.v1, b.v1) - Math.max(a.v0, b.v0) > tol; }
+  // A band along side s of R (0 u-min, 1 u-max, 2 v-min, 3 v-max): a0..a1 along it, d0..d1 in from it.
+  function bandRect(R, s, a0, a1, d0, d1) {
+    if (s === 0) return { u0: R.u0 + d0, u1: R.u0 + d1, v0: a0, v1: a1 };
+    if (s === 1) return { u0: R.u1 - d1, u1: R.u1 - d0, v0: a0, v1: a1 };
+    if (s === 2) return { u0: a0, u1: a1, v0: R.v0 + d0, v1: R.v0 + d1 };
+    return { u0: a0, u1: a1, v0: R.v1 - d1, v1: R.v1 - d0 };
+  }
+  function alongDepth(R, s, u, v) { return [s < 2 ? v : u, s === 0 ? u - R.u0 : s === 1 ? R.u1 - u : s === 2 ? v - R.v0 : R.v1 - v]; }
+  // Wall and door-leaf outlines of each level cut at two heights, once: [x1, z1, x2, z2, ...].
+  var planCuts = null;
+  function planSections(lvY) {
+    if (planCuts) return planCuts;
+    scene.updateMatrixWorld(true);
+    var walls = [], glass = [], leaves = [], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+    ['wall', 'ext', 'arch'].forEach(function (k) { if (meshGroups[k]) meshGroups[k].traverse(function (o) { if (o.isMesh && o.material.side !== THREE.BackSide) (o.material.transparent ? glass : walls).push(o); }); });
+    if (meshGroups.leaf) meshGroups.leaf.traverse(function (o) { if (o.isMesh && o.material.side !== THREE.BackSide) leaves.push(o); });
+    var fixed = planFixedMeshes(); // casework exported without an element (open shelving, built-ins) and kitchen pieces stay where they are
+    planCuts = lvY.map(function (y) { return { low: [], mid: [], leaf: [], glass: [], fix: [], fixKey: [], y: y }; });
+    planCuts.fixed = fixed;
+    function cut(list, key, hRel) {
+      list.forEach(function (o, mi) {
+        var g = o.geometry, p = g.attributes.position, idx = g.index, n = idx ? idx.count : p.count;
+        for (var t = 0; t < n; t += 3) {
+          a.fromBufferAttribute(p, idx ? idx.getX(t) : t).applyMatrix4(o.matrixWorld); b.fromBufferAttribute(p, idx ? idx.getX(t + 1) : t + 1).applyMatrix4(o.matrixWorld); c.fromBufferAttribute(p, idx ? idx.getX(t + 2) : t + 2).applyMatrix4(o.matrixWorld);
+          var lo = Math.min(a.y, b.y, c.y), hi = Math.max(a.y, b.y, c.y);
+          planCuts.forEach(function (L) {
+            var h = L.y + hRel; if (lo > h || hi < h || hi - lo < 1e-4) return;
+            var pts = [];
+            [[a, b], [b, c], [c, a]].forEach(function (e) { var d0 = e[0].y - h, d1 = e[1].y - h; if ((d0 < 0) !== (d1 < 0)) { var k = d0 / (d0 - d1); pts.push(e[0].x + (e[1].x - e[0].x) * k, e[0].z + (e[1].z - e[0].z) * k); } });
+            if (pts.length >= 4) { L[key].push(pts[0], pts[1], pts[2], pts[3]); if (key === 'fix') L.fixKey.push(mi * 1e7 + t); }
+          });
+        }
+      });
+    }
+    cut(walls, 'low', 0.35); cut(walls, 'mid', 1.25); cut(leaves, 'leaf', 0.35); cut(leaves, 'leaf', 1.25); cut(fixed, 'fix', 0.35); cut(fixed, 'fix', 1.25); cut(glass, 'glass', 0.35); cut(glass, 'glass', 1.25);
+    return planCuts;
+  }
+  // A wall flush with side cd.s of the room behind the bed centred at cd.c (width cd.W), on the model itself.
+  var planRc = null;
+  function planHeadFlush(F, cd) {
+    var R = F.R, n = [[-1, 0], [1, 0], [0, -1], [0, 1]][cd.s], walls = planWallMeshes(), rc = planRc || (planRc = new THREE.Raycaster());
+    return [-0.4, 0, 0.4].every(function (k) {
+      var a = cd.c + k * cd.W, u = cd.s < 2 ? (cd.s === 0 ? R.u0 : R.u1) - n[0] * 0.3 : a, v = cd.s < 2 ? a : (cd.s === 2 ? R.v0 : R.v1) - n[1] * 0.3;
+      var o = F.O.clone().addScaledVector(F.A, u).addScaledVector(F.Cv, v), dir = F.A.clone().multiplyScalar(n[0]).addScaledVector(F.Cv, n[1]).normalize();
+      return [0.35, 1.25].every(function (h) { o.y = F.y + h; rc.set(o, dir); rc.near = 0; rc.far = 0.3 + 0.14; return rc.intersectObjects(walls, false).length > 0; });
+    });
+  }
+  var planWalls = null;
+  function planWallMeshes() {
+    if (!planWalls) { planWalls = []; ['wall', 'ext', 'arch'].forEach(function (k) { if (meshGroups[k]) meshGroups[k].traverse(function (o) { if (o.isMesh && !o.material.transparent && o.material.side !== THREE.BackSide) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); planWalls.push(o); } }); }); }
+    return planWalls;
+  }
+  function planFixedMeshes() {
+    var fixed = [];
+    if (meshGroups.furn) meshGroups.furn.traverse(function (o) {
+      if (!o.isMesh || o.material.transparent || o.material.side === THREE.BackSide) return;
+      for (var q = o; q && q !== meshGroups.furn; q = q.parent) if (q.userData && q.userData.elemId != null && !kitchenElements[q.userData.elemId]) return;
+      fixed.push(o);
+    });
+    return fixed;
+  }
+  // The room in its own frame (u along its longest edge) and the largest rectangle inside it.
+  function planFrame(room, y) {
+    var poly = room.poly, n = poly.length, best = 0, dx = 1, dy = 0, cx = 0, cy = 0;
+    for (var i = 0; i < n; i++) {
+      var p0 = poly[i], p1 = poly[(i + 1) % n], len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+      if (len > best) { best = len; dx = (p1[0] - p0[0]) / len; dy = (p1[1] - p0[1]) / len; }
+      cx += p0[0] / n; cy += p0[1] / n;
+    }
+    var A = new THREE.Vector3(dx, 0, -dy), Cv = new THREE.Vector3(-A.z, 0, A.x), O = P(cx, cy);
+    var loc = poly.map(function (q) { var w = P(q[0], q[1]).sub(O); return [w.dot(A), w.dot(Cv)]; });
+    var PC = 0.05, u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+    loc.forEach(function (q) { u0 = Math.min(u0, q[0]); u1 = Math.max(u1, q[0]); v0 = Math.min(v0, q[1]); v1 = Math.max(v1, q[1]); });
+    var nu = Math.ceil((u1 - u0) / PC), nv = Math.ceil((v1 - v0) / PC), hgt = new Int32Array(nv), bestA = 0, R = null;
+    for (i = 0; i < nu; i++) {
+      for (var j = 0; j < nv; j++) hgt[j] = inPoly(u0 + (i + 0.5) * PC, v0 + (j + 0.5) * PC, loc) ? hgt[j] + 1 : 0;
+      var st = [];
+      for (j = 0; j <= nv; j++) {
+        var h = j < nv ? hgt[j] : 0;
+        while (st.length && hgt[st[st.length - 1]] > h) {
+          var top = st.pop(), ht = hgt[top], left = st.length ? st[st.length - 1] + 1 : 0, wd = j - left;
+          if (ht * wd > bestA) { bestA = ht * wd; R = { u0: u0 + (i - ht + 1) * PC, u1: u0 + (i + 1) * PC, v0: v0 + left * PC, v1: v0 + j * PC }; }
+        }
+        if (j < nv) st.push(j);
+      }
+    }
+    return R && { O: O, A: A, Cv: Cv, R: R, y: y, room: room, loc: loc };
+  }
+  // What stands beyond each side of R, every 10 cm: wall, window (a sill below, open above) or door.
+  function planSides(F, cuts) {
+    var R = F.R, G0 = 0.04, ext = 0.6, gu0 = R.u0 - ext, gv0 = R.v0 - ext, nu = Math.ceil((R.u1 - R.u0 + 2 * ext) / G0), nv = Math.ceil((R.v1 - R.v0 + 2 * ext) / G0);
+    function raster(list, keys) {
+      var g = new Uint8Array(nu * nv);
+      for (var k = 0; k < list.length; k += 4) {
+        if (keys && F.loose && F.loose.has(keys[k / 4])) continue;
+        var p = [[list[k], list[k + 1]], [list[k + 2], list[k + 3]]].map(function (q) { var dx = q[0] - F.O.x, dz = q[1] - F.O.z; return [dx * F.A.x + dz * F.A.z, dx * F.Cv.x + dz * F.Cv.z]; });
+        var L = Math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1]), steps = Math.max(1, Math.ceil(L / 0.02));
+        if (Math.max(p[0][0], p[1][0]) < gu0 || Math.min(p[0][0], p[1][0]) > gu0 + nu * G0 || Math.max(p[0][1], p[1][1]) < gv0 || Math.min(p[0][1], p[1][1]) > gv0 + nv * G0) continue;
+        for (var s = 0; s <= steps; s++) {
+          var i = Math.floor((p[0][0] + (p[1][0] - p[0][0]) * s / steps - gu0) / G0), j = Math.floor((p[0][1] + (p[1][1] - p[0][1]) * s / steps - gv0) / G0);
+          if (i >= 0 && j >= 0 && i < nu && j < nv) g[i * nv + j] = 1;
+        }
+      }
+      return g;
+    }
+    var low = raster(cuts.low), mid = raster(cuts.mid), leaf = raster(cuts.leaf), gl = raster(cuts.glass), fix = raster(cuts.fix, cuts.fixKey);
+    F.fixed = []; // fixed pieces and walls standing inside the room (a partition in a long master bedroom, villa 4006), as small rectangles
+    for (var fi = 0; fi < nu; fi++) for (var fj = 0; fj < nv; fj++) {
+      var fu = gu0 + (fi + 0.5) * G0, fv = gv0 + (fj + 0.5) * G0, k0 = fi * nv + fj;
+      var inner = fu > R.u0 + 0.08 && fu < R.u1 - 0.08 && fv > R.v0 + 0.08 && fv < R.v1 - 0.08;
+      if ((fix[k0] && fu > R.u0 && fu < R.u1 && fv > R.v0 && fv < R.v1) || (inner && (mid[k0] || low[k0]))) F.fixed.push({ u0: fu - 0.07, u1: fu + 0.07, v0: fv - 0.07, v1: fv + 0.07, keep: true });
+    }
+    function seen(g, s, a) { // how far beyond the edge the first surface stands (3 cm inside to 45 cm out), or Infinity
+      for (var o = -0.03; o <= 0.45; o += G0 / 2) for (var l = -0.04; l <= 0.04; l += 0.04) {
+        var u = s === 0 ? R.u0 - o : s === 1 ? R.u1 + o : a + l, v = s === 2 ? R.v0 - o : s === 3 ? R.v1 + o : a + l;
+        var i = Math.floor((u - gu0) / G0), j = Math.floor((v - gv0) / G0);
+        if (i >= 0 && j >= 0 && i < nu && j < nv && g[i * nv + j]) return o;
+      }
+      return Infinity;
+    }
+    return [0, 1, 2, 3].map(function (s) {
+      var a0 = s < 2 ? R.v0 : R.u0, a1 = s < 2 ? R.v1 : R.u1, cnt = Math.max(1, Math.round((a1 - a0) / 0.1)), step = (a1 - a0) / cnt, samples = [];
+      for (var k = 0; k < cnt; k++) {
+        var a = a0 + (k + 0.5) * step, lo = seen(low, s, a), md = seen(mid, s, a), lf = seen(leaf, s, a);
+        /* a wall must stand flush with the edge (12 cm): farther back is a recess (the corner of an L-shaped
+           room left a headboard standing free, villa 4067), not a wall to lean on and not a way through */
+        // glass down to the floor is a window, not a way through (villa 4067: French windows blocked every bed wall)
+        samples.push({ a: a, k: seen(fix, s, a) < Infinity ? 'store' : lf < Infinity ? 'door' : lo === Infinity ? (seen(gl, s, a) < Infinity ? 'window' : 'door') : lo > 0.12 ? 'recess' : md <= 0.12 ? 'wall' : 'window' });
+      }
+      return { s: s, a0: a0, a1: a1, step: step, samples: samples };
+    });
+  }
+  /* Furniture exported without an element id comes merged by material across the villa (villa
+     4006: the majlis sofas and their wooden frames, the carpet), so it cannot be hidden piece by
+     piece. Inside the room each of its triangles is judged on its own: one rising above PLAN_TALL
+     (a wardrobe side, shelving, a wall panel) stays, and so does one under a horizontal surface
+     above PLAN_TALL (the drawers and shelves inside a wardrobe); the rest (sofas, tables, rugs) is
+     loose and goes with the plan furniture. Grouping triangles into connected pieces merged a sofa
+     frame with the wall panel it touched (villa 4006), so nothing is grouped. */
+  function planLoose(F, room, fixed) {
+    var R = F.R, GC = 0.1, ext = 0.3, gu0 = R.u0 - ext, gv0 = R.v0 - ext, nu = Math.ceil((R.u1 - R.u0 + 2 * ext) / GC), nv = Math.ceil((R.v1 - R.v0 + 2 * ext) / GC);
+    var roof = new Uint8Array(nu * nv), low = [], loose = new Set(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
+    function cellOf(x, z) { var dx = x - F.O.x, dz = z - F.O.z, i = Math.floor((dx * F.A.x + dz * F.A.z - gu0) / GC), j = Math.floor((dx * F.Cv.x + dz * F.Cv.z - gv0) / GC); return i >= 0 && j >= 0 && i < nu && j < nv ? i * nv + j : -1; }
+    (fixed || []).forEach(function (o, mi) {
+      for (var q = o; q && q !== meshGroups.furn; q = q.parent) if (q.userData && q.userData.elemId != null) return; // kitchen elements stay
+      if (o.userData.kitchenSource) return;
+      var g = o.geometry, p = g.attributes.position, idx = g.index, cnt = idx ? idx.count : p.count;
+      for (var t = 0; t < cnt; t += 3) {
+        a.fromBufferAttribute(p, idx ? idx.getX(t) : t).applyMatrix4(o.matrixWorld); b.fromBufferAttribute(p, idx ? idx.getX(t + 1) : t + 1).applyMatrix4(o.matrixWorld); c.fromBufferAttribute(p, idx ? idx.getX(t + 2) : t + 2).applyMatrix4(o.matrixWorld);
+        var hi = Math.max(a.y, b.y, c.y) - F.y, lo = Math.min(a.y, b.y, c.y) - F.y;
+        if (hi < -0.05 || lo > 2.6) continue;
+        var cx = (a.x + b.x + c.x) / 3, cz = (a.z + b.z + c.z) / 3;
+        if (!inPoly(cx + CX, -cz + CY, room.poly)) continue;
+        if (hi > PLAN_TALL) { // tall: stays; a horizontal one is the top of a cabinet
+          n.crossVectors(e1.subVectors(b, a), e2.subVectors(c, a));
+          if (Math.abs(n.y) > 0.7 * n.length()) for (var w0 = 0; w0 <= 8; w0++) for (var w1 = 0; w0 + w1 <= 8; w1++) { // the cells under it
+            var w2 = 8 - w0 - w1, kk = cellOf((a.x * w0 + b.x * w1 + c.x * w2) / 8, (a.z * w0 + b.z * w1 + c.z * w2) / 8); if (kk >= 0) roof[kk] = 1;
+          }
+          continue;
+        }
+        low.push(mi * 1e7 + t, cellOf(cx, cz));
+      }
+    });
+    for (var k = 0; k < low.length; k += 2) if (low[k + 1] < 0 || !roof[low[k + 1]]) loose.add(low[k]);
+    return loose;
+  }
+  var planLooseGeo = [], underCut = new Set();
+  function planCutLoose(sets, fixed) { // one index per merged mesh without the loose triangles of the furnished rooms
+    var byMesh = new Map();
+    sets.forEach(function (set) { set.forEach(function (key) { var mi = Math.floor(key / 1e7), t = key % 1e7; if (!byMesh.has(mi)) byMesh.set(mi, new Set()); byMesh.get(mi).add(t); }); });
+    byMesh.forEach(function (ts, mi) {
+      var g = fixed[mi].geometry; if (g.groups && g.groups.length) return;
+      var idx = g.index, n = idx ? idx.count : g.attributes.position.count, keep = [];
+      for (var t = 0; t < n; t += 3) if (!ts.has(t)) keep.push(idx ? idx.getX(t) : t, idx ? idx.getX(t + 1) : t + 1, idx ? idx.getX(t + 2) : t + 2);
+      var arr = g.attributes.position.count > 65535 ? new Uint32Array(keep) : new Uint16Array(keep);
+      var e = { g: g, orig: idx, cut: new THREE.BufferAttribute(arr, 1), removed: ts.size };
+      planLooseGeo.push(e); g.setIndex(e.cut);
+    });
+  }
+  /* Later passes rebuild some of these meshes (the shelf pass splits veneer that a counter covers),
+     which dropped the cut (villa 4006: the Revit sofa frames came back): judged again at the end. */
+  /* A Revit piece replaced by its modern version (in its own place and size) takes with it the
+     furniture exported without an element that lies wholly inside its footprint and height (villa
+     4006: the wooden frame, mattress and bolster of the original bed showed through the new one). */
+  function underReplaced(fixed) {
+    var boxes = (D.furniture || []).filter(function (f) { return Array.isArray(f.bb) && elemGroups[f.id] && elemGroups[f.id].userData.replaced; }).map(function (f) { return f.bb; });
+    var out = new Set(); if (!boxes.length) return out;
+    var grid = {}; boxes.forEach(function (b) { for (var gx = Math.floor(b[0]); gx <= Math.floor(b[3]); gx++) for (var gy = Math.floor(b[1]); gy <= Math.floor(b[4]); gy++) (grid[gx + ',' + gy] || (grid[gx + ',' + gy] = [])).push(b); });
+    var a = new THREE.Vector3(), b2 = new THREE.Vector3(), c = new THREE.Vector3();
+    function inBox(bx, v) { var X = v.x + CX, Y = -v.z + CY; return X >= bx[0] - 0.02 && X <= bx[3] + 0.02 && Y >= bx[1] - 0.02 && Y <= bx[4] + 0.02 && v.y >= bx[2] - 0.03 && v.y <= bx[5] + 0.02; }
+    fixed.forEach(function (o, mi) {
+      for (var q = o; q && q !== meshGroups.furn; q = q.parent) if (q.userData && q.userData.elemId != null) return;
+      if (o.userData.kitchenSource) return;
+      var g = o.geometry, p = g.attributes.position, idx = g.index, cnt = idx ? idx.count : p.count;
+      for (var t = 0; t < cnt; t += 3) {
+        a.fromBufferAttribute(p, idx ? idx.getX(t) : t).applyMatrix4(o.matrixWorld); b2.fromBufferAttribute(p, idx ? idx.getX(t + 1) : t + 1).applyMatrix4(o.matrixWorld); c.fromBufferAttribute(p, idx ? idx.getX(t + 2) : t + 2).applyMatrix4(o.matrixWorld);
+        var list = grid[Math.floor((a.x + b2.x + c.x) / 3 + CX) + ',' + Math.floor(-(a.z + b2.z + c.z) / 3 + CY)]; if (!list) continue;
+        if (list.some(function (bx) { return inBox(bx, a) && inBox(bx, b2) && inBox(bx, c); })) out.add(mi * 1e7 + t);
+      }
+    });
+    return out;
+  }
+  /* Furniture Revit exported without an element (merged by material across the villa) was never
+     redressed: there is no element to recognise (villa 4006: the daybed at the foot of the master
+     bed kept its old wooden frame). In bedrooms, living rooms and majlis it is now split into pieces where it touches the
+     floor (10 cm grid), and each piece is judged by what the plan shows of it, its footprint and
+     heights, not by a name: a bed, a seat, a low table. The modern piece is built in the same
+     place, size and orientation, from the piece's own height map, by the same builders as the
+     Revit furniture; the original triangles go while the realistic furniture shows. A piece
+     touching something taller than PLAN_TALL (a wardrobe) or that reads as none of these stays. */
+  var idlessCut = new Map(), idlessLog = [], IDLESS_ROOMS = { bedroom: 1, living: 1, majlis: 1 };
+  function idlessKind(m) {
+    var r = occRect(m, function () { return true; }); if (!r) return '';
+    var du = r.u1 - r.u0, dv = r.v1 - r.v0, lo = Math.max(du, dv), sh = Math.min(du, dv), top = 0, cnt = 0, mid = 0, flat = 0;
+    cellsWhere(m, function (h) { if (h > top) top = h; return false; });
+    cellsWhere(m, function (h) { cnt++; if (h > 0.25 && h < 0.7) mid++; if (Math.abs(h - top) < 0.04) flat++; return false; });
+    if (!cnt) return '';
+    if (lo >= 1.8 && sh >= 0.9 && top <= 1.5 && mid / cnt > 0.4) return 'bed';
+    if (top >= 0.55 && top <= 1.15 && sh >= 0.5 && mid / cnt > 0.3) return 'seat';
+    if (top >= 0.3 && top <= 0.6 && sh >= 0.3 && lo / sh <= 2.6 && flat / cnt > 0.6) return 'table'; // coffee and side tables; one at desk height (75 cm, villa 4067) stays as Revit drew it, like named desks
+    return '';
+  }
+  function furnishIdless(mt) {
+    if (!D.levels) return;
+    scene.updateMatrixWorld(true);
+    var fixed = planFixedMeshes(), ax = planAxis(), up = new THREE.Vector3(0, 1, 0);
+    var A = new THREE.Vector3(ax[0], 0, -ax[1]).normalize(), Cv = new THREE.Vector3().crossVectors(A, up);
+    // a bedroom Revit only labels (villa 4006 upstairs: the room with the daybed) is found from its walls, only to know where it is
+    var cuts = planSections(D.levels.map(function (L) { return L.elevation + (L._slabTop || 0); }));
+    var origIndex = new Map(planLooseGeo.map(function (e) { return [e.g, e.orig]; }));
+    var a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), GC = 0.05; // 5 cm cells joined only side by side: two armchairs a few cm apart stay two pieces
+    D.levels.forEach(function (L, li) {
+      var rooms = L.rooms.filter(function (r) { return IDLESS_ROOMS[r.type]; }).concat(planZones(L, cuts[li], ax).filter(function (z) { return IDLESS_ROOMS[z.type]; }));
+      if (!rooms.length) return;
+      var y0 = L.elevation + (L._slabTop || 0), cells = {}, tall = {}, tris = [];
+      function key(x, z) { return Math.floor(x / GC) + ',' + Math.floor(z / GC); }
+      fixed.forEach(function (o) {
+        for (var q = o; q && q !== meshGroups.furn; q = q.parent) if (q.userData && q.userData.elemId != null) return;
+        if (o.userData.kitchenSource) return;
+        // triangle numbers always refer to the original index: planFinishLoose puts it back before cutting (with ?plan=on a
+        // room may already have cut this mesh)
+        var g = o.geometry, p = g.attributes.position, idx = origIndex.has(g) ? origIndex.get(g) : g.index, n = idx ? idx.count : p.count;
+        for (var t = 0; t < n; t += 3) {
+          a.fromBufferAttribute(p, idx ? idx.getX(t) : t).applyMatrix4(o.matrixWorld); b.fromBufferAttribute(p, idx ? idx.getX(t + 1) : t + 1).applyMatrix4(o.matrixWorld); c.fromBufferAttribute(p, idx ? idx.getX(t + 2) : t + 2).applyMatrix4(o.matrixWorld);
+          var lo = Math.min(a.y, b.y, c.y) - y0, hi = Math.max(a.y, b.y, c.y) - y0;
+          if (lo < -0.05 || lo > 2.6) continue;
+          var cx = (a.x + b.x + c.x) / 3, cz = (a.z + b.z + c.z) / 3;
+          var inRoom = null; for (var ri = 0; ri < rooms.length && !inRoom; ri++) if (inPoly(cx + CX, -cz + CY, rooms[ri].poly)) inRoom = rooms[ri];
+          // the whole level is read, so a piece crossing a room's edge stays one piece (villa 4006: the arms of a U sofa stood past
+          // the living room's line); it is then judged by the room most of it stands in
+          var x0 = Math.min(a.x, b.x, c.x), x1 = Math.max(a.x, b.x, c.x), z0 = Math.min(a.z, b.z, c.z), z1 = Math.max(a.z, b.z, c.z), ks = [];
+          for (var gx = Math.floor(x0 / GC); gx <= Math.floor(x1 / GC); gx++) for (var gz = Math.floor(z0 / GC); gz <= Math.floor(z1 / GC); gz++) ks.push(gx + ',' + gz);
+          if (hi > PLAN_TALL) { ks.forEach(function (k) { tall[k] = 1; }); continue; }
+          if (hi < 0.06) continue; // rugs stay
+          var ti = tris.length; tris.push({ o: o, t: t, room: inRoom ? inRoom.type : '', v: [a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z] });
+          ks.forEach(function (k) { (cells[k] || (cells[k] = [])).push(ti); });
+        }
+      });
+      var seen = {};
+      Object.keys(cells).forEach(function (k0) {
+        if (seen[k0]) return;
+        var stack = [k0], comp = {}, hitsTall = false; seen[k0] = 1;
+        while (stack.length) {
+          var k = stack.pop(), ij = k.split(',').map(Number);
+          if (tall[k]) hitsTall = true;
+          cells[k].forEach(function (ti) { comp[ti] = 1; });
+          [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (dd) { var nk = (ij[0] + dd[0]) + "," + (ij[1] + dd[1]); if (cells[nk] && !seen[nk]) { seen[nk] = 1; stack.push(nk); } });
+        }
+        var list = Object.keys(comp).map(Number); if (list.length < 6) return;
+        var rc = {}; list.forEach(function (ti) { rc[tris[ti].room] = (rc[tris[ti].room] || 0) + 1; });
+        var room = Object.keys(rc).filter(Boolean).sort(function (p, q) { return rc[q] - rc[p]; })[0];
+        if (!room || rc[room] < 0.2 * list.length) return; // (almost) wholly outside the rooms handled here
+        if (hitsTall) { var t0 = tris[list[0]].v; idlessLog.push({ level: L.id, at: [+(t0[0] + CX).toFixed(2), +(-t0[2] + CY).toFixed(2)], tris: list.length, kind: "kept (touches a tall piece)" }); return; }
+        var flatT = [], sx = 0, sz = 0;
+        list.forEach(function (ti) { var v = tris[ti].v; for (var q = 0; q < 9; q++) flatT.push(v[q]); sx += (v[0] + v[3] + v[6]) / 3; sz += (v[2] + v[5] + v[8]) / 3; });
+        var O = new THREE.Vector3(sx / list.length, 0, sz / list.length), m = heightMap(flatT, O, A, Cv), kind = idlessKind(m);
+        if (!kind && CAT_ON) { m.closed = closedness(flatT, m); kind = caseKind(m, room); }
+        var rr = occRect(m, function () { return true; }), tp = 0; cellsWhere(m, function (h) { if (h > tp) tp = h; return false; });
+        idlessLog.push({ level: L.id, at: [+(O.x + CX).toFixed(2), +(-O.z + CY).toFixed(2)], room: room, tris: list.length, size: rr ? [+(rr.u1 - rr.u0).toFixed(2), +(rr.v1 - rr.v0).toFixed(2), +tp.toFixed(2)] : null, closed: m.closed != null ? +m.closed.toFixed(2) : undefined, kind: kind || "kept" });
+        Object.defineProperty(idlessLog[idlessLog.length - 1], 'map', { value: m }); // for __walk.idlessMap(i)
+        if (!kind) return;
+        // outside a bedroom a large piece at seat height is a sectional or a built-in seating run (L and U shapes)
+        if (kind === 'bed' && room !== 'bedroom') { if (tp > 1.15) { idlessLog[idlessLog.length - 1].kind = 'kept (bed outside a bedroom)'; return; } kind = idlessLog[idlessLog.length - 1].kind = 'seat'; }
+        var cb = CASE_KINDS[kind] ? caseBack(m, O, A, Cv) : -1;
+        if (CASE_KINDS[kind] && cb < 0) { if (kind !== 'bench' && kind !== 'console') { idlessLog[idlessLog.length - 1].kind = 'kept (' + kind + ' without a wall behind)'; return; } cb = (rr.u1 - rr.u0) >= (rr.v1 - rr.v0) ? 2 : 0; }
+        var G = new THREE.Group(), save = mt.room; mt.room = room; mt.seatInfo = null;
+        var ok = CASE_KINDS[kind] ? buildCase(m, G, mt, kind, cb) : ({ bed: buildBed, seat: buildSeat, table: buildTable })[kind](m, G, mt);
+        mt.room = save; mt.seatInfo = null;
+        if (!ok) { idlessLog[idlessLog.length - 1].kind += ' (builder refused)'; return; }
+        if (CASE_KINDS[kind]) G.userData.front = [A, A, Cv, Cv][cb].clone().multiplyScalar(cb % 2 ? -1 : 1);
+        G.matrixAutoUpdate = false; G.matrix.makeBasis(A, up, Cv).setPosition(O.x, m.base, O.z);
+        G.userData.kind = kind; G.userData.room = room; G.userData.idless = true;
+        if (kind === 'seat' && rr && occFrac(m, rr, 0.15) < 0.8) G.userData.shadowRects = seatBaseRects({ m: m, r: rr });
+        if (G.userData.headSide != null) G.userData.front = [A, A, Cv, Cv][G.userData.headSide].clone().multiplyScalar(G.userData.headSide % 2 ? -1 : 1);
+        realGroup.add(G);
+        list.forEach(function (ti) { var e = tris[ti]; if (!idlessCut.has(e.o)) idlessCut.set(e.o, new Set()); idlessCut.get(e.o).add(e.t); });
+      });
+      /* Revit model text (3D letters standing on the floor, villa 4006: "HIDDEN DOOR" at the majlis door,
+         a note for the builders) is exported with the furniture, in its own material's mesh, often
+         touching other pieces (there, a shelving run). Within one mesh, the triangles under 35 cm make
+         pieces of their own; a piece 50 cm+ long, under 30 cm deep and dense with faces (150+ per metre:
+         letter outlines; a plinth strip has a dozen) is text. It goes with the realistic furniture; the
+         exporter now skips ModelText, so this only cleans villas exported before. */
+      var byMesh = new Map();
+      tris.forEach(function (e, ti) { var v = e.v; if (Math.max(v[1], v[4], v[7]) - y0 > 0.35) return; if (!byMesh.has(e.o)) byMesh.set(e.o, []); byMesh.get(e.o).push(ti); });
+      byMesh.forEach(function (ids) {
+        var gc = {}, done = {};
+        ids.forEach(function (ti) { var v = tris[ti].v; for (var gx = Math.floor(Math.min(v[0], v[3], v[6]) / 0.05); gx <= Math.floor(Math.max(v[0], v[3], v[6]) / 0.05); gx++) for (var gz = Math.floor(Math.min(v[2], v[5], v[8]) / 0.05); gz <= Math.floor(Math.max(v[2], v[5], v[8]) / 0.05); gz++) (gc[gx + ',' + gz] = gc[gx + ',' + gz] || []).push(ti); });
+        Object.keys(gc).forEach(function (k0) {
+          if (done[k0]) return;
+          var st = [k0], part = {}; done[k0] = 1;
+          while (st.length) { var k = st.pop(), ij = k.split(',').map(Number); gc[k].forEach(function (ti) { part[ti] = 1; }); for (var di = -1; di <= 1; di++) for (var dj = -1; dj <= 1; dj++) { var nk = (ij[0] + di) + ',' + (ij[1] + dj); if (gc[nk] && !done[nk]) { done[nk] = 1; st.push(nk); } } }
+          var lst = Object.keys(part).map(Number), x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+          lst.forEach(function (ti) { var v = tris[ti].v; for (var q = 0; q < 9; q += 3) { x0 = Math.min(x0, v[q]); x1 = Math.max(x1, v[q]); z0 = Math.min(z0, v[q + 2]); z1 = Math.max(z1, v[q + 2]); } });
+          var lw = Math.max(x1 - x0, z1 - z0);
+          if (lw < 0.5 || Math.min(x1 - x0, z1 - z0) > 0.3 || lst.length / lw < 150) return;
+          idlessLog.push({ level: L.id, at: [+(x0 + CX).toFixed(2), +(-z1 + CY).toFixed(2)], tris: lst.length, size: [+(x1 - x0).toFixed(2), +(z1 - z0).toFixed(2)], kind: 'hidden (model text)' });
+          lst.forEach(function (ti) { var e = tris[ti]; if (!idlessCut.has(e.o)) idlessCut.set(e.o, new Set()); idlessCut.get(e.o).add(e.t); });
+        });
+      });
+    });
+  }
+  function planFinishLoose() {
+    planLooseGeo.forEach(function (e) { e.g.setIndex(e.orig); }); planLooseGeo = [];
+    var fixed = planFixedMeshes(), sets = planRooms.map(function (p) { return planLoose(p.F, p.F.room, fixed); });
+    underCut = underReplaced(fixed); sets.push(underCut);
+    var idl = new Set(); fixed.forEach(function (o, mi) { var ts = idlessCut.get(o); if (ts) ts.forEach(function (t) { idl.add(mi * 1e7 + t); }); }); sets.push(idl);
+    planCutLoose(sets, fixed);
+    planRooms.forEach(function (p, i) { p.loose = sets[i].size; });
+  }
+  // Keep clear: 1 m in front of every door or opening, and the tall pieces that stay.
+  function planBlocked(F, keep) {
+    var out = (F.fixed || []).slice();
+    F.sides.forEach(function (sd) {
+      var run = null;
+      sd.samples.concat([{ a: Infinity, k: '' }]).forEach(function (x) {
+        if (x.k === 'door') { if (!run) run = [x.a - sd.step / 2, x.a + sd.step / 2]; else run[1] = x.a + sd.step / 2; return; }
+        // a door's swing needs 1 m; a wide opening of an open plan is a passage: 50 cm along it
+        if (run && run[1] - run[0] >= 0.25) out.push(bandRect(F.R, sd.s, run[0] - 0.1, run[1] + 0.1, -0.1, run[1] - run[0] > 1.6 ? 0.5 : 1.0));
+        run = null;
+      });
+    });
+    keep.forEach(function (box) {
+      var us = [], vs = [];
+      [[box.min.x, box.min.z], [box.max.x, box.min.z], [box.min.x, box.max.z], [box.max.x, box.max.z]].forEach(function (q) { var dx = q[0] - F.O.x, dz = q[1] - F.O.z; us.push(dx * F.A.x + dz * F.A.z); vs.push(dx * F.Cv.x + dz * F.Cv.z); });
+      out.push({ u0: Math.min.apply(null, us) - 0.05, u1: Math.max.apply(null, us) + 0.05, v0: Math.min.apply(null, vs) - 0.05, v1: Math.max.apply(null, vs) + 0.05, keep: true });
+    });
+    return out;
+  }
+  /* Bed: headboard on a solid wall (never a window or door), a nightstand each side when the wall
+     allows, 70 cm free at the foot, out of every door's way. Preferred: not on the door's wall,
+     facing the door or the window, centred on its wall. Size from the room: 1.8 / 1.6 / 1.4 / 1.2 m. */
+  function planBed(F) {
+    var R = F.R, du = R.u1 - R.u0, dv = R.v1 - R.v0, S = Math.min(du, dv);
+    if (S < 2.6 || Math.max(du, dv) < 3.0) return null;
+    var W0 = S >= 3.8 ? 1.8 : S >= 3.2 ? 1.6 : S >= 2.9 ? 1.4 : 1.2, L = 2.15, GAP = 0.1, SW = 0.5, best = null, cands = [];
+    F.sides.forEach(function (sd) {
+      var s = sd.s, room = s < 2 ? du : dv, opp = F.sides[s ^ 1];
+      if (room < L + 0.75) return;
+      var doorHere = sd.samples.some(function (x) { return x.k === 'door'; }), doorOpp = opp.samples.some(function (x) { return x.k === 'door'; }), winOpp = opp.samples.some(function (x) { return x.k === 'window'; });
+      // a bed one size down keeps its nightstands where the solid wall is short (villa 4067)
+      [[true, W0], [true, Math.max(1.2, W0 - 0.2)], [false, W0]].forEach(function (opt) {
+        var stands = opt[0], W = opt[1], T = W + (stands ? 2 * (GAP + SW) : 0.4); // 20 cm clear each side: the builder finds the headboard by the tallest edge strip, and a strip along the side caught its corner
+        for (var c = sd.a0 + T / 2; c <= sd.a1 - T / 2 + 1e-6; c += 0.05) {
+          var a0 = c - T / 2, a1 = c + T / 2;
+          if (!sd.samples.every(function (x) { return x.a < a0 || x.a > a1 || x.k === 'wall'; })) continue;
+          var q = [bandRect(R, s, c - W / 2 - 0.08, c + W / 2 + 0.08, 0, L), bandRect(R, s, c - W / 2, c + W / 2, L, L + 0.7), bandRect(R, s, a0, a1, 0, 0.45)];
+          if (q.some(function (r) { return F.blocked.some(function (b) { return rectHit(r, b, 0.02); }); })) continue;
+          var score = (stands ? 3 : 0) - (W < W0 ? 0.5 : 0) - (doorHere ? 3 : 0) + (doorOpp ? 1 : 0) + (winOpp ? 0.5 : 0) - Math.abs(c - (sd.a0 + sd.a1) / 2) * 0.8 + Math.min(room - L - 0.75, 1.5) * 0.5;
+          cands.push({ score: score, s: s, c: c, T: T, W: W, L: L, stands: stands });
+        }
+      });
+    });
+    /* The head wall is checked on the model itself before the bed goes there: rays from inside the
+       room at three points across the bed and two heights must meet a wall flush with the edge
+       (villa 4067: an L-shaped bedroom's plan read put a headboard 2.35 m clear of its wall). */
+    cands.sort(function (x, y) { return y.score - x.score; });
+    for (var ci = 0; ci < cands.length && ci < 400 && !best; ci++) {
+      if (ci && cands[ci].s === cands[ci - 1].s && Math.abs(cands[ci].c - cands[ci - 1].c) < 0.01 && cands[ci].W === cands[ci - 1].W) continue;
+      if (planHeadFlush(F, cands[ci])) best = cands[ci];
+    }
+    if (!best) return null;
+    var W = best.W, set = bandRect(R, best.s, best.c - best.T / 2, best.c + best.T / 2, 0, L);
+    var nu = Math.max(1, Math.round((set.u1 - set.u0) / CELL)), nv = Math.max(1, Math.round((set.v1 - set.v0) / CELL)), H = new Float32Array(nu * nv).fill(-1);
+    for (var i = 0; i < nu; i++) for (var j = 0; j < nv; j++) {
+      var ad = alongDepth(R, best.s, set.u0 + (i + 0.5) * CELL, set.v0 + (j + 0.5) * CELL), off = Math.abs(ad[0] - best.c);
+      if (off <= W / 2) H[i * nv + j] = ad[1] < 0.08 ? 1.15 : 0.55;
+      else if (best.stands && off >= W / 2 + GAP && off <= W / 2 + GAP + SW && ad[1] <= 0.42) H[i * nv + j] = 0.56;
+    }
+    best.m = { H: H, nu: nu, nv: nv, u0: set.u0, v0: set.v0, u1: set.u0 + nu * CELL, v1: set.v0 + nv * CELL, base: F.y };
+    // the pieces as built: the bed with its upholstered base, and the nightstands (42 cm deep)
+    best.rects = [bandRect(R, best.s, best.c - W / 2 - 0.08, best.c + W / 2 + 0.08, 0, L)];
+    if (best.stands) [-1, 1].forEach(function (sg) { var x0 = best.c + sg * (W / 2 + GAP), x1 = x0 + sg * SW; best.rects.push(bandRect(R, best.s, Math.min(x0, x1), Math.max(x0, x1), 0, 0.42)); });
+    return best;
+  }
+  /* Majlis: low seating (80 cm deep, back cushions on the wall) along every solid or windowed
+     wall run of at least 1.2 m, stopping clear of doors; corners turn (L / U); a travertine table
+     in the middle when there is room. */
+  function planMajlis(F) {
+    var R = F.R, du = R.u1 - R.u0, dv = R.v1 - R.v0, D = 0.8, BKd = 0.18, runs = [];
+    if (Math.min(du, dv) < 2.8) return null;
+    F.sides.forEach(function (sd) {
+      var cur = null;
+      sd.samples.concat([{ a: Infinity, k: 'door' }]).forEach(function (x) {
+        var ok = (x.k === 'wall' || x.k === 'window') && !F.blocked.some(function (b) { return rectHit(bandRect(R, sd.s, x.a - sd.step / 2, x.a + sd.step / 2, 0, D), b, 0.01); });
+        if (ok) { if (!cur) cur = { s: sd.s, a0: x.a - sd.step / 2, a1: x.a + sd.step / 2 }; else cur.a1 = x.a + sd.step / 2; }
+        else { if (cur && cur.a1 - cur.a0 >= 1.2) runs.push(cur); cur = null; }
+      });
+    });
+    var total = runs.reduce(function (t, r) { return t + r.a1 - r.a0; }, 0);
+    if (total < 4) return null;
+    /* Each run is built on its own along its wall (the majlis builder cuts mattresses along a
+       piece's length, so one map for a U left the cross run with backs and no seats, villa 4006).
+       Where two runs meet, the corner goes to the longer one, with a back on that end too. */
+    runs.forEach(function (r) { r.ends = []; });
+    runs.forEach(function (r) { runs.forEach(function (o) {
+      if ((r.s < 2) === (o.s < 2)) return;
+      var x = bandRect(R, r.s, r.a0, r.a1, 0, D), y = bandRect(R, o.s, o.a0, o.a1, 0, D);
+      if (!rectHit(x, y, 0.3) || (r.a1 - r.a0) < (o.a1 - o.a0) || ((r.a1 - r.a0) === (o.a1 - o.a0) && r.s > o.s)) return;
+      var end = (o.s === 0 || o.s === 2) ? 'a0' : 'a1'; r.ends.push(end); // o's wall is at r's a0 or a1 end
+      if (r.s === 0 || r.s === 2) o.a0 = Math.max(o.a0, (r.s === 0 ? R.u0 : R.v0) + D); else o.a1 = Math.min(o.a1, (r.s === 1 ? R.u1 : R.v1) - D);
+    }); });
+    runs = runs.filter(function (r) { return r.a1 - r.a0 >= 0.9; });
+    var parts = runs.map(function (r) {
+      var b = bandRect(R, r.s, r.a0, r.a1, 0, D), nu = Math.max(1, Math.round((b.u1 - b.u0) / CELL)), nv = Math.max(1, Math.round((b.v1 - b.v0) / CELL)), H = new Float32Array(nu * nv).fill(-1);
+      for (var i = 0; i < nu; i++) for (var j = 0; j < nv; j++) {
+        var ad = alongDepth(R, r.s, b.u0 + (i + 0.5) * CELL, b.v0 + (j + 0.5) * CELL);
+        var back = ad[1] < BKd || (r.ends.indexOf('a0') >= 0 && ad[0] - r.a0 < BKd) || (r.ends.indexOf('a1') >= 0 && r.a1 - ad[0] < BKd);
+        H[i * nv + j] = back ? 0.9 : 0.4;
+      }
+      return { H: H, nu: nu, nv: nv, u0: b.u0, v0: b.v0, u1: b.u0 + nu * CELL, v1: b.v0 + nv * CELL, base: F.y };
+    });
+    var sides = {}; runs.forEach(function (r) { sides[r.s] = 1; });
+    var C = { u0: R.u0 + (sides[0] ? D + 0.45 : 0.6), u1: R.u1 - (sides[1] ? D + 0.45 : 0.6), v0: R.v0 + (sides[2] ? D + 0.45 : 0.6), v1: R.v1 - (sides[3] ? D + 0.45 : 0.6) }, tables = [];
+    var cdu = C.u1 - C.u0, cdv = C.v1 - C.v0;
+    if (cdu >= 0.7 && cdv >= 0.7) {
+      var lu = cdu >= cdv, lo = Math.min(lu ? cdu : cdv, 2.6), sh = Math.min(lu ? cdv : cdu, 1.0), n = lo > 1.8 ? 2 : 1, each = n === 2 ? (lo - 0.25) / 2 : lo;
+      for (var k = 0; k < n; k++) {
+        var c0 = (lu ? (C.u0 + C.u1) : (C.v0 + C.v1)) / 2 - lo / 2 + k * (each + 0.25), cs = (lu ? (C.v0 + C.v1) : (C.u0 + C.u1)) / 2;
+        var t = lu ? { u0: c0, u1: c0 + each, v0: cs - sh / 2, v1: cs + sh / 2 } : { u0: cs - sh / 2, u1: cs + sh / 2, v0: c0, v1: c0 + each };
+        if (!F.blocked.some(function (b) { return rectHit(t, b, 0.01); })) tables.push(t);
+      }
+    }
+    var all = runs.reduce(function (u, r) { var b = bandRect(R, r.s, r.a0, r.a1, 0, D); return { u0: Math.min(u.u0, b.u0), u1: Math.max(u.u1, b.u1), v0: Math.min(u.v0, b.v0), v1: Math.max(u.v1, b.v1) }; }, { u0: Infinity, u1: -Infinity, v0: Infinity, v1: -Infinity });
+    // one rug for the whole majlis, inside the seating (each run alone gave a rug each)
+    var seat = { r: all, backs: Object.keys(sides).map(Number), style: 'majlis', BK: BKd };
+    return { parts: parts, tables: tables, seat: seat,
+      rects: runs.map(function (r) { return bandRect(R, r.s, r.a0, r.a1, 0, D); }).concat(tables) };
+  }
+  /* Rooms furnished from the plan. Returns the seating records for the rugs. Each furnished room
+     hides the Revit pieces lower than PLAN_TALL standing in it; taller ones stay and are kept clear. */
+  /* Living room: a sofa facing a TV wall (a solid run of at least 1.8 m, no door in the unit's
+     way), its front 2.3 to 3.1 m from the TV (or its back on the far wall when the room is
+     shallower), a coffee table 45 cm in front of it; the rug comes with the sofa. */
+  function planLiving(F) {
+    var R = F.R, du = R.u1 - R.u0, dv = R.v1 - R.v0, best = null, SD = 0.95;
+    if (Math.min(du, dv) < 3.0 || Math.max(du, dv) < 3.4) return null;
+    F.sides.forEach(function (sd) {
+      var s = sd.s, depth = s < 2 ? du : dv, opp = F.sides[s ^ 1];
+      if (depth < 3.3) return;
+      var runs = [], cur = null;
+      sd.samples.concat([{ a: Infinity, k: '' }]).forEach(function (x) {
+        if (x.k === 'wall') { if (!cur) cur = [x.a - sd.step / 2, x.a + sd.step / 2]; else cur[1] = x.a + sd.step / 2; }
+        else { if (cur && cur[1] - cur[0] >= 1.8) runs.push(cur); cur = null; }
+      });
+      // shorter sofas and a closer TV are tried too, so a door beside the sofa does not rule the room out (villa 4006 upstairs)
+      runs.forEach(function (run) { [3.0, 2.6, 2.2].forEach(function (Lmax) { [3.1, 2.8, 2.5].forEach(function (dMax) {
+        var Ls = Math.min(Lmax, sd.a1 - sd.a0 - 0.5), tvW = Math.min(2.4, run[1] - run[0] - 0.2, Ls);
+        if (Ls < 2.0 || tvW < 1.4) return;
+        var dF = Math.min(depth - SD - 0.05, dMax); if (dF < 2.3) return;
+        if (depth - (dF + SD) < 0.7) dF = depth - SD - 0.02; // back on the far wall rather than a narrow gap behind it
+        for (var c = run[0] + tvW / 2; c <= run[1] - tvW / 2 + 1e-6; c += 0.1) {
+          var cs = Math.min(Math.max(c, sd.a0 + Ls / 2 + 0.05), sd.a1 - Ls / 2 - 0.05);
+          var sofa = bandRect(R, s, cs - Ls / 2, cs + Ls / 2, dF, dF + SD), tv = bandRect(R, s, c - tvW / 2, c + tvW / 2, 0, 0.45), tab = bandRect(R, s, cs - 0.6, cs + 0.6, dF - 1.05, dF - 0.45);
+          if ([sofa, tv, tab].some(function (r) { return F.blocked.some(function (b) { return rectHit(r, b, 0.02); }); })) continue;
+          var backOnWall = dF + SD > depth - 0.05 && opp.samples.every(function (x) { return x.a < cs - Ls / 2 || x.a > cs + Ls / 2 || x.k === 'wall'; });
+          var score = (run[1] - run[0]) * 0.3 - Math.abs(c - (sd.a0 + sd.a1) / 2) * 0.6 - Math.abs(cs - c) * 1.5 + (backOnWall ? 0.6 : 0) - (sd.samples.some(function (x) { return x.k === 'door'; }) ? 0.5 : 0) + (Ls - 3.0) * 0.8 - (3.1 - dMax) * 0.5;
+          if (!best || score > best.score) best = { score: score, s: s, c: c, cs: cs, Ls: Ls, tvW: tvW, dF: dF, sofa: sofa, tv: tv, tab: tab };
+        }
+      }); }); });
+    });
+    if (!best) return null;
+    function map(rect, fn) {
+      var nu = Math.max(1, Math.round((rect.u1 - rect.u0) / CELL)), nv = Math.max(1, Math.round((rect.v1 - rect.v0) / CELL)), H = new Float32Array(nu * nv).fill(-1);
+      for (var i = 0; i < nu; i++) for (var j = 0; j < nv; j++) { var ad = alongDepth(R, best.s, rect.u0 + (i + 0.5) * CELL, rect.v0 + (j + 0.5) * CELL); H[i * nv + j] = fn(ad[0], ad[1]); }
+      return { H: H, nu: nu, nv: nv, u0: rect.u0, v0: rect.v0, u1: rect.u0 + nu * CELL, v1: rect.v0 + nv * CELL, base: F.y };
+    }
+    var b = best;
+    // the sofa: seat, a back on the side away from the TV, an arm at each end (20 cm, so the builder reads them as arms)
+    best.sofaMap = map(b.sofa, function (a, d) { return Math.abs(a - b.cs) > b.Ls / 2 - 0.2 ? 0.62 : d > b.dF + SD - 0.2 ? 0.85 : 0.42; }); // the back runs between the arms: a back corner inside an arm strip made the builder read the arms as backs (no rug)
+    best.tvMap = map(b.tv, function () { return 0.5; });
+    best.tables = [b.tab];
+    best.seat = { r: b.sofa, backs: [b.s ^ 1], style: 'modern', BK: 0.2 }; // the rug: the plan knows where the back is (away from the TV)
+    best.rects = [b.sofa, b.tv, b.tab];
+    return best;
+  }
+  /* Dining (only where Revit has no dining table: one that is there keeps its place and size): a
+     table centred in the space, 1.1 m of chairs and passage all round, as long as the space allows
+     up to 3 m, chairs every 62 cm along the sides and one at each end of a long table; a round
+     table for a square space. */
+  function planDining(F) {
+    var R = F.R, du = R.u1 - R.u0, dv = R.v1 - R.v0, lu = du >= dv, lo = Math.max(du, dv), sh = Math.min(du, dv);
+    var tl = Math.min(3.0, lo - 2.2), tw = Math.min(1.1, sh - 2.2), round = false;
+    if (tw < 0.9) return null;
+    if (tl < 1.4) { if (sh < 3.2) return null; round = true; tl = tw = Math.min(1.3, sh - 2.0); }
+    var cu = (R.u0 + R.u1) / 2, cv = (R.v0 + R.v1) / 2, Lu = lu ? tl : tw, Lv = lu ? tw : tl;
+    var table = { u0: cu - Lu / 2, u1: cu + Lu / 2, v0: cv - Lv / 2, v1: cv + Lv / 2 }, ring = { u0: table.u0 - 0.75, u1: table.u1 + 0.75, v0: table.v0 - 0.75, v1: table.v1 + 0.75 };
+    if (F.blocked.some(function (b) { return rectHit(ring, b, 0.02); })) return null;
+    var chairs = [], OUT = 0.16;
+    if (round) {
+      var n = tl >= 1.2 ? 6 : 4, Rr = tl / 2 + OUT;
+      for (var k = 0; k < n; k++) { var t = k / n * Math.PI * 2; chairs.push({ u: cu + Math.cos(t) * Rr, v: cv + Math.sin(t) * Rr, fu: -Math.cos(t), fv: -Math.sin(t), w: 0.5 }); }
+    } else {
+      var per = Math.max(1, Math.floor((tl - 0.2) / 0.62)), step = tl / per;
+      for (var k2 = 0; k2 < per; k2++) {
+        var a = -tl / 2 + step * (k2 + 0.5);
+        [-1, 1].forEach(function (sg) { chairs.push(lu ? { u: cu + a, v: cv + sg * (tw / 2 + OUT), fu: 0, fv: -sg, w: Math.min(0.54, step - 0.08) } : { u: cu + sg * (tw / 2 + OUT), v: cv + a, fu: -sg, fv: 0, w: Math.min(0.54, step - 0.08) }); });
+      }
+      if (tl >= 1.8) [-1, 1].forEach(function (sg) { chairs.push(lu ? { u: cu + sg * (tl / 2 + OUT), v: cv, fu: -sg, fv: 0, w: 0.52 } : { u: cu, v: cv + sg * (tl / 2 + OUT), fu: 0, fv: -sg, w: 0.52 }); });
+    }
+    return { table: table, round: round, chairs: chairs, rects: [ring] };
+  }
+  /* Open areas that Revit only labels (villas 4006 and 4067: living, dining and majlis on the
+     ground floor have no room outline). On a 10 cm grid of the level, in the building's own axes:
+     floor where a slab is, walls, glass and door leaves cut 35 cm and 1.25 m above it, rooms that
+     have an outline taken out; every label then grows into the floor around it at the same pace,
+     so an open plan is shared between its labels. A space that reaches the edge of the grid
+     (outdoors) is dropped. Each labelled space gives its largest rectangle as a room. */
+  function planAxis() {
+    var best = 0, ax = [1, 0];
+    D.levels.forEach(function (L) { L.rooms.forEach(function (r) { var p = r.poly; for (var i = 0; i < p.length; i++) { var q = p[(i + 1) % p.length], l = Math.hypot(q[0] - p[i][0], q[1] - p[i][1]); if (l > best) { best = l; ax = [(q[0] - p[i][0]) / l, (q[1] - p[i][1]) / l]; } } }); });
+    return ax;
+  }
+  function zoneType(name) {
+    if (/majlis|مجلس/i.test(name)) return 'majlis';
+    if (/bed\s*room|غرفة نوم/i.test(name)) return 'bedroom';
+    if (/dining|طعام|سفرة/i.test(name)) return 'dining';
+    if (/living|family|lounge|معيشة/i.test(name)) return 'living';
+    return '';
+  }
+  function planZones(L, cutsL, ax) {
+    var notes = (L.notes || []).filter(function (n) { return !L.rooms.some(function (r) { return inPoly(n.x, n.y, r.poly); }); });
+    if (!notes.some(function (n) { return zoneType((n.name || '') + ' ' + (n.nameAr || '')); })) return [];
+    var a = ax, c = [-ax[1], ax[0]], slabs = (L.slabs || []).map(function (sl) { return sl.poly; }).filter(function (p) { return p && p.length > 2; });
+    var pts = [].concat.apply([], slabs.concat(L.rooms.map(function (r) { return r.poly; })));
+    if (!pts.length) return [];
+    function toUV(X, Y) { return [X * a[0] + Y * a[1], X * c[0] + Y * c[1]]; }
+    var u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+    pts.forEach(function (p) { var q = toUV(p[0], p[1]); u0 = Math.min(u0, q[0]); u1 = Math.max(u1, q[0]); v0 = Math.min(v0, q[1]); v1 = Math.max(v1, q[1]); });
+    var GZ = 0.1; u0 -= 1; v0 -= 1; u1 += 1; v1 += 1;
+    var nu = Math.ceil((u1 - u0) / GZ), nv = Math.ceil((v1 - v0) / GZ); if (nu * nv > 4e6) return [];
+    var block = new Uint8Array(nu * nv);
+    function cellX(i) { return u0 + (i + 0.5) * GZ; } function cellY(j) { return v0 + (j + 0.5) * GZ; }
+    function rev(u, v) { return [u * a[0] + v * c[0], u * a[1] + v * c[1]]; }
+    // floor: inside a slab, not inside a room that has its own outline
+    var polysUV = function (polys) { return polys.map(function (p) { var q = p.map(function (x) { return toUV(x[0], x[1]); }), b = [Infinity, -Infinity, Infinity, -Infinity]; q.forEach(function (x) { b[0] = Math.min(b[0], x[0]); b[1] = Math.max(b[1], x[0]); b[2] = Math.min(b[2], x[1]); b[3] = Math.max(b[3], x[1]); }); return { q: q, b: b }; }); };
+    var slabUV = polysUV(slabs), roomUV = polysUV(L.rooms.map(function (r) { return r.poly; }));
+    function inAny(list, u, v) { return list.some(function (p) { return u >= p.b[0] && u <= p.b[1] && v >= p.b[2] && v <= p.b[3] && inPoly(u, v, p.q); }); }
+    for (var i = 0; i < nu; i++) for (var j = 0; j < nv; j++) { var u = cellX(i), v = cellY(j); if ((slabUV.length && !inAny(slabUV, u, v)) || inAny(roomUV, u, v)) block[i * nv + j] = 1; }
+    // walls, glass and door leaves
+    var wall = new Uint8Array(nu * nv);
+    [cutsL.low, cutsL.mid, cutsL.glass, cutsL.leaf].forEach(function (list) {
+      for (var k = 0; k < list.length; k += 4) {
+        var p = toUV(list[k] + CX, -list[k + 1] + CY), q = toUV(list[k + 2] + CX, -list[k + 3] + CY), n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / (GZ / 2)));
+        for (var t = 0; t <= n; t++) { var ii = Math.floor((p[0] + (q[0] - p[0]) * t / n - u0) / GZ), jj = Math.floor((p[1] + (q[1] - p[1]) * t / n - v0) / GZ); if (ii >= 0 && jj >= 0 && ii < nu && jj < nv) wall[ii * nv + jj] = 1; }
+      }
+    });
+    for (i = 0; i < nu; i++) for (j = 0; j < nv; j++) if (wall[i * nv + j]) for (var di = -1; di <= 1; di++) for (var dj = -1; dj <= 1; dj++) { var ni = i + di, nj = j + dj; if (ni >= 0 && nj >= 0 && ni < nu && nj < nv) block[ni * nv + nj] = 1; }
+    // every label grows into the free floor at the same pace
+    var owner = new Int16Array(nu * nv).fill(-1), queue = [], leak = [];
+    notes.forEach(function (n, k) {
+      var q = toUV(n.x, n.y), i0 = Math.floor((q[0] - u0) / GZ), j0 = Math.floor((q[1] - v0) / GZ), done = false;
+      for (var r = 0; r <= 4 && !done; r++) for (var di2 = -r; di2 <= r && !done; di2++) for (var dj2 = -r; dj2 <= r && !done; dj2++) {
+        var ii = i0 + di2, jj = j0 + dj2, kk = ii * nv + jj;
+        if (ii >= 0 && jj >= 0 && ii < nu && jj < nv && !block[kk] && owner[kk] < 0) { owner[kk] = k; queue.push(kk); done = true; }
+      }
+    });
+    for (var h = 0; h < queue.length; h++) {
+      var kq = queue[h], ci = Math.floor(kq / nv), cj = kq % nv, o = owner[kq];
+      if (ci === 0 || cj === 0 || ci === nu - 1 || cj === nv - 1) leak[o] = true;
+      [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) { var ni2 = ci + d[0], nj2 = cj + d[1], nk = ni2 * nv + nj2; if (ni2 >= 0 && nj2 >= 0 && ni2 < nu && nj2 < nv && !block[nk] && owner[nk] < 0) { owner[nk] = o; queue.push(nk); } });
+    }
+    var out = [];
+    notes.forEach(function (n, k) {
+      var type = zoneType((n.name || '') + ' ' + (n.nameAr || '')); if (!type) return;
+      if (leak[k]) { planSkipped.push(L.id + ' ' + n.name + ': open to outside, kept Revit furniture'); return; }
+      var hgt = new Int32Array(nv), bestA = 0, Rb = null;
+      for (var i3 = 0; i3 < nu; i3++) {
+        for (var j3 = 0; j3 < nv; j3++) hgt[j3] = owner[i3 * nv + j3] === k ? hgt[j3] + 1 : 0;
+        var st = [];
+        for (j3 = 0; j3 <= nv; j3++) {
+          var hh = j3 < nv ? hgt[j3] : 0;
+          while (st.length && hgt[st[st.length - 1]] > hh) { var top = st.pop(), ht = hgt[top], left = st.length ? st[st.length - 1] + 1 : 0, wd = j3 - left; if (ht * wd > bestA) { bestA = ht * wd; Rb = [i3 - ht + 1, i3 + 1, left, j3]; } }
+          if (j3 < nv) st.push(j3);
+        }
+      }
+      if (!Rb || bestA * GZ * GZ < 9) { planSkipped.push(L.id + ' ' + n.name + ': space too small, kept Revit furniture'); return; }
+      var cu0 = u0 + Rb[0] * GZ - 0.1, cu1 = u0 + Rb[1] * GZ + 0.1, cv0 = v0 + Rb[2] * GZ - 0.1, cv1 = v0 + Rb[3] * GZ + 0.1; // the free cells stop 10-20 cm short of a wall face (one cell grown round walls): out to the face
+      out.push({ name: n.name, type: type, zone: true, poly: [rev(cu0, cv0), rev(cu1, cv0), rev(cu1, cv1), rev(cu0, cv1)] });
+    });
+    return out;
+  }
+  /* Rooms furnished from the plan. Returns the seating records for the rugs. Each furnished room
+     hides the Revit pieces lower than PLAN_TALL standing in it; taller ones stay and are kept clear. */
+  function planFurnish(mt) {
+    var recs = [];
+    if (planOff || !D.levels) return recs;
+    if (!solids.length) colliders();
+    var lvY = D.levels.map(function (L) { return L.elevation + (L._slabTop || 0); }), cuts = planSections(lvY);
+    var boxes = Object.keys(elemGroups).filter(function (id) { return !kitchenElements[id]; }).map(function (id) { return { id: id, box: new THREE.Box3().setFromObject(elemGroups[id]) }; })
+      .filter(function (e) { return isFinite(e.box.min.x); });
+    var up = new THREE.Vector3(0, 1, 0), looseSets = [], ax = planAxis();
+    var revitDining = (D.furniture || []).filter(function (f) { return Array.isArray(f.bb) && redressKind(f) === 'dining'; });
+    D.levels.forEach(function (L, li) {
+      var rooms = L.rooms.filter(function (r) { return r.type === 'bedroom' || r.type === 'majlis'; }).concat(planZones(L, cuts[li], ax));
+      var seen = {};
+      rooms.forEach(function (room) {
+        var pid = L.id + ' ' + room.name; seen[pid] = (seen[pid] || 0) + 1; if (seen[pid] > 1) pid += ' ' + seen[pid];
+        var F = planFrame(room, lvY[li]); if (!F) { planSkipped.push(pid + ': no outline'); return; }
+        var fy = floorAt(F.O.x, F.O.z, lvY[li] + 1.0); if (fy != null && Math.abs(fy - lvY[li]) < 0.3) F.y = fy;
+        if (room.type === 'dining' && revitDining.some(function (f) { return Math.abs(f.bb[2] - (F.y)) < 0.5 && inPoly((f.bb[0] + f.bb[3]) / 2, (f.bb[1] + f.bb[4]) / 2, room.poly); })) { planSkipped.push(pid + ': Revit dining table kept'); return; }
+        var inside = boxes.filter(function (e) {
+          var c = e.box.getCenter(new THREE.Vector3()); if (e.box.min.y > F.y + 1.0 || e.box.max.y < F.y + 0.05) return false;
+          return inPoly(c.x + CX, -c.z + CY, room.poly);
+        });
+        var keep = inside.filter(function (e) { var s = e.box.getSize(new THREE.Vector3()); return s.y > PLAN_TALL && s.x * s.z > 0.15; });
+        F.loose = planLoose(F, room, cuts.fixed);
+        F.sides = planSides(F, cuts[li]); F.blocked = planBlocked(F, keep.map(function (e) { return e.box; }));
+        var plan = room.type === 'bedroom' ? planBed(F) : room.type === 'majlis' ? planMajlis(F) : room.type === 'living' ? planLiving(F) : planDining(F);
+        if (!plan) { planSkippedF.push({ pid: pid, F: F }); planSkipped.push(pid + ': kept Revit furniture (' + (F.R.u1 - F.R.u0).toFixed(1) + ' x ' + (F.R.v1 - F.R.v0).toFixed(1) + ' m, sides ' + F.sides.map(function (sd) { return sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join('').replace(/(.)\1*/g, function (m, c) { return c + m.length; }); }).join(' | ') + ', ' + F.blocked.length + ' kept clear)'); return; }
+        var made = [], save = mt.room, ok = false, infos = [];
+        function piece(kind) { var g = new THREE.Group(); g.userData.kind = kind; made.push(g); return g; }
+        mt.room = room.type; mt.seatInfo = null;
+        if (room.type === 'bedroom') ok = buildBed(plan.m, piece('bed'), mt);
+        else if (room.type === 'majlis') { var MG = piece('seat'); plan.parts.forEach(function (pm) { mt.seatInfo = null; var PF = seatFrame(pm); if (PF && seatMajlis(PF, MG, mt)) ok = true; }); }
+        else if (room.type === 'living') {
+          ok = buildSeat(plan.sofaMap, piece('seat'), mt);
+          if (mt.seatInfo) infos.push(mt.seatInfo);
+          var TVG = piece('tv'); TVG.userData.wall = true;
+          if (!buildTV(plan.tvMap, TVG, mt, plan.s)) made.pop();
+        } else {
+          var DG = piece('dining'); tableAt(DG, mt, plan.table, 0.75, plan.round, true);
+          plan.chairs.forEach(function (c) { chairAt(DG, mt, c.u, c.v, c.w, 0.55, 0.84, c.fu, c.fv); });
+          ok = true;
+        }
+        if (plan.seat) infos = [plan.seat];
+        mt.room = save;
+        if (!ok) { planSkipped.push(pid + ': builder refused'); return; }
+        (plan.tables || []).forEach(function (t) { tableAt(piece('table'), mt, t, 0.42, false, false); });
+        made.forEach(function (G) {
+          G.matrixAutoUpdate = false; G.matrix.makeBasis(F.A, up, F.Cv).setPosition(F.O.x, F.y, F.O.z);
+          G.userData.room = room.type; G.userData.plan = pid;
+          if (G.userData.headSide != null) G.userData.front = [F.A, F.A, F.Cv, F.Cv][G.userData.headSide].clone().multiplyScalar(G.userData.headSide % 2 ? -1 : 1);
+          if (G.userData.kind === 'tv') G.userData.front = [F.A, F.A, F.Cv, F.Cv][plan.s].clone().multiplyScalar(plan.s % 2 ? -1 : 1);
+          realGroup.add(G);
+        });
+        infos.forEach(function (si) {
+          var r2 = si.r, cs = [[r2.u0, r2.v0], [r2.u1, r2.v0], [r2.u0, r2.v1], [r2.u1, r2.v1]].map(function (c) { return F.O.clone().addScaledVector(F.A, c[0]).addScaledVector(F.Cv, c[1]); });
+          recs.push({ plan: pid, O: F.O, A: F.A, Cv: F.Cv, base: F.y, backs: si.backs, style: si.style, BK: si.BK, corners: cs,
+            wb: [Math.min.apply(null, cs.map(function (c) { return c.x; })), Math.min.apply(null, cs.map(function (c) { return c.z; })), Math.max.apply(null, cs.map(function (c) { return c.x; })), Math.max.apply(null, cs.map(function (c) { return c.z; }))] });
+        });
+        mt.seatInfo = null;
+        var hidden = inside.filter(function (e) { return keep.indexOf(e) < 0; }).map(function (e) { return e.id; });
+        hidden.forEach(function (id) { elemGroups[id].userData.replaced = true; planReplacedIds.add(String(id)); });
+        looseSets.push(F.loose);
+        planRooms.push({ name: pid, level: L.id, type: room.type, zone: !!room.zone, F: F, plan: plan, hidden: hidden, loose: F.loose.size, groups: made });
+      });
+    });
+    planCutLoose(looseSets, cuts.fixed);
+    return recs;
+  }
+  // Self-check of the plan furniture: every piece inside its room, clear of doors and kept pieces.
+  function auditPlanRooms() {
+    var out = { furnished: planRooms.map(function (p) { return p.name; }), skipped: planSkipped.slice(), bad: [] };
+    planRooms.forEach(function (p) {
+      var R = p.F.R;
+      p.plan.rects.forEach(function (r) {
+        if (r.u0 < R.u0 - 0.03 || r.u1 > R.u1 + 0.03 || r.v0 < R.v0 - 0.03 || r.v1 > R.v1 + 0.03) out.bad.push(p.name + ': a piece outside the room');
+        p.F.blocked.forEach(function (b) { if (rectHit(r, b, 0.02)) out.bad.push(p.name + ': a piece in front of a ' + (b.keep ? 'kept piece' : 'door')); });
+      });
+      if (S.realFurn) p.hidden.forEach(function (id) { if (elemGroups[id] && elemGroups[id].visible) out.bad.push(p.name + ': Revit piece ' + id + ' still shown'); });
+      if (p.type === 'bedroom' && !planHeadFlush(p.F, p.plan)) out.bad.push(p.name + ': headboard not against a wall');
+      if (p.type === 'bedroom' && p.groups.some(function (g) { return g.userData.kind === 'bed' && g.userData.headSide !== p.plan.s; })) out.bad.push(p.name + ': bed built facing the wrong way');
+    });
+    out.looseRemoved = planLooseGeo.reduce(function (t, e) { return t + e.removed; }, 0); out.underReplaced = underCut.size;
+    planLooseGeo.forEach(function (e) { if (e.g.index !== (S.realFurn ? e.cut : e.orig)) out.bad.push('merged Revit furniture not switched with the plan furniture'); });
+    return out;
+  }
+
   function buildRealFurniture() {
     if (realBuilt) return;
     realBuilt = true;
@@ -5492,12 +6474,14 @@
     var wrc = new THREE.Raycaster();
     // rugs already lying in the model (those of pieces that stay), and the ones placed here
     var willGo = {}, rugBoxes = [];
+    var planRecs = planFurnish(mt);
+    planReplacedIds.forEach(function (id) { willGo[id] = 1; });
     (D.furniture || []).forEach(function (f) { if (!kitchenElements[f.id] && redressKind(f)) willGo[f.id] = 1; });
     Object.keys(elemGroups).forEach(function (id) {
       if (willGo[id]) return;
       elemGroups[id].traverse(function (o) { if (o.isMesh && o.userData.rug) { var b = new THREE.Box3().setFromObject(o); rugBoxes.push([b.min.x, b.min.z, b.max.x, b.max.z]); } });
     });
-    var seatRecs = [];
+    var seatRecs = planRecs.slice();
     var revitRugs = []; if (meshGroups.furn) meshGroups.furn.traverse(function (o) {
       if (!o.isMesh || !o.userData.rug) return;
       for (var q = o.parent; q; q = q.parent) if (q.userData && q.userData.elemId != null && willGo[q.userData.elemId]) return;
@@ -5519,8 +6503,24 @@
       if (!hit) rugBoxes.push(bx);
       return hit;
     }
+    // Shared Revit chairs can be exported separately from the dining family.
+    var sourceChairs = (D.furniture || []).filter(function (f) {
+      return keepsRevitChair(f) && elemGroups[f.id] && Array.isArray(f.bb);
+    });
+    function diningSourceChairs(table) {
+      if (!Array.isArray(table.bb)) return [];
+      var bounds = table.bb;
+      return sourceChairs.filter(function (chair) {
+        var box = chair.bb;
+        return Math.abs(box[2] - bounds[2]) < 0.12 &&
+          [0, 1].every(function (axis) {
+            return box[axis] >= bounds[axis] - 0.05 && box[axis + 3] <= bounds[axis + 3] + 0.05;
+          });
+      });
+    }
+    var tPlan = tablePlan(), SEAT_ROOMS = { living: 1, majlis: 1, bedroom: 1 };
     (D.furniture || []).forEach(function (f) {
-      if (kitchenElements[f.id]) return;
+      if (kitchenElements[f.id] || planReplacedIds.has(String(f.id))) return; // furnished from the plan
       var kind = redressKind(f);
       if (kind === 'plant') { var pg = buildPlant(f, mt); if (pg) { pg.userData.elem = f.id; realGroup.add(pg); made++; } return; }
       var tris = elemTris[f.id]; if (!tris || !kind) return;
@@ -5544,7 +6544,18 @@
         G.userData.wall = back >= 0; if (back >= 0) G.userData.front = [A, A, Cv, Cv][back].clone().multiplyScalar(back % 2 ? -1 : 1); // faces into the room
         if (back < 0) back = 2;
       }
-      var ok = kind === 'tv' ? buildTV(m, G, mt, back) : ({ seat: buildSeat, bed: buildBed, table: buildTable, chair: buildChair, dining: function (m2, G2, mt2) { var cm = /\((\d+)\s*chairs?\)/i.exec(f.name), dm = /(\d{3,4})\s*[x×]\s*(\d{3,4})\s*mm/i.exec(f.name); return buildDiningSet(m2, G2, mt2, cm ? +cm[1] : 0, dm ? [Math.max(+dm[1], +dm[2]) / 1000, Math.min(+dm[1], +dm[2]) / 1000] : null); } })[kind](m, G, mt);
+      var tp = kind === 'table' ? tPlan[f.id] : null, nb = tp && tp.night ? caseBack(m, O, A, Cv, true) : -1;
+      mt.tableH = tp && !tp.night && (SEAT_ROOMS[mt.room] || tp.set) ? tp.h : 0; mt.noDecor = !!(tp && tp.nested);
+      var ok = nb >= 0 ? buildNightstand(m, G, mt, nb, tp.h) : kind === 'tv' ? buildTV(m, G, mt, back) : ({ seat: buildSeat, bed: buildBed, table: buildTable, chair: buildChair, dining: function (m2, G2, mt2) {
+        /* With its chairs exported as separate Revit elements, nothing hides the top in the height
+           map, and the type name can be stale (villa 4006: "2000x1000 6 Seats" on a 3.01 x 1.50 m
+           top with 12 visible chairs), so the top keeps its measured size. */
+        var srcList = diningSourceChairs(f), src = srcList.length > 0, dm = !src &&/(\d{3,4})\s*[x×]\s*(\d{3,4})(?:\s*[x×]\s*\d{3,4})?\s*mm/i.exec(f.name);
+        if (src) G2.userData.sourceChairs = srcList;
+        var spots = src && srcList.map(function (c) { var q = P((c.bb[0] + c.bb[3]) / 2, (c.bb[1] + c.bb[4]) / 2).sub(O); return { u: q.dot(A), v: q.dot(Cv) }; });
+        return buildDiningSet(m2, G2, mt2, diningChairCount(f.name), dm ? [Math.max(+dm[1], +dm[2]) / 1000, Math.min(+dm[1], +dm[2]) / 1000] : null, spots); } })[kind](m, G, mt);
+      mt.tableH = 0; mt.noDecor = false;
+      if (nb >= 0) { G.userData.nightstand = true; G.userData.front = [A, A, Cv, Cv][nb].clone().multiplyScalar(nb % 2 ? -1 : 1); }
       if (!ok) return;
       if (G.userData.headSide != null) G.userData.front = [A, A, Cv, Cv][G.userData.headSide].clone().multiplyScalar(G.userData.headSide % 2 ? -1 : 1);
       G.matrixAutoUpdate = false; G.matrix.makeBasis(A, up, Cv).setPosition(O.x, m.base, O.z);
@@ -5555,6 +6566,7 @@
           wb: [Math.min.apply(null, cs.map(function (c) { return c.x; })), Math.min.apply(null, cs.map(function (c) { return c.z; })), Math.max.apply(null, cs.map(function (c) { return c.x; })), Math.max.apply(null, cs.map(function (c) { return c.z; }))] });
       }
       if (elemGroups[f.id]) elemGroups[f.id].userData.replaced = true;
+      (G.userData.sourceChairs || []).forEach(function (c) { elemGroups[c.id].userData.replaced = true; replacedChairIds.add(c.id); });
     });
     scene.updateMatrixWorld(true);
     var sourceTables = realGroup.children.filter(function (g) { return g.userData.kind === 'table'; })
@@ -5570,7 +6582,9 @@
     buildKitchen();
     buildShelfDecor(mt);
     replaceSanitary(mt);
+    furnishIdless(mt);
     buildContactShadows();
+    planFinishLoose();
     applyRealFurniture();
     return made;
   }
@@ -5580,15 +6594,48 @@
     kitchenGroup.visible = S.realFurn && S.furn;
     kitchenParts.forEach(function (p) { p.mesh.visible = p.cap.visible = !(p.replaced || p.rangeReplacement) || !S.realFurn; });
     wetOrig.forEach(function (o) { o.visible = !S.realFurn; }); // the Revit fixtures that were replaced
+    planLooseGeo.forEach(function (e) { e.g.setIndex(S.realFurn ? e.cut : e.orig); }); // merged Revit furniture in rooms furnished from the plan
     Object.keys(elemGroups).forEach(function (id) { var g = elemGroups[id]; g.visible = !(S.realFurn && g.userData.replaced); });
     if (meshReady) loadFurniturePilot();
   }
 
   /* Optional catalog models. Placement is measured from the Revit mesh; existing furniture is
      visible while the assets load and for parts that cannot be matched safely. */
-  var furniturePilot = { jobs: [], loaded: [], files: {}, status: 'waiting' };
+  var furniturePilot = { jobs: [], loaded: [], files: {}, status: 'waiting', tried: [] };
+  if (/[?&]debug(&|$)/.test(location.search)) window.__pilot = furniturePilot;
   var pilotDir = new URL('furniture/', document.currentScript.src);
   var pilotDisabled = /[?&]debug(&|$)/.test(location.search) && new URLSearchParams(location.search).get('pilot') === 'off';
+  /* NITAQ Furniture Library, sofa board 01 (approved 2026-11-30, furniture/index.json). Only a
+     standalone sofa (one straight back) takes a library design, NQ-SOF-001 unless ?sofa=NQ-SOF-00x
+     asks for another approved one; connected seating (L and U runs, majlis seating) keeps its earlier
+     look (the user, 2026-11-30): the L keeps the pilot sectional, the rest the builders. Each keeps
+     the Revit footprint (the plan's place, size and orientation); a piece outside the scale limits
+     keeps the builder's own look. Phones load the lighter LOD1. */
+  var sofaParam = new URLSearchParams(location.search).get('sofa') || '';
+  var SOFA_STRAIGHT = /^NQ-SOF-\d{3}$/.test(sofaParam) ? sofaParam : 'NQ-SOF-001';
+  /* Chair board 02 (approved 2026-11-30): a single living-room armchair takes NQ-CHR-001, one in a
+     bedroom the tub chair NQ-CHR-003, and every dining chair the upholstered NQ-CHR-006 (the user's pick 2026-12-04; it was the curved-back 004), each at its
+     place and facing; ?armchair= and ?chair= show another approved design. */
+  var libParam = function (k, re, d) { var v = new URLSearchParams(location.search).get(k) || ''; return re.test(v) ? v : d; };
+  var ARMCHAIR_LIVING = libParam('armchair', /^NQ-CHR-00[123]$/, 'NQ-CHR-001'), ARMCHAIR_BED = 'NQ-CHR-003';
+  var DINING_CHAIR = libParam('chair', /^NQ-CHR-00[456]$/, 'NQ-CHR-006');
+  /* Bedroom board 04 (approved 2026-12-04): each bed takes the design for its Revit mattress width,
+     king (1.75 m and up) NQ-BED-001 (?bed=NQ-BED-002 for the oak frame), queen NQ-BED-003, single
+     NQ-BED-004. The whole frame takes the width the drawn bed always had (W + 16 cm: W is the Revit
+     bed at mattress height, frame included), so it never runs into the nightstands beside it; the
+     length follows the Revit bed and the headboard height stays within 0.8-1.15 of the design. */
+  var BED_KING = libParam('bed', /^NQ-BED-00[12]$/, 'NQ-BED-001');
+  function bedCode(w) { return w >= 1.75 ? BED_KING : w >= 1.45 ? 'NQ-BED-003' : 'NQ-BED-004'; }
+  function bedPilotPlan(bed, book) {
+    var code = bedCode(bed.size[0]), a = book[code];
+    if (a && a.mattress) {
+      var s = [(bed.size[0] + 0.16) / a.bounds[0], bed.size[1] / a.bounds[1], Math.min(1.15, Math.max(0.8, bed.size[2] / a.bounds[2]))];
+      if (s[0] >= 0.8 && s[0] <= 1.25 && s[1] >= 0.8 && s[1] <= 1.2) return Object.assign({}, bed, { key: code, scale: s });
+    }
+    var scale = book.bed && bed.size[0] >= 1.45 && bed.size[2] > 0.86 && pilotScale(book.bed, bed.size); // the earlier pilot bed
+    return scale ? Object.assign({ key: 'bed', scale: scale }, bed) : null;
+  }
+  var PILOT_LOD1 = (window.matchMedia && matchMedia('(pointer: coarse)').matches) || Math.min(screen.width, screen.height) < 700;
 
   function seatPilotPlans(F, book) {
     var r = F.r, w = r.u1 - r.u0, d = r.v1 - r.v0, plans = [];
@@ -5597,8 +6644,9 @@
       var width = side < 2 ? d : w, depth = side < 2 ? w : d;
       var u = fu > 0 ? r.u0 : fu < 0 ? r.u1 : (r.u0 + r.u1) / 2;
       var v = fv > 0 ? r.v0 : fv < 0 ? r.v1 : (r.v0 + r.v1) / 2;
-      ['sofa', 'sectional'].forEach(function (key) {
-        var asset = book[key], size = [width, depth, F.top];
+      (F.armchair ? [['sofa', F.armchair]] : [['sofa', SOFA_STRAIGHT], ['sectional', 'sectional']]).forEach(function (kc) {
+        var key = kc[0], code = book[kc[1]] ? kc[1] : key, asset = book[code], size = [width, depth, F.top];
+        if (!asset) return;
         var scale = pilotScale(asset, size);
         if (!scale || (key === 'sofa' && F.backs.length !== 1)) return;
         (key === 'sofa' ? [1] : [1, -1]).forEach(function (hand) {
@@ -5614,9 +6662,11 @@
             if (inShape) { expected++; if (!occupied) missing++; }
             else { blank++; if (occupied) extra++; }
           }
-          if (missing / expected > 0.12 || (blank && extra / blank > 0.20)) return;
+          (F._fit = F._fit || []).push(+(missing / expected).toFixed(2));
+          // an armchair's rounded corners leave about a sixth of its box empty (villa 4006 upstairs: 16%)
+          if (missing / expected > (F.armchair ? 0.25 : 0.12) || (blank && extra / blank > 0.20)) return;
           // Prefer the orientation whose opening best matches the Revit footprint.
-          plans.push({ key: key, origin: [u, v], size: size, yaw: Math.atan2(fu, fv), hand: hand, scale: scale,
+          plans.push({ key: code, origin: [u, v], size: size, yaw: Math.atan2(fu, fv), hand: hand, scale: scale,
             score: missing + extra + Math.abs(scale[0] - 1) + Math.abs(scale[1] - 1) });
         });
       });
@@ -5648,7 +6698,32 @@
       accent: rmat('accent', 0.45, '#A06C50', 0.93, 'fabric', 0.1)
     };
   }
+  var finishCache = {};
+  var LIB_DEPTH = { fabric: 0.72, boucle: 0.78, stone: 0.72, lacquer: 0.86, enamel: 0.86 };
+  function libMaterials(asset) {
+    var out = {};
+    Object.keys(asset.finishes).forEach(function (role) {
+      // own kinds (libFabric, libBoucle): the finish schemes recolour the old pieces' 'fabric', never a catalogue piece's board colour
+      // the board colours are sRGB (picked off the renders): linear here, or every fabric renders near white; soft goods and
+      // stone a shade deeper again, since the house is lit by its lights and its sky together and would wash them out
+      var f = asset.finishes[role], k = f.kind + f.color + f.rough, deep = LIB_DEPTH[f.kind] || 1;
+      var c = '#' + new THREE.Color(f.color).convertSRGBToLinear().multiplyScalar(deep).getHexString();
+      out[role] = finishCache[k] || (finishCache[k] = f.kind === 'wood' ? woodMaterial(true) // the house's one honey oak (the user's choice), as on every other piece
+        : f.kind === 'metal' ? rmat('brassD', 0.5, c, f.rough, null, 1, 0.9)
+        : f.kind === 'stone' ? rmat('stone', 0.8, c, f.rough, 'travertine', 0.7)
+        : f.kind === 'marble' ? rmat('stoneTop', 0.93, c, f.rough, 'calacatta', 1.8)
+        : f.kind === 'lacquer' ? rmat('creamL', 0.9, c, f.rough)
+        : f.kind === 'enamel' ? rmat('enamel', 0.9, c, f.rough)
+        : f.kind === 'steel' ? rmat('steelL', 0.75, c, f.rough, 'brushedSteel', 1.25, 0.68)
+        : f.kind === 'glass' ? rmat('ovenGlass', 0.1, c, f.rough, null, 1, 0.2)
+        : f.kind === 'leather' ? rmat('leather', 0.4, '#FFFFFF', f.rough, 'leather', 0.45) // the texture is the cognac itself (as at the dining table)
+        : f.kind === 'boucle' ? rmat('libBoucle', 0.86, c, f.rough, 'boucle', 0.25)
+        : rmat('libFabric', 0.8, c, f.rough, 'fabric', 0.11));
+    });
+    return out;
+  }
   function placePilotModel(gltf, mat, asset, entries) {
+    if (asset.finishes) mat = libMaterials(asset);
     var model = gltf.scene, bounds = new THREE.Box3().setFromObject(model), roles = new Set();
     var expected = asset.bounds;
     if (bounds.isEmpty() || bounds.min.x < -expected[0] / 2 - 0.005 || bounds.max.x > expected[0] / 2 + 0.005 ||
@@ -5670,7 +6745,32 @@
       mesh.scale.set(p.hand * p.scale[0], p.scale[2], p.scale[1]);
       job.target.add(mesh);
       job.target.remove(job.body);
-      furniturePilot.loaded.push({ target: job.target, model: mesh, plan: p, code: asset.code });
+      furniturePilot.loaded.push({ target: job.target, model: mesh, plan: p, code: asset.code, bounds: asset.bounds });
+    });
+    dirtyShadow();
+  }
+  /* A library bed narrows (never below 0.8 of its design) until its frame clears the nightstands
+     next to its head: in Revit the nightstands can stand closer than the bed's drawn frame. */
+  function fitBedsToStands() {
+    var pilot = furniturePilot, corner = new THREE.Vector3();
+    var stands = pilot.loaded.filter(function (f) { return f.code === 'NQ-TBL-007'; }).map(function (f) { return new THREE.Box3().setFromObject(f.model); });
+    pilot.loaded.forEach(function (f) {
+      if (!/^NQ-BED-/.test(f.code) || !stands.length) return;
+      var m = f.model, p = f.plan, sx = m.scale.x;
+      m.scale.x = p.hand; m.updateMatrixWorld(true);
+      var inv = m.matrixWorld.clone().invert(), half = f.bounds[0] / 2 * p.scale[0], room = half;
+      stands.forEach(function (s) {
+        var lo = new THREE.Vector3(Infinity, Infinity, Infinity), hi = lo.clone().negate();
+        for (var c = 0; c < 8; c++) {
+          corner.set(c & 1 ? s.max.x : s.min.x, c & 2 ? s.max.y : s.min.y, c & 4 ? s.max.z : s.min.z).applyMatrix4(inv);
+          lo.min(corner); hi.max(corner);
+        }
+        if (hi.z < 0 || lo.z > 1.2 || hi.y < 0.05) return; // only a stand beside the head end
+        if (lo.x > 0) room = Math.min(room, lo.x - 0.01); else if (hi.x < 0) room = Math.min(room, -hi.x - 0.01);
+      });
+      var s0 = p.scale[0] * room / half;
+      if (room < half && s0 >= 0.8 * p.scale[0] && s0 >= 0.75) p.scale[0] = s0;
+      m.scale.x = p.hand * p.scale[0]; m.updateMatrixWorld(true);
     });
     dirtyShadow();
   }
@@ -5680,18 +6780,39 @@
     pilot.status = 'loading';
     // Wait for the existing viewer to paint, even when requestIdleCallback isn't available.
     requestAnimationFrame(function () { requestAnimationFrame(function () {
-      fetch(new URL('catalog.json', pilotDir)).then(function (r) {
+      fetch(new URL('catalog.json', pilotDir), { cache: 'no-cache' }).then(function (r) { // revalidated: a library update must reach returning visitors
         if (!r.ok) throw new Error('catalog request failed');
         return r.json();
       }).then(function (book) {
         var requested = {};
+        /* An "armchair" touching another seat is a module of connected seating (villa 4067: bedroom
+           seating made of 0.72 m modules side by side); connected seating keeps its earlier look
+           (the user, 2026-11-30), so only a chair standing on its own takes the library chair. */
+        scene.updateMatrixWorld(true);
+        var seatBoxes = realGroup.children.filter(function (g) { return g.userData.kind === 'seat'; }).map(function (g) { return { g: g, b: new THREE.Box3().setFromObject(g) }; });
+        pilot.jobs.forEach(function (job) {
+          if (!job.seat || !job.seat.armchair) return;
+          var own = new THREE.Box3().setFromObject(job.target).expandByScalar(0.03); // modules abut; two armchairs 13 cm apart (villa 4006) stay single
+          if (seatBoxes.some(function (s) { return s.g !== job.target && own.intersectsBox(s.b); })) job.seat.armchair = false, job.connected = true;
+        });
         pilot.jobs.forEach(function (job) {
           var plan;
-          if (job.seat) plan = seatPilotPlans(job.seat, book);
-          else {
-            var scale = pilotScale(book.bed, job.bed.size);
-            if (scale) plan = Object.assign({ key: 'bed', scale: scale }, job.bed);
+          if (job.connected) return;
+          if (job.seat) { plan = seatPilotPlans(job.seat, book); pilot.tried.push({ backs: job.seat.backs.length, r: [job.seat.r.u1 - job.seat.r.u0, job.seat.r.v1 - job.seat.r.v0].map(function (v) { return +v.toFixed(2); }), top: +job.seat.top.toFixed(2), plan: plan ? plan.key : null, fit: job.seat._fit }); }
+          else if (job.box) { // a table: centred on its footprint, long side along the model's width, at the height it was given
+            var bx = job.box, ba = book[bx.code], side = Math.abs(Math.sin(bx.yaw)) > 0.5, bw = side ? bx.dv : bx.du, bd = side ? bx.du : bx.dv;
+            var bs = ba && [bw / ba.bounds[0], bd / ba.bounds[1], bx.h / ba.bounds[2]];
+            // a table is simple to stretch: 0.55-1.6 across, 0.5-1.45 in height (nesting tables step down to 24 cm)
+            if (bs && bs[0] >= 0.55 && bs[0] <= 1.6 && bs[1] >= 0.55 && bs[1] <= 1.6 && bs[2] >= 0.5 && bs[2] <= 1.45) {
+              var fx = Math.sin(bx.yaw), fz = Math.cos(bx.yaw);
+              plan = { key: bx.code, origin: [bx.cu - fx * bd / 2, bx.cv - fz * bd / 2], yaw: bx.yaw, hand: 1, scale: bs };
+            }
           }
+          else if (job.chair) { // a dining chair: the model's rear edge goes to the back of the chair's place
+            var ca = book[DINING_CHAIR], cs = ca && pilotScale(ca, [job.chair.w, job.chair.d, job.chair.h]);
+            if (cs) plan = { key: DINING_CHAIR, origin: [0, -job.chair.d / 2], yaw: 0, hand: 1, scale: cs };
+          }
+          else plan = bedPilotPlan(job.bed, book);
           if (plan) (requested[plan.key] || (requested[plan.key] = [])).push({ job: job, plan: plan });
         });
         var keys = Object.keys(requested);
@@ -5702,7 +6823,7 @@
           return Promise.all(keys.map(function (key) {
             var asset = book[key];
             return new Promise(function (resolve, reject) {
-              loader.load(new URL(asset.file, pilotDir).href, resolve, undefined, reject);
+              loader.load(new URL((PILOT_LOD1 && asset.lod1) || asset.file, pilotDir).href, resolve, undefined, reject);
             }).then(function (gltf) {
               placePilotModel(gltf, mat, asset, requested[key]);
               pilot.files[key] = asset.bytes;
@@ -5712,21 +6833,33 @@
             });
           }));
         });
-      }).then(function () { pilot.status = 'ready'; }).catch(function (e) {
+      }).then(function () { fitBedsToStands(); pilot.status = 'ready'; }).catch(function (e) {
         pilot.status = 'fallback';
         console.warn('showcase furniture:', e);
       }).finally(function () { pilot.jobs.length = 0; });
     }); });
   }
   function auditFurniturePilot() {
-    var pilot = furniturePilot, counts = {}, bad = [];
+    var pilot = furniturePilot, counts = {}, bad = [], beds = [];
     pilot.loaded.forEach(function (f) {
       counts[f.code] = (counts[f.code] || 0) + 1;
+      if (/^NQ-BED-|^bed$/.test(f.code)) { // each bed: Revit mattress [w, l, h], scale, and where it stands
+        var w = new THREE.Vector3(); f.model.getWorldPosition(w);
+        beds.push({ code: f.code, size: f.plan.size.map(function (v) { return +v.toFixed(2); }), scale: f.plan.scale.map(function (v) { return +v.toFixed(3); }), at: [+w.x.toFixed(2), +w.y.toFixed(2), +w.z.toFixed(2)] });
+      }
       var p = f.plan, m = f.model;
       if (m.parent !== f.target || !m.visible || m.position.x !== p.origin[0] || m.position.z !== p.origin[1] ||
           m.position.y !== 0 || m.rotation.y !== p.yaw || m.scale.x !== p.hand * p.scale[0]) bad.push(f.code);
     });
-    return { status: pilotDisabled ? 'disabled' : pilot.status, models: counts, files: pilot.files, bad: bad };
+    // a bed frame never runs into the nightstand beside it (the plan box shrunk 1 cm for touching faces)
+    var stands = pilot.loaded.filter(function (f) { return f.code === 'NQ-TBL-007'; }).map(function (f) { return new THREE.Box3().setFromObject(f.model).expandByScalar(-0.01); });
+    var bedClash = [];
+    pilot.loaded.forEach(function (f) {
+      if (!/^NQ-BED-/.test(f.code)) return;
+      var b = new THREE.Box3().setFromObject(f.model);
+      stands.forEach(function (s) { if (s.intersectsBox(b)) { var i = s.clone().intersect(b).getSize(new THREE.Vector3()); bedClash.push(+Math.min(i.x, i.z).toFixed(3)); } });
+    });
+    return { status: pilotDisabled ? 'disabled' : pilot.status, models: counts, files: pilot.files, bad: bad, beds: beds, bedClash: bedClash };
   }
 
   /* ---------- doors ----------

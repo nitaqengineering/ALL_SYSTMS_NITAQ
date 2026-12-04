@@ -297,13 +297,15 @@ aside{overflow:auto;border-inline-start:1px solid var(--line);padding:24px;displ
   var q = new URLSearchParams(location.search), v = (q.get('v') || '').toLowerCase();
   var p = (q.get('p') || 'sample-villa').toLowerCase();
   if (!/^[a-z0-9-]{1,60}$/.test(p)) p = 'sample-villa';
+  // Change with showcase.js so released pages request the matching viewer.
+  var viewerSrc = 'showcase.js?v=3f7a8c32173677cb';
   function load(src, next) { var s = document.createElement('script'); s.src = src; s.onload = s.onerror = next; document.body.appendChild(s); }
   function fail(msg) {
     document.getElementById('app').classList.add('failed');
     document.getElementById('stage').innerHTML = '<div class="err"></div>';
     document.querySelector('#stage .err').textContent = msg;
   }
-  if (!v) { load('data/' + p + '.js', function () { load('showcase.js'); }); return; }
+  if (!v) { load('data/' + p + '.js', function () { load(viewerSrc); }); return; }
   var api = (window.NITAQ_SHOWCASE_API || '').replace(/\/+$/, '');
   if (!/^[a-z0-9-]{12,80}$/.test(v) || !api) { fail('هذا الرابط غير صالح. تواصل مع نطاق للحصول على رابط جديد.'); return; }
   fetch(api + '/functions/v1/showcase?v=' + encodeURIComponent(v), { cache: 'no-store' })
@@ -311,7 +313,7 @@ aside{overflow:auto;border-inline-start:1px solid var(--line);padding:24px;displ
     .then(function (r) {
       if (r.status === 404) throw new Error('هذا الرابط غير متاح حاليًا. تواصل مع نطاق.');
       if (!r.ok || !r.body.data) throw new Error('تعذّر تحميل المشروع الآن. حاول مرة أخرى بعد قليل.');
-      window.NITAQ_SHOWCASE = r.body.data; load('showcase.js');
+      window.NITAQ_SHOWCASE = r.body.data; load(viewerSrc);
     })
     .catch(function (e) { fail(/[\u0600-\u06FF]/.test(e.message) ? e.message : 'تعذّر الاتصال. تأكد من الإنترنت وحاول مرة أخرى.'); });
 })();

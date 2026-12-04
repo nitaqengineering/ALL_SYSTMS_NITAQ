@@ -60,5 +60,1633 @@
     "units": "m",
     "pivot": "floor at center of rear edge",
     "forward": "+Z"
+  },
+  "NQ-SOF-001": {
+    "code": "NQ-SOF-001",
+    "type": "sofa",
+    "file": "sofas/NQ-SOF-001/model.glb",
+    "lod1": "sofas/NQ-SOF-001/lod1.glb",
+    "bounds": [
+      2.811,
+      1.013,
+      0.84
+    ],
+    "bytes": 301680,
+    "triangles": 14712,
+    "materialSlots": [
+      "cushion",
+      "upholstery",
+      "wood"
+    ],
+    "finishes": {
+      "cushion": {
+        "kind": "fabric",
+        "color": "#BBAC96",
+        "rough": 0.96
+      },
+      "upholstery": {
+        "kind": "fabric",
+        "color": "#B3A38C",
+        "rough": 0.95
+      },
+      "wood": {
+        "kind": "wood",
+        "color": "#B48A5A",
+        "rough": 0.55
+      }
+    },
+    "rooms": [
+      "living",
+      "majlis"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z"
+  },
+  "NQ-SOF-002": {
+    "code": "NQ-SOF-002",
+    "type": "sofa",
+    "file": "sofas/NQ-SOF-002/model.glb",
+    "lod1": "sofas/NQ-SOF-002/lod1.glb",
+    "bounds": [
+      2.494,
+      1.196,
+      0.76
+    ],
+    "bytes": 126416,
+    "triangles": 6264,
+    "materialSlots": [
+      "upholstery",
+      "wood"
+    ],
+    "finishes": {
+      "upholstery": {
+        "kind": "boucle",
+        "color": "#E8E1D4",
+        "rough": 0.98
+      },
+      "wood": {
+        "kind": "wood",
+        "color": "#B48A5A",
+        "rough": 0.55
+      }
+    },
+    "rooms": [
+      "living"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z"
+  },
+  "NQ-SOF-003": {
+    "code": "NQ-SOF-003",
+    "type": "sofa",
+    "file": "sofas/NQ-SOF-003/model.glb",
+    "lod1": "sofas/NQ-SOF-003/lod1.glb",
+    "bounds": [
+      3.207,
+      2.108,
+      0.781
+    ],
+    "bytes": 385164,
+    "triangles": 18876,
+    "materialSlots": [
+      "cushion",
+      "upholstery",
+      "wood"
+    ],
+    "finishes": {
+      "cushion": {
+        "kind": "fabric",
+        "color": "#AC9F8E",
+        "rough": 0.96
+      },
+      "upholstery": {
+        "kind": "fabric",
+        "color": "#A39584",
+        "rough": 0.95
+      },
+      "wood": {
+        "kind": "wood",
+        "color": "#B48A5A",
+        "rough": 0.55
+      }
+    },
+    "rooms": [
+      "living"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z",
+    "mainDepth": 1.0,
+    "returnWidth": 1.04
+  },
+  "NQ-SOF-004": {
+    "code": "NQ-SOF-004",
+    "type": "sofa",
+    "file": "sofas/NQ-SOF-004/model.glb",
+    "lod1": "sofas/NQ-SOF-004/lod1.glb",
+    "bounds": [
+      2.39,
+      0.9,
+      0.761
+    ],
+    "bytes": 395760,
+    "triangles": 18252,
+    "materialSlots": [
+      "cushion",
+      "upholstery",
+      "wood"
+    ],
+    "finishes": {
+      "cushion": {
+        "kind": "fabric",
+        "color": "#DCD2C2",
+        "rough": 0.96
+      },
+      "upholstery": {
+        "kind": "fabric",
+        "color": "#D6CCBC",
+        "rough": 0.96
+      },
+      "wood": {
+        "kind": "wood",
+        "color": "#B48A5A",
+        "rough": 0.55
+      }
+    },
+    "rooms": [
+      "living",
+      "bedroom"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z"
+  },
+  "NQ-SOF-005": {
+    "code": "NQ-SOF-005",
+    "type": "sofa",
+    "file": "sofas/NQ-SOF-005/model.glb",
+    "lod1": "sofas/NQ-SOF-005/lod1.glb",
+    "bounds": [
+      2.628,
+      1.191,
+      0.739
+    ],
+    "bytes": 296200,
+    "triangles": 14520,
+    "materialSlots": [
+      "cushion",
+      "upholstery"
+    ],
+    "finishes": {
+      "cushion": {
+        "kind": "boucle",
+        "color": "#D3C4AB",
+        "rough": 0.98
+      },
+      "upholstery": {
+        "kind": "boucle",
+        "color": "#CDBDA3",
+        "rough": 0.98
+      }
+    },
+    "rooms": [
+      "living"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z"
+  },
+  "NQ-SOF-006": {
+    "code": "NQ-SOF-006",
+    "type": "sofa",
+    "file": "sofas/NQ-SOF-006/model.glb",
+    "lod1": "sofas/NQ-SOF-006/lod1.glb",
+    "bounds": [
+      2.311,
+      0.9,
+      0.801
+    ],
+    "bytes": 182248,
+    "triangles": 8284,
+    "materialSlots": [
+      "cushion",
+      "metal",
+      "upholstery",
+      "wood"
+    ],
+    "finishes": {
+      "cushion": {
+        "kind": "leather",
+        "color": "#CC9056",
+        "rough": 0.42
+      },
+      "metal": {
+        "kind": "metal",
+        "color": "#A9844F",
+        "rough": 0.35
+      },
+      "upholstery": {
+        "kind": "leather",
+        "color": "#C4884F",
+        "rough": 0.45
+      },
+      "wood": {
+        "kind": "wood",
+        "color": "#B48A5A",
+        "rough": 0.55
+      }
+    },
+    "rooms": [
+      "living",
+      "office"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z"
+  },
+  "NQ-SOF-007": {
+    "code": "NQ-SOF-007",
+    "type": "sofa",
+    "file": "sofas/NQ-SOF-007/model.glb",
+    "lod1": "sofas/NQ-SOF-007/lod1.glb",
+    "bounds": [
+      2.4,
+      0.95,
+      0.8
+    ],
+    "bytes": 422028,
+    "triangles": 19644,
+    "materialSlots": [
+      "cushion",
+      "upholstery",
+      "wood"
+    ],
+    "finishes": {
+      "cushion": {
+        "kind": "fabric",
+        "color": "#CFC2AE",
+        "rough": 0.95
+      },
+      "upholstery": {
+        "kind": "fabric",
+        "color": "#C9BBA5",
+        "rough": 0.95
+      },
+      "wood": {
+        "kind": "wood",
+        "color": "#B48A5A",
+        "rough": 0.55
+      }
+    },
+    "rooms": [
+      "living",
+      "majlis"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z"
+  },
+  "NQ-SOF-008": {
+    "code": "NQ-SOF-008",
+    "type": "sofa",
+    "file": "sofas/NQ-SOF-008/model.glb",
+    "lod1": "sofas/NQ-SOF-008/lod1.glb",
+    "bounds": [
+      3.6,
+      0.903,
+      0.751
+    ],
+    "bytes": 241776,
+    "triangles": 11188,
+    "materialSlots": [
+      "accent",
+      "cushion",
+      "metal",
+      "upholstery",
+      "wood"
+    ],
+    "finishes": {
+      "accent": {
+        "kind": "fabric",
+        "color": "#A8957A",
+        "rough": 0.9
+      },
+      "cushion": {
+        "kind": "fabric",
+        "color": "#C9B99F",
+        "rough": 0.95
+      },
+      "metal": {
+        "kind": "metal",
+        "color": "#B08D57",
+        "rough": 0.35
+      },
+      "upholstery": {
+        "kind": "fabric",
+        "color": "#C2B197",
+        "rough": 0.95
+      },
+      "wood": {
+        "kind": "wood",
+        "color": "#B48A5A",
+        "rough": 0.55
+      }
+    },
+    "rooms": [
+      "majlis"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z"
+  },
+  "NQ-CHR-001": {
+    "code": "NQ-CHR-001",
+    "type": "chair",
+    "file": "chairs/NQ-CHR-001/model.glb",
+    "lod1": "chairs/NQ-CHR-001/lod1.glb",
+    "bounds": [
+      0.85,
+      0.83,
+      0.78
+    ],
+    "bytes": 131652,
+    "triangles": 6720,
+    "materialSlots": [
+      "cushion",
+      "upholstery",
+      "wood"
+    ],
+    "finishes": {
+      "cushion": {
+        "kind": "boucle",
+        "color": "#ECE6DA",
+        "rough": 0.98
+      },
+      "upholstery": {
+        "kind": "boucle",
+        "color": "#E8E1D4",
+        "rough": 0.98
+      },
+      "wood": {
+        "kind": "wood",
+        "color": "#B48A5A",
+        "rough": 0.55
+      }
+    },
+    "rooms": [
+      "living"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z"
+  },
+  "NQ-CHR-002": {
+    "code": "NQ-CHR-002",
+    "type": "chair",
+    "file": "chairs/NQ-CHR-002/model.glb",
+    "lod1": "chairs/NQ-CHR-002/lod1.glb",
+    "bounds": [
+      0.812,
+      0.841,
+      0.849
+    ],
+    "bytes": 301264,
+    "triangles": 12356,
+    "materialSlots": [
+      "cushion",
+      "upholstery",
+      "wood"
+    ],
+    "finishes": {
+      "cushion": {
+        "kind": "leather",
+        "color": "#CC9056",
+        "rough": 0.42
+      },
+      "upholstery": {
+        "kind": "leather",
+        "color": "#C4884F",
+        "rough": 0.45
+      },
+      "wood": {
+        "kind": "wood",
+        "color": "#B48A5A",
+        "rough": 0.55
+      }
+    },
+    "rooms": [
+      "living",
+      "office"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z"
+  },
+  "NQ-CHR-003": {
+    "code": "NQ-CHR-003",
+    "type": "chair",
+    "file": "chairs/NQ-CHR-003/model.glb",
+    "lod1": "chairs/NQ-CHR-003/lod1.glb",
+    "bounds": [
+      0.76,
+      0.73,
+      0.74
+    ],
+    "bytes": 117092,
+    "triangles": 5648,
+    "materialSlots": [
+      "cushion",
+      "upholstery",
+      "wood"
+    ],
+    "finishes": {
+      "cushion": {
+        "kind": "fabric",
+        "color": "#CFC2AC",
+        "rough": 0.96
+      },
+      "upholstery": {
+        "kind": "fabric",
+        "color": "#C9BBA4",
+        "rough": 0.96
+      },
+      "wood": {
+        "kind": "wood",
+        "color": "#B48A5A",
+        "rough": 0.55
+      }
+    },
+    "rooms": [
+      "bedroom",
+      "living"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z"
+  },
+  "NQ-CHR-004": {
+    "code": "NQ-CHR-004",
+    "type": "chair",
+    "file": "chairs/NQ-CHR-004/model.glb",
+    "lod1": "chairs/NQ-CHR-004/lod1.glb",
+    "bounds": [
+      0.519,
+      0.55,
+      0.82
+    ],
+    "bytes": 85492,
+    "triangles": 3932,
+    "materialSlots": [
+      "cushion",
+      "upholstery",
+      "wood"
+    ],
+    "finishes": {
+      "cushion": {
+        "kind": "fabric",
+        "color": "#D1C4AE",
+        "rough": 0.96
+      },
+      "upholstery": {
+        "kind": "fabric",
+        "color": "#CBBDA6",
+        "rough": 0.96
+      },
+      "wood": {
+        "kind": "wood",
+        "color": "#B48A5A",
+        "rough": 0.55
+      }
+    },
+    "rooms": [
+      "dining"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z"
+  },
+  "NQ-CHR-005": {
+    "code": "NQ-CHR-005",
+    "type": "chair",
+    "file": "chairs/NQ-CHR-005/model.glb",
+    "lod1": "chairs/NQ-CHR-005/lod1.glb",
+    "bounds": [
+      0.512,
+      0.536,
+      0.787
+    ],
+    "bytes": 248772,
+    "triangles": 9644,
+    "materialSlots": [
+      "accent",
+      "wood"
+    ],
+    "finishes": {
+      "accent": {
+        "kind": "fabric",
+        "color": "#B89A6E",
+        "rough": 0.9
+      },
+      "wood": {
+        "kind": "wood",
+        "color": "#B48A5A",
+        "rough": 0.55
+      }
+    },
+    "rooms": [
+      "dining"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z"
+  },
+  "NQ-CHR-006": {
+    "code": "NQ-CHR-006",
+    "type": "chair",
+    "file": "chairs/NQ-CHR-006/model.glb",
+    "lod1": "chairs/NQ-CHR-006/lod1.glb",
+    "bounds": [
+      0.48,
+      0.562,
+      0.895
+    ],
+    "bytes": 147888,
+    "triangles": 6148,
+    "materialSlots": [
+      "accent",
+      "cushion",
+      "metal",
+      "upholstery",
+      "wood"
+    ],
+    "finishes": {
+      "accent": {
+        "kind": "fabric",
+        "color": "#BFAE94",
+        "rough": 0.9
+      },
+      "cushion": {
+        "kind": "fabric",
+        "color": "#D3C5AE",
+        "rough": 0.95
+      },
+      "metal": {
+        "kind": "metal",
+        "color": "#B08D57",
+        "rough": 0.35
+      },
+      "upholstery": {
+        "kind": "fabric",
+        "color": "#CDBEA6",
+        "rough": 0.95
+      },
+      "wood": {
+        "kind": "wood",
+        "color": "#B48A5A",
+        "rough": 0.55
+      }
+    },
+    "rooms": [
+      "dining"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z"
+  },
+  "NQ-CHR-007": {
+    "code": "NQ-CHR-007",
+    "type": "chair",
+    "file": "chairs/NQ-CHR-007/model.glb",
+    "lod1": "chairs/NQ-CHR-007/lod1.glb",
+    "bounds": [
+      0.462,
+      0.481,
+      0.95
+    ],
+    "bytes": 122564,
+    "triangles": 5804,
+    "materialSlots": [
+      "cushion",
+      "metal",
+      "upholstery"
+    ],
+    "finishes": {
+      "cushion": {
+        "kind": "fabric",
+        "color": "#D3C6B0",
+        "rough": 0.96
+      },
+      "metal": {
+        "kind": "metal",
+        "color": "#9C7A4A",
+        "rough": 0.35
+      },
+      "upholstery": {
+        "kind": "fabric",
+        "color": "#CDBFA8",
+        "rough": 0.96
+      }
+    },
+    "rooms": [
+      "kitchen"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z"
+  },
+  "NQ-CHR-008": {
+    "code": "NQ-CHR-008",
+    "type": "chair",
+    "file": "chairs/NQ-CHR-008/model.glb",
+    "lod1": "chairs/NQ-CHR-008/lod1.glb",
+    "bounds": [
+      0.6,
+      0.595,
+      1.0
+    ],
+    "bytes": 352564,
+    "triangles": 16504,
+    "materialSlots": [
+      "cushion",
+      "metal",
+      "upholstery"
+    ],
+    "finishes": {
+      "cushion": {
+        "kind": "leather",
+        "color": "#CC9056",
+        "rough": 0.42
+      },
+      "metal": {
+        "kind": "metal",
+        "color": "#9C7A4A",
+        "rough": 0.35
+      },
+      "upholstery": {
+        "kind": "leather",
+        "color": "#C4884F",
+        "rough": 0.45
+      }
+    },
+    "rooms": [
+      "office",
+      "bedroom"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z"
+  },
+  "NQ-TBL-001": {
+    "code": "NQ-TBL-001",
+    "type": "table",
+    "file": "tables/NQ-TBL-001/model.glb",
+    "lod1": "tables/NQ-TBL-001/lod1.glb",
+    "bounds": [
+      1.2,
+      0.7,
+      0.35
+    ],
+    "bytes": 62020,
+    "triangles": 3168,
+    "materialSlots": [
+      "stone"
+    ],
+    "finishes": {
+      "stone": {
+        "kind": "stone",
+        "color": "#D9CDB8",
+        "rough": 0.6
+      }
+    },
+    "rooms": [
+      "living",
+      "majlis"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z"
+  },
+  "NQ-TBL-002": {
+    "code": "NQ-TBL-002",
+    "type": "table",
+    "file": "tables/NQ-TBL-002/model.glb",
+    "lod1": "tables/NQ-TBL-002/lod1.glb",
+    "bounds": [
+      1.0,
+      1.0,
+      0.4
+    ],
+    "bytes": 62688,
+    "triangles": 3168,
+    "materialSlots": [
+      "stone",
+      "wood"
+    ],
+    "finishes": {
+      "stone": {
+        "kind": "stone",
+        "color": "#D9CDB8",
+        "rough": 0.6
+      },
+      "wood": {
+        "kind": "wood",
+        "color": "#B48A5A",
+        "rough": 0.55
+      }
+    },
+    "rooms": [
+      "living"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z"
+  },
+  "NQ-TBL-003": {
+    "code": "NQ-TBL-003",
+    "type": "table",
+    "file": "tables/NQ-TBL-003/model.glb",
+    "lod1": "tables/NQ-TBL-003/lod1.glb",
+    "bounds": [
+      1.3,
+      0.7,
+      0.38
+    ],
+    "bytes": 267468,
+    "triangles": 9336,
+    "materialSlots": [
+      "wood"
+    ],
+    "finishes": {
+      "wood": {
+        "kind": "wood",
+        "color": "#B48A5A",
+        "rough": 0.55
+      }
+    },
+    "rooms": [
+      "living",
+      "majlis"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z"
+  },
+  "NQ-TBL-004": {
+    "code": "NQ-TBL-004",
+    "type": "table",
+    "file": "tables/NQ-TBL-004/model.glb",
+    "lod1": "tables/NQ-TBL-004/lod1.glb",
+    "bounds": [
+      0.45,
+      0.45,
+      0.5
+    ],
+    "bytes": 66696,
+    "triangles": 3296,
+    "materialSlots": [
+      "stone",
+      "wood"
+    ],
+    "finishes": {
+      "stone": {
+        "kind": "stone",
+        "color": "#D9CDB8",
+        "rough": 0.6
+      },
+      "wood": {
+        "kind": "wood",
+        "color": "#B48A5A",
+        "rough": 0.55
+      }
+    },
+    "rooms": [
+      "living",
+      "bedroom"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z"
+  },
+  "NQ-TBL-005": {
+    "code": "NQ-TBL-005",
+    "type": "table",
+    "file": "tables/NQ-TBL-005/model.glb",
+    "lod1": "tables/NQ-TBL-005/lod1.glb",
+    "bounds": [
+      2.4,
+      1.05,
+      0.75
+    ],
+    "bytes": 35580,
+    "triangles": 1468,
+    "materialSlots": [
+      "marble",
+      "metal",
+      "wood"
+    ],
+    "finishes": {
+      "marble": {
+        "kind": "marble",
+        "color": "#FFFFFF",
+        "rough": 0.1
+      },
+      "metal": {
+        "kind": "metal",
+        "color": "#B08D57",
+        "rough": 0.35
+      },
+      "wood": {
+        "kind": "wood",
+        "color": "#B48A5A",
+        "rough": 0.55
+      }
+    },
+    "rooms": [
+      "dining"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z"
+  },
+  "NQ-TBL-006": {
+    "code": "NQ-TBL-006",
+    "type": "table",
+    "file": "tables/NQ-TBL-006/model.glb",
+    "lod1": "tables/NQ-TBL-006/lod1.glb",
+    "bounds": [
+      1.4,
+      1.4,
+      0.75
+    ],
+    "bytes": 187728,
+    "triangles": 7824,
+    "materialSlots": [
+      "stone",
+      "wood"
+    ],
+    "finishes": {
+      "stone": {
+        "kind": "stone",
+        "color": "#D9CDB8",
+        "rough": 0.6
+      },
+      "wood": {
+        "kind": "wood",
+        "color": "#B48A5A",
+        "rough": 0.55
+      }
+    },
+    "rooms": [
+      "dining"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z"
+  },
+  "NQ-TBL-007": {
+    "code": "NQ-TBL-007",
+    "type": "table",
+    "file": "tables/NQ-TBL-007/model.glb",
+    "lod1": "tables/NQ-TBL-007/lod1.glb",
+    "bounds": [
+      0.55,
+      0.45,
+      0.5
+    ],
+    "bytes": 128156,
+    "triangles": 5980,
+    "materialSlots": [
+      "lacquer",
+      "metal"
+    ],
+    "finishes": {
+      "lacquer": {
+        "kind": "lacquer",
+        "color": "#EFE9DE",
+        "rough": 0.16
+      },
+      "metal": {
+        "kind": "metal",
+        "color": "#B08D57",
+        "rough": 0.35
+      }
+    },
+    "rooms": [
+      "bedroom"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z"
+  },
+  "NQ-TBL-008": {
+    "code": "NQ-TBL-008",
+    "type": "table",
+    "file": "tables/NQ-TBL-008/model.glb",
+    "lod1": "tables/NQ-TBL-008/lod1.glb",
+    "bounds": [
+      1.4,
+      0.65,
+      0.75
+    ],
+    "bytes": 50048,
+    "triangles": 2220,
+    "materialSlots": [
+      "accent",
+      "wood"
+    ],
+    "finishes": {
+      "accent": {
+        "kind": "fabric",
+        "color": "#6E5A44",
+        "rough": 0.8
+      },
+      "wood": {
+        "kind": "wood",
+        "color": "#B48A5A",
+        "rough": 0.55
+      }
+    },
+    "rooms": [
+      "office",
+      "bedroom"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z"
+  },
+  "NQ-BED-001": {
+    "code": "NQ-BED-001",
+    "type": "bed",
+    "file": "beds/NQ-BED-001/model.glb",
+    "lod1": "beds/NQ-BED-001/lod1.glb",
+    "bounds": [
+      2.1,
+      2.2,
+      1.15
+    ],
+    "bytes": 308872,
+    "triangles": 14268,
+    "materialSlots": [
+      "cushion",
+      "linen",
+      "upholstery",
+      "wood"
+    ],
+    "finishes": {
+      "cushion": {
+        "kind": "fabric",
+        "color": "#CBBDA6",
+        "rough": 0.96
+      },
+      "linen": {
+        "kind": "fabric",
+        "color": "#F3F0EA",
+        "rough": 0.95
+      },
+      "upholstery": {
+        "kind": "fabric",
+        "color": "#D7CCB9",
+        "rough": 0.95
+      },
+      "wood": {
+        "kind": "wood",
+        "color": "#B48A5A",
+        "rough": 0.55
+      }
+    },
+    "rooms": [
+      "bedroom"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z",
+    "mattress": [
+      1.82,
+      2.2
+    ]
+  },
+  "NQ-BED-002": {
+    "code": "NQ-BED-002",
+    "type": "bed",
+    "file": "beds/NQ-BED-002/model.glb",
+    "lod1": "beds/NQ-BED-002/lod1.glb",
+    "bounds": [
+      2.1,
+      2.2,
+      1.0
+    ],
+    "bytes": 155976,
+    "triangles": 7212,
+    "materialSlots": [
+      "cushion",
+      "linen",
+      "upholstery",
+      "wood"
+    ],
+    "finishes": {
+      "cushion": {
+        "kind": "fabric",
+        "color": "#B9A78E",
+        "rough": 0.96
+      },
+      "linen": {
+        "kind": "fabric",
+        "color": "#F3F0EA",
+        "rough": 0.95
+      },
+      "upholstery": {
+        "kind": "fabric",
+        "color": "#D9D0C1",
+        "rough": 0.95
+      },
+      "wood": {
+        "kind": "wood",
+        "color": "#B48A5A",
+        "rough": 0.55
+      }
+    },
+    "rooms": [
+      "bedroom"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z",
+    "mattress": [
+      1.86,
+      2.2
+    ]
+  },
+  "NQ-BED-003": {
+    "code": "NQ-BED-003",
+    "type": "bed",
+    "file": "beds/NQ-BED-003/model.glb",
+    "lod1": "beds/NQ-BED-003/lod1.glb",
+    "bounds": [
+      1.86,
+      2.22,
+      1.05
+    ],
+    "bytes": 91520,
+    "triangles": 3968,
+    "materialSlots": [
+      "cushion",
+      "linen",
+      "upholstery",
+      "wood"
+    ],
+    "finishes": {
+      "cushion": {
+        "kind": "fabric",
+        "color": "#C2B39C",
+        "rough": 0.96
+      },
+      "linen": {
+        "kind": "fabric",
+        "color": "#F3F0EA",
+        "rough": 0.95
+      },
+      "upholstery": {
+        "kind": "boucle",
+        "color": "#EAE3D6",
+        "rough": 0.98
+      },
+      "wood": {
+        "kind": "wood",
+        "color": "#B48A5A",
+        "rough": 0.55
+      }
+    },
+    "rooms": [
+      "bedroom"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z",
+    "mattress": [
+      1.62,
+      2.22
+    ]
+  },
+  "NQ-BED-004": {
+    "code": "NQ-BED-004",
+    "type": "bed",
+    "file": "beds/NQ-BED-004/model.glb",
+    "lod1": "beds/NQ-BED-004/lod1.glb",
+    "bounds": [
+      1.05,
+      2.105,
+      0.95
+    ],
+    "bytes": 141536,
+    "triangles": 5972,
+    "materialSlots": [
+      "accent",
+      "linen",
+      "upholstery",
+      "wood"
+    ],
+    "finishes": {
+      "accent": {
+        "kind": "fabric",
+        "color": "#BBA88E",
+        "rough": 0.97
+      },
+      "linen": {
+        "kind": "fabric",
+        "color": "#F3F0EA",
+        "rough": 0.95
+      },
+      "upholstery": {
+        "kind": "fabric",
+        "color": "#D6CBB8",
+        "rough": 0.95
+      },
+      "wood": {
+        "kind": "wood",
+        "color": "#B48A5A",
+        "rough": 0.55
+      }
+    },
+    "rooms": [
+      "bedroom",
+      "kids"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z",
+    "mattress": [
+      0.95,
+      2.1
+    ]
+  },
+  "NQ-STO-001": {
+    "code": "NQ-STO-001",
+    "type": "storage",
+    "file": "storage/NQ-STO-001/model.glb",
+    "lod1": "storage/NQ-STO-001/lod1.glb",
+    "bounds": [
+      1.8,
+      0.602,
+      2.4
+    ],
+    "bytes": 34888,
+    "triangles": 1344,
+    "materialSlots": [
+      "accent",
+      "wood"
+    ],
+    "finishes": {
+      "accent": {
+        "kind": "fabric",
+        "color": "#4A3F33",
+        "rough": 0.8
+      },
+      "wood": {
+        "kind": "wood",
+        "color": "#B48A5A",
+        "rough": 0.55
+      }
+    },
+    "rooms": [
+      "bedroom"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z"
+  },
+  "NQ-STO-002": {
+    "code": "NQ-STO-002",
+    "type": "storage",
+    "file": "storage/NQ-STO-002/model.glb",
+    "lod1": "storage/NQ-STO-002/lod1.glb",
+    "bounds": [
+      1.8,
+      0.644,
+      2.4
+    ],
+    "bytes": 155448,
+    "triangles": 5184,
+    "materialSlots": [
+      "metal",
+      "wood"
+    ],
+    "finishes": {
+      "metal": {
+        "kind": "metal",
+        "color": "#B08D57",
+        "rough": 0.35
+      },
+      "wood": {
+        "kind": "wood",
+        "color": "#B48A5A",
+        "rough": 0.55
+      }
+    },
+    "rooms": [
+      "bedroom"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z"
+  },
+  "NQ-STO-003": {
+    "code": "NQ-STO-003",
+    "type": "storage",
+    "file": "storage/NQ-STO-003/model.glb",
+    "lod1": "storage/NQ-STO-003/lod1.glb",
+    "bounds": [
+      1.1,
+      0.518,
+      1.0
+    ],
+    "bytes": 83328,
+    "triangles": 3564,
+    "materialSlots": [
+      "accent",
+      "wood"
+    ],
+    "finishes": {
+      "accent": {
+        "kind": "fabric",
+        "color": "#4A3F33",
+        "rough": 0.8
+      },
+      "wood": {
+        "kind": "wood",
+        "color": "#B48A5A",
+        "rough": 0.55
+      }
+    },
+    "rooms": [
+      "bedroom"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z"
+  },
+  "NQ-STO-004": {
+    "code": "NQ-STO-004",
+    "type": "storage",
+    "file": "storage/NQ-STO-004/model.glb",
+    "lod1": "storage/NQ-STO-004/lod1.glb",
+    "bounds": [
+      1.4,
+      0.501,
+      0.76
+    ],
+    "bytes": 111192,
+    "triangles": 4388,
+    "materialSlots": [
+      "metal",
+      "stone",
+      "wood"
+    ],
+    "finishes": {
+      "metal": {
+        "kind": "metal",
+        "color": "#B08D57",
+        "rough": 0.35
+      },
+      "stone": {
+        "kind": "stone",
+        "color": "#D9CDB8",
+        "rough": 0.6
+      },
+      "wood": {
+        "kind": "wood",
+        "color": "#B48A5A",
+        "rough": 0.55
+      }
+    },
+    "rooms": [
+      "bedroom"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z"
+  },
+  "NQ-KIT-001": {
+    "code": "NQ-KIT-001",
+    "type": "kitchen",
+    "file": "kitchen/NQ-KIT-001/model.glb",
+    "lod1": "kitchen/NQ-KIT-001/lod1.glb",
+    "bounds": [
+      0.6,
+      0.6,
+      0.9
+    ],
+    "bytes": 26020,
+    "triangles": 960,
+    "materialSlots": [
+      "accent",
+      "stone",
+      "wood"
+    ],
+    "finishes": {
+      "accent": {
+        "kind": "fabric",
+        "color": "#4A3F33",
+        "rough": 0.8
+      },
+      "stone": {
+        "kind": "stone",
+        "color": "#D9CDB8",
+        "rough": 0.6
+      },
+      "wood": {
+        "kind": "wood",
+        "color": "#B48A5A",
+        "rough": 0.55
+      }
+    },
+    "rooms": [
+      "kitchen"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z"
+  },
+  "NQ-KIT-002": {
+    "code": "NQ-KIT-002",
+    "type": "kitchen",
+    "file": "kitchen/NQ-KIT-002/model.glb",
+    "lod1": "kitchen/NQ-KIT-002/lod1.glb",
+    "bounds": [
+      0.6,
+      0.35,
+      0.75
+    ],
+    "bytes": 10416,
+    "triangles": 384,
+    "materialSlots": [
+      "wood"
+    ],
+    "finishes": {
+      "wood": {
+        "kind": "wood",
+        "color": "#B48A5A",
+        "rough": 0.55
+      }
+    },
+    "rooms": [
+      "kitchen"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z"
+  },
+  "NQ-KIT-003": {
+    "code": "NQ-KIT-003",
+    "type": "kitchen",
+    "file": "kitchen/NQ-KIT-003/model.glb",
+    "lod1": "kitchen/NQ-KIT-003/lod1.glb",
+    "bounds": [
+      2.4,
+      1.0,
+      0.92
+    ],
+    "bytes": 323724,
+    "triangles": 10700,
+    "materialSlots": [
+      "accent",
+      "marble",
+      "wood"
+    ],
+    "finishes": {
+      "accent": {
+        "kind": "fabric",
+        "color": "#4A3F33",
+        "rough": 0.8
+      },
+      "marble": {
+        "kind": "marble",
+        "color": "#FFFFFF",
+        "rough": 0.1
+      },
+      "wood": {
+        "kind": "wood",
+        "color": "#B48A5A",
+        "rough": 0.55
+      }
+    },
+    "rooms": [
+      "kitchen"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z"
+  },
+  "NQ-KIT-004": {
+    "code": "NQ-KIT-004",
+    "type": "kitchen",
+    "file": "kitchen/NQ-KIT-004/model.glb",
+    "lod1": "kitchen/NQ-KIT-004/lod1.glb",
+    "bounds": [
+      0.462,
+      0.481,
+      0.95
+    ],
+    "bytes": 122564,
+    "triangles": 5804,
+    "materialSlots": [
+      "cushion",
+      "metal",
+      "upholstery"
+    ],
+    "finishes": {
+      "cushion": {
+        "kind": "fabric",
+        "color": "#D3C6B0",
+        "rough": 0.95
+      },
+      "metal": {
+        "kind": "metal",
+        "color": "#9C7B4E",
+        "rough": 0.35
+      },
+      "upholstery": {
+        "kind": "fabric",
+        "color": "#CDBFA8",
+        "rough": 0.95
+      }
+    },
+    "rooms": [
+      "kitchen"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z"
+  },
+  "NQ-KIT-005": {
+    "code": "NQ-KIT-005",
+    "type": "kitchen",
+    "file": "kitchen/NQ-KIT-005/model.glb",
+    "lod1": "kitchen/NQ-KIT-005/lod1.glb",
+    "bounds": [
+      0.9,
+      0.739,
+      1.9
+    ],
+    "bytes": 51628,
+    "triangles": 1920,
+    "materialSlots": [
+      "steel",
+      "wood"
+    ],
+    "finishes": {
+      "steel": {
+        "kind": "steel",
+        "color": "#C3C5C4",
+        "rough": 0.37
+      },
+      "wood": {
+        "kind": "wood",
+        "color": "#B48A5A",
+        "rough": 0.55
+      }
+    },
+    "rooms": [
+      "kitchen"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z"
+  },
+  "NQ-KIT-006": {
+    "code": "NQ-KIT-006",
+    "type": "kitchen",
+    "file": "kitchen/NQ-KIT-006/model.glb",
+    "lod1": "kitchen/NQ-KIT-006/lod1.glb",
+    "bounds": [
+      0.6,
+      0.597,
+      2.1
+    ],
+    "bytes": 38740,
+    "triangles": 1408,
+    "materialSlots": [
+      "glass",
+      "steel",
+      "wood"
+    ],
+    "finishes": {
+      "glass": {
+        "kind": "glass",
+        "color": "#191D20",
+        "rough": 0.22
+      },
+      "steel": {
+        "kind": "steel",
+        "color": "#C3C5C4",
+        "rough": 0.37
+      },
+      "wood": {
+        "kind": "wood",
+        "color": "#B48A5A",
+        "rough": 0.55
+      }
+    },
+    "rooms": [
+      "kitchen"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z"
+  },
+  "NQ-KIT-007": {
+    "code": "NQ-KIT-007",
+    "type": "kitchen",
+    "file": "kitchen/NQ-KIT-007/model.glb",
+    "lod1": "kitchen/NQ-KIT-007/lod1.glb",
+    "bounds": [
+      0.8,
+      0.6,
+      1.312
+    ],
+    "bytes": 115656,
+    "triangles": 4288,
+    "materialSlots": [
+      "accent",
+      "steel",
+      "stone",
+      "wood"
+    ],
+    "finishes": {
+      "accent": {
+        "kind": "fabric",
+        "color": "#4A3F33",
+        "rough": 0.8
+      },
+      "steel": {
+        "kind": "steel",
+        "color": "#C3C5C4",
+        "rough": 0.37
+      },
+      "stone": {
+        "kind": "stone",
+        "color": "#D9CDB8",
+        "rough": 0.6
+      },
+      "wood": {
+        "kind": "wood",
+        "color": "#B48A5A",
+        "rough": 0.55
+      }
+    },
+    "rooms": [
+      "kitchen"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z"
+  },
+  "NQ-KIT-008": {
+    "code": "NQ-KIT-008",
+    "type": "kitchen",
+    "file": "kitchen/NQ-KIT-008/model.glb",
+    "lod1": "kitchen/NQ-KIT-008/lod1.glb",
+    "bounds": [
+      0.9,
+      0.656,
+      0.929
+    ],
+    "bytes": 170484,
+    "triangles": 6636,
+    "materialSlots": [
+      "enamel",
+      "glass",
+      "metal",
+      "steel"
+    ],
+    "finishes": {
+      "enamel": {
+        "kind": "enamel",
+        "color": "#ECE6DA",
+        "rough": 0.3
+      },
+      "glass": {
+        "kind": "glass",
+        "color": "#191D20",
+        "rough": 0.22
+      },
+      "metal": {
+        "kind": "metal",
+        "color": "#B08D57",
+        "rough": 0.35
+      },
+      "steel": {
+        "kind": "steel",
+        "color": "#C3C5C4",
+        "rough": 0.37
+      }
+    },
+    "rooms": [
+      "kitchen"
+    ],
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z"
   }
 }

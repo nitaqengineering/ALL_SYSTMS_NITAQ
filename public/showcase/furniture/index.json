@@ -1,0 +1,422 @@
+{
+  "library": "NITAQ Furniture Library",
+  "version": "1.0",
+  "units": "m",
+  "pivot": "floor at center of rear edge",
+  "forward": "+Z",
+  "woodFinish": "house honey oak",
+  "items": [
+    {
+      "code": "NQ-SOF-001",
+      "type": "sofa",
+      "name": "Low track-arm three-seater",
+      "direction": "Contemporary Luxury",
+      "rooms": [
+        "living",
+        "majlis"
+      ],
+      "path": "sofas/NQ-SOF-001/"
+    },
+    {
+      "code": "NQ-SOF-002",
+      "type": "sofa",
+      "name": "Curved sofa",
+      "direction": "Contemporary Luxury",
+      "rooms": [
+        "living"
+      ],
+      "path": "sofas/NQ-SOF-002/"
+    },
+    {
+      "code": "NQ-SOF-003",
+      "type": "sofa",
+      "name": "Modular sectional with chaise",
+      "direction": "Contemporary Luxury",
+      "rooms": [
+        "living"
+      ],
+      "path": "sofas/NQ-SOF-003/"
+    },
+    {
+      "code": "NQ-SOF-004",
+      "type": "sofa",
+      "name": "Exposed oak frame sofa",
+      "direction": "Warm Minimalism",
+      "rooms": [
+        "living",
+        "bedroom"
+      ],
+      "path": "sofas/NQ-SOF-004/"
+    },
+    {
+      "code": "NQ-SOF-005",
+      "type": "sofa",
+      "name": "Deep low lounge sofa",
+      "direction": "Warm Minimalism",
+      "rooms": [
+        "living"
+      ],
+      "path": "sofas/NQ-SOF-005/"
+    },
+    {
+      "code": "NQ-SOF-006",
+      "type": "sofa",
+      "name": "Tight-back sofa on slim legs",
+      "direction": "Modern Classic",
+      "rooms": [
+        "living",
+        "office"
+      ],
+      "path": "sofas/NQ-SOF-006/"
+    },
+    {
+      "code": "NQ-SOF-007",
+      "type": "sofa",
+      "name": "Channel-tufted sofa",
+      "direction": "Modern Classic",
+      "rooms": [
+        "living",
+        "majlis"
+      ],
+      "path": "sofas/NQ-SOF-007/"
+    },
+    {
+      "code": "NQ-SOF-008",
+      "type": "sofa",
+      "name": "Majlis seating run",
+      "direction": "Majlis",
+      "rooms": [
+        "majlis"
+      ],
+      "path": "sofas/NQ-SOF-008/"
+    },
+    {
+      "code": "NQ-CHR-001",
+      "type": "chair",
+      "name": "Lounge armchair",
+      "direction": "Contemporary Luxury",
+      "rooms": [
+        "living"
+      ],
+      "path": "chairs/NQ-CHR-001/"
+    },
+    {
+      "code": "NQ-CHR-002",
+      "type": "chair",
+      "name": "Leather accent chair",
+      "direction": "Modern Classic",
+      "rooms": [
+        "living",
+        "office"
+      ],
+      "path": "chairs/NQ-CHR-002/"
+    },
+    {
+      "code": "NQ-CHR-003",
+      "type": "chair",
+      "name": "Tub chair",
+      "direction": "Warm Minimalism",
+      "rooms": [
+        "bedroom",
+        "living"
+      ],
+      "path": "chairs/NQ-CHR-003/"
+    },
+    {
+      "code": "NQ-CHR-004",
+      "type": "chair",
+      "name": "Curved-back dining chair",
+      "direction": "Contemporary Luxury",
+      "rooms": [
+        "dining"
+      ],
+      "path": "chairs/NQ-CHR-004/"
+    },
+    {
+      "code": "NQ-CHR-005",
+      "type": "chair",
+      "name": "Oak dining armchair",
+      "direction": "Warm Minimalism",
+      "rooms": [
+        "dining"
+      ],
+      "path": "chairs/NQ-CHR-005/"
+    },
+    {
+      "code": "NQ-CHR-006",
+      "type": "chair",
+      "name": "Upholstered dining chair",
+      "direction": "Modern Classic",
+      "rooms": [
+        "dining"
+      ],
+      "path": "chairs/NQ-CHR-006/"
+    },
+    {
+      "code": "NQ-CHR-007",
+      "type": "chair",
+      "name": "Counter stool",
+      "direction": "Contemporary Luxury",
+      "rooms": [
+        "kitchen"
+      ],
+      "path": "chairs/NQ-CHR-007/"
+    },
+    {
+      "code": "NQ-CHR-008",
+      "type": "chair",
+      "name": "Desk chair",
+      "direction": "Modern Classic",
+      "rooms": [
+        "office",
+        "bedroom"
+      ],
+      "path": "chairs/NQ-CHR-008/"
+    },
+    {
+      "code": "NQ-TBL-001",
+      "type": "table",
+      "name": "Oval coffee table",
+      "direction": "Contemporary Luxury",
+      "rooms": [
+        "living",
+        "majlis"
+      ],
+      "path": "tables/NQ-TBL-001/"
+    },
+    {
+      "code": "NQ-TBL-002",
+      "type": "table",
+      "name": "Round nesting coffee table",
+      "direction": "Warm Minimalism",
+      "rooms": [
+        "living"
+      ],
+      "path": "tables/NQ-TBL-002/"
+    },
+    {
+      "code": "NQ-TBL-003",
+      "type": "table",
+      "name": "Fluted rectangular coffee table",
+      "direction": "Modern Classic",
+      "rooms": [
+        "living",
+        "majlis"
+      ],
+      "path": "tables/NQ-TBL-003/"
+    },
+    {
+      "code": "NQ-TBL-004",
+      "type": "table",
+      "name": "Pedestal side table",
+      "direction": "Contemporary Luxury",
+      "rooms": [
+        "living",
+        "bedroom"
+      ],
+      "path": "tables/NQ-TBL-004/"
+    },
+    {
+      "code": "NQ-TBL-005",
+      "type": "table",
+      "name": "Two-pedestal dining table",
+      "direction": "Contemporary Luxury",
+      "rooms": [
+        "dining"
+      ],
+      "path": "tables/NQ-TBL-005/"
+    },
+    {
+      "code": "NQ-TBL-006",
+      "type": "table",
+      "name": "Round dining table",
+      "direction": "Warm Minimalism",
+      "rooms": [
+        "dining"
+      ],
+      "path": "tables/NQ-TBL-006/"
+    },
+    {
+      "code": "NQ-TBL-007",
+      "type": "table",
+      "name": "Bedside table",
+      "direction": "Contemporary Luxury",
+      "rooms": [
+        "bedroom"
+      ],
+      "path": "tables/NQ-TBL-007/"
+    },
+    {
+      "code": "NQ-TBL-008",
+      "type": "table",
+      "name": "Study desk",
+      "direction": "Warm Minimalism",
+      "rooms": [
+        "office",
+        "bedroom"
+      ],
+      "path": "tables/NQ-TBL-008/"
+    },
+    {
+      "code": "NQ-BED-001",
+      "type": "bed",
+      "name": "King bed, channel-tufted headboard",
+      "direction": "Contemporary Luxury",
+      "rooms": [
+        "bedroom"
+      ],
+      "path": "beds/NQ-BED-001/"
+    },
+    {
+      "code": "NQ-BED-002",
+      "type": "bed",
+      "name": "King bed, wrap-around oak frame",
+      "direction": "Warm Minimalism",
+      "rooms": [
+        "bedroom"
+      ],
+      "path": "beds/NQ-BED-002/"
+    },
+    {
+      "code": "NQ-BED-003",
+      "type": "bed",
+      "name": "Queen bed, low platform, arched headboard",
+      "direction": "Warm Minimalism",
+      "rooms": [
+        "bedroom"
+      ],
+      "path": "beds/NQ-BED-003/"
+    },
+    {
+      "code": "NQ-BED-004",
+      "type": "bed",
+      "name": "Single bed",
+      "direction": "Modern Classic",
+      "rooms": [
+        "bedroom",
+        "kids"
+      ],
+      "path": "beds/NQ-BED-004/"
+    },
+    {
+      "code": "NQ-STO-001",
+      "type": "storage",
+      "name": "Wardrobe, flush panel doors",
+      "direction": "Warm Minimalism",
+      "rooms": [
+        "bedroom"
+      ],
+      "path": "storage/NQ-STO-001/"
+    },
+    {
+      "code": "NQ-STO-002",
+      "type": "storage",
+      "name": "Wardrobe, fluted doors",
+      "direction": "Contemporary Luxury",
+      "rooms": [
+        "bedroom"
+      ],
+      "path": "storage/NQ-STO-002/"
+    },
+    {
+      "code": "NQ-STO-003",
+      "type": "storage",
+      "name": "Chest of drawers",
+      "direction": "Warm Minimalism",
+      "rooms": [
+        "bedroom"
+      ],
+      "path": "storage/NQ-STO-003/"
+    },
+    {
+      "code": "NQ-STO-004",
+      "type": "storage",
+      "name": "Dressing table",
+      "direction": "Contemporary Luxury",
+      "rooms": [
+        "bedroom"
+      ],
+      "path": "storage/NQ-STO-004/"
+    },
+    {
+      "code": "NQ-KIT-001",
+      "type": "kitchen",
+      "name": "Base cabinet with travertine worktop",
+      "direction": "Warm Minimalism",
+      "rooms": [
+        "kitchen"
+      ],
+      "path": "kitchen/NQ-KIT-001/"
+    },
+    {
+      "code": "NQ-KIT-002",
+      "type": "kitchen",
+      "name": "Wall cabinet",
+      "direction": "Warm Minimalism",
+      "rooms": [
+        "kitchen"
+      ],
+      "path": "kitchen/NQ-KIT-002/"
+    },
+    {
+      "code": "NQ-KIT-003",
+      "type": "kitchen",
+      "name": "Fluted kitchen island, Calacatta top",
+      "direction": "Contemporary Luxury",
+      "rooms": [
+        "kitchen"
+      ],
+      "path": "kitchen/NQ-KIT-003/"
+    },
+    {
+      "code": "NQ-KIT-004",
+      "type": "kitchen",
+      "name": "Bar stool",
+      "direction": "Contemporary Luxury",
+      "rooms": [
+        "kitchen"
+      ],
+      "path": "kitchen/NQ-KIT-004/"
+    },
+    {
+      "code": "NQ-KIT-005",
+      "type": "kitchen",
+      "name": "Fridge column",
+      "direction": "Modern Classic",
+      "rooms": [
+        "kitchen"
+      ],
+      "path": "kitchen/NQ-KIT-005/"
+    },
+    {
+      "code": "NQ-KIT-006",
+      "type": "kitchen",
+      "name": "Oven tower",
+      "direction": "Contemporary Luxury",
+      "rooms": [
+        "kitchen"
+      ],
+      "path": "kitchen/NQ-KIT-006/"
+    },
+    {
+      "code": "NQ-KIT-007",
+      "type": "kitchen",
+      "name": "Sink module",
+      "direction": "Warm Minimalism",
+      "rooms": [
+        "kitchen"
+      ],
+      "path": "kitchen/NQ-KIT-007/"
+    },
+    {
+      "code": "NQ-KIT-008",
+      "type": "kitchen",
+      "name": "Range cooker",
+      "direction": "Modern Classic",
+      "rooms": [
+        "kitchen"
+      ],
+      "path": "kitchen/NQ-KIT-008/"
+    }
+  ]
+}

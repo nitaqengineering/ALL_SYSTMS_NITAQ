@@ -182,7 +182,7 @@ FURNITURE_NAMES = [
     ('tv', r'\b(?:entertainment unit|entertainment center|entertainment centre|tv unit|tv stand)\b|وحدة\s*(?:التلفزيون|تلفزيون)'),
     ('seat', r'\b(?:sofa|couch|divano|poltrona|armchair|sectional|blocks corner)s?\b|كنب|أريكة|اريكة'),
     ('bed', r'\b(?:bed|letto)s?\b|سرير'),
-    ('dining', r'\b(?:dining table|dining set|tavolo da pranzo|\d+ chairs?)\b|(?:طاولة|ترابيزة)\s*(?:طعام|سفرة)'),
+    ('dining', r'\b(?:dining table|dining set|tavolo da pranzo|\d+ chairs?|table\b.*\b\d+ seats?)\b|(?:طاولة|ترابيزة)\s*(?:طعام|سفرة)'),
     ('chair', r'\b(?:chair|sedia|katakana|bar stool|barstool)s?\b|كرسي|كراسي'),
     ('table', r'\b(?:table|tavolo|tavolino|coffee table|nightstand)s?\b|طاولة|ترابيزة|كومود'),
 ]
