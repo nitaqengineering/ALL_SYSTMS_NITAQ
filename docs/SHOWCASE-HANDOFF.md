@@ -321,3 +321,8 @@ User request: get closer to a reference video (a gallery-like villa at night wit
   - Counts: 130 in 4067, 85 in 4006. `__walk.washers()` returns the count.
 - **Warm night (walk mode)**: the hemisphere light is warm (`0x9A8670`, 0.13) instead of blue, exposure 1.12, and the pool lights are 1.6 within 8 m.
 - **Limewash walls** (`plaster()`): soft cloudy mottling (46 faint blobs, alpha 0.007–0.018), crossed brush arcs and fine stipple, drawn wrapped so the texture tiles without seams. A first try with stronger blobs looked like smoke stains and was toned down.
+
+## Free-standing console = coffee table; map walls (2026-12-04)
+
+- **Coffee table**: in villa 4006 upper living, Revit has an id-less slab on two supports, 1.24 x 0.40 m at 80 cm, standing in the middle of the seating. `caseKind` read it as a console, so it stood as tall as a counter between the sofas. Now a console with no wall behind it in a living room or majlis is built as a coffee table at 42 cm, keeping its Revit footprint and place. `__walk.idless()` logs it as `table (free console)`.
+- **Map walls** (`wallCut`, called by `renderPlan`): Revit walls come as open shells with no bottom faces, so the top-down plan render showed no walls (the poché cap is also hidden while walking). The side faces of the `wall` and `ext` groups are cut at plan height into segments. The band between each segment and its facing parallel segment, 4-45 cm away, is filled navy `#101725`, and every face keeps a thin line. Doors and windows stay open. This feeds both the minimap and the full map (M).

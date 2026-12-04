@@ -1125,10 +1125,50 @@
     var keep = cutPlane.constant, hi = hemi.intensity, si = sun.intensity, lv = lamps.visible;
     cutPlane.constant = floorY + CUT; hemi.intensity = 0.95; sun.intensity = 0.5; lamps.visible = false;
     planR.render(scene, cam);
-    cutPlane.constant = keep; hemi.intensity = hi; sun.intensity = si; lamps.visible = lv;
     var img = document.createElement('canvas'); img.width = img.height = px;
-    img.getContext('2d').drawImage(planR.domElement, 0, 0);
+    var ic = img.getContext('2d'); ic.drawImage(planR.domElement, 0, 0);
+    wallCut(ic, floorY + CUT);
+    cutPlane.constant = keep; hemi.intensity = hi; sun.intensity = si; lamps.visible = lv;
     return img;
+  }
+  /* The cut walls in solid navy so the map reads as a plan. Revit walls come as open shells (no
+     bottom faces), so a top-down render shows nothing inside them: instead each wall's side faces are
+     cut at plan height into segments and the band between a face and the facing parallel face
+     (4-45 cm away) is filled. Doors and windows are openings in the wall shells, so they stay open. */
+  function wallCut(c, y) {
+    var segs = [], a = new THREE.Vector3(), b = new THREE.Vector3(), d = new THREE.Vector3(), P = [a, b, d];
+    ['wall', 'ext'].forEach(function (k) { if (meshGroups[k]) meshGroups[k].traverse(function (o) {
+      if (!o.isMesh || o.material === glassMat || (o.material && o.material.transparent)) return;
+      o.updateMatrixWorld(); var g = o.geometry, pa = g.attributes.position, ix = g.index, n = ix ? ix.count : pa.count;
+      for (var i = 0; i < n; i += 3) {
+        for (var j = 0; j < 3; j++) P[j].fromBufferAttribute(pa, ix ? ix.getX(i + j) : i + j).applyMatrix4(o.matrixWorld);
+        var pts = [];
+        for (j = 0; j < 3; j++) { var p0 = P[j], p1 = P[(j + 1) % 3]; if ((p0.y - y) * (p1.y - y) < 0) { var f = (y - p0.y) / (p1.y - p0.y); pts.push([p0.x + (p1.x - p0.x) * f, p0.z + (p1.z - p0.z) * f]); } }
+        if (pts.length === 2) segs.push(pts);
+      }
+    }); });
+    if (!segs.length) return;
+    // fill each wall between its two faces: for every cut segment, the nearest parallel segment
+    // 4-45 cm away (the other face of the same wall) over the stretch where both run
+    c.save(); c.fillStyle = c.strokeStyle = '#101725'; c.lineWidth = 1.2; c.lineJoin = 'round';
+    function M(x, z) { return toMap(x + CX, -z + CY); }
+    var S2 = segs.map(function (sg) { var dx = sg[1][0] - sg[0][0], dz = sg[1][1] - sg[0][1], l = Math.hypot(dx, dz); return { a: sg[0], b: sg[1], l: l, ux: dx / (l || 1), uz: dz / (l || 1) }; }).filter(function (s) { return s.l > 0.01; });
+    S2.forEach(function (s) {
+      var best = null, bd = 0.45;
+      S2.forEach(function (t2) {
+        if (t2 === s || Math.abs(s.ux * t2.ux + s.uz * t2.uz) < 0.995) return;
+        var d = (t2.a[0] - s.a[0]) * -s.uz + (t2.a[1] - s.a[1]) * s.ux; if (Math.abs(d) < 0.04 || Math.abs(d) > bd) return;
+        var p0 = (t2.a[0] - s.a[0]) * s.ux + (t2.a[1] - s.a[1]) * s.uz, p1 = (t2.b[0] - s.a[0]) * s.ux + (t2.b[1] - s.a[1]) * s.uz;
+        var lo = Math.max(0, Math.min(p0, p1)), hi = Math.min(s.l, Math.max(p0, p1)); if (hi - lo < 0.02) return;
+        bd = Math.abs(d); best = { d: d, lo: lo, hi: hi };
+      });
+      if (best) {
+        var q = [[best.lo, 0], [best.hi, 0], [best.hi, best.d], [best.lo, best.d]].map(function (w) { return M(s.a[0] + s.ux * w[0] - s.uz * w[1], s.a[1] + s.uz * w[0] + s.ux * w[1]); });
+        c.beginPath(); c.moveTo(q[0][0], q[0][1]); for (var j = 1; j < 4; j++) c.lineTo(q[j][0], q[j][1]); c.closePath(); c.fill();
+      }
+      var m0 = M(s.a[0], s.a[1]), m1 = M(s.b[0], s.b[1]); c.beginPath(); c.moveTo(m0[0], m0[1]); c.lineTo(m1[0], m1[1]); c.stroke(); // every face keeps its line
+    });
+    c.restore();
   }
   function toMap(x, y) { return [mapFit.ox + (x - mapFit.x0) * mapFit.k, mapFit.oy + (mapFit.y1 - y) * mapFit.k]; }
   function fromMap(px, py) { return [(px * mapFit.dpr - mapFit.ox) / mapFit.k + mapFit.x0, mapFit.y1 - (py * mapFit.dpr - mapFit.oy) / mapFit.k]; }
@@ -6431,10 +6471,15 @@
         // outside a bedroom a large piece at seat height is a sectional or a built-in seating run (L and U shapes)
         if (kind === 'bed' && room !== 'bedroom') { if (tp > 1.15) { idlessLog[idlessLog.length - 1].kind = 'kept (bed outside a bedroom)'; return; } kind = idlessLog[idlessLog.length - 1].kind = 'seat'; }
         var cb = CASE_KINDS[kind] ? caseBack(m, O, A, Cv) : -1;
+        // a console-shaped slab standing free in a living room or majlis is the coffee table between the
+        // seats (villa 4006 upper living: 1.24 x 0.40 at 80 cm read as a tall console): coffee-table height
+        var coffee = kind === 'console' && cb < 0 && (room === 'living' || room === 'majlis');
+        if (coffee) { kind = 'table'; idlessLog[idlessLog.length - 1].kind = 'table (free console)'; }
         if (CASE_KINDS[kind] && cb < 0) { if (kind !== 'bench' && kind !== 'console') { idlessLog[idlessLog.length - 1].kind = 'kept (' + kind + ' without a wall behind)'; return; } cb = (rr.u1 - rr.u0) >= (rr.v1 - rr.v0) ? 2 : 0; }
         var G = new THREE.Group(), save = mt.room; mt.room = room; mt.seatInfo = null;
+        var keepH = mt.tableH; if (coffee) mt.tableH = 0.42;
         var ok = CASE_KINDS[kind] ? buildCase(m, G, mt, kind, cb) : ({ bed: buildBed, seat: buildSeat, table: buildTable })[kind](m, G, mt);
-        mt.room = save; mt.seatInfo = null;
+        mt.room = save; mt.seatInfo = null; mt.tableH = keepH;
         if (!ok) { idlessLog[idlessLog.length - 1].kind += ' (builder refused)'; return; }
         if (CASE_KINDS[kind]) G.userData.front = [A, A, Cv, Cv][cb].clone().multiplyScalar(cb % 2 ? -1 : 1);
         G.matrixAutoUpdate = false; G.matrix.makeBasis(A, up, Cv).setPosition(O.x, m.base, O.z);
