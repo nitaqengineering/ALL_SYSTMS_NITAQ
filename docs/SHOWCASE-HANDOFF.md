@@ -264,3 +264,23 @@ User feedback: the WC did not look real, the vanity was too wide, and the dimens
   - The mirror follows the vanity's width and offset.
 - **How it is built**: `replaceSanitary` runs over the pieces twice. The first pass only records where the WCs stand (`wcSpots`), so each vanity is sized knowing the WC beside it. Side effects are guarded with `scanning`.
 - **Debug**: `__walk.vanities()` gives each vanity's width, offset, depth and side limits; `__walk.sanitary()` gives the classified pieces.
+
+## TV wall, wudu basin, label-only kitchens (2026-12-04)
+
+User feedback: no panel behind the TV; a broken basin in 4006's ground-floor bathroom; 4006's kitchen untidy; review the whole project.
+
+- **TV** (`buildTV`):
+  - With a wall behind the unit, the TV hangs flat on the plain wall, centred at 1.3 m. The travertine feature panel is gone.
+  - The console runs 30 cm past the TV on each side.
+  - With no wall behind, nothing changes: the TV stands on the console.
+- **Wudu basin** (`replaceSanitary`, kind `wudu`):
+  - What looked like a broken basin in 4006 is a 1.0 × 0.46 m china tray in Revit, 2–10 cm off the floor, with a tap at about 35 cm. That is a wudu foot basin.
+  - It used to fail the size filter and stayed raw Revit.
+  - It is now a Calacatta kerb 18 cm high around a china tray, with a brass drain. Revit's size and place are kept, and the tap stays.
+- **Kitchens that Revit only labels** (`labelKitchens`, villa 4006):
+  - The kitchen had a "Kitchen" text label but no room outline, so nothing was rebuilt.
+  - The mesh loop now builds walls, floors and doors first. Then the label grows over the free floor between the walls (`planZones` with a kitchen type), and the largest rectangle it claims becomes a kitchen room in `L._labelRooms`.
+  - The furniture split, `buildKitchen`, the wall tile mask, `roomAt` and `roomTypeAt` read it through `allRooms(L)`.
+  - It stays out of `L.rooms`: the panel's room list, outlines and labels need Revit rooms (area, outline mesh), and a missing area there had aborted loading.
+  - Result in 4006: 4 cabinet runs, the sink in its counter, the range and the fridge in place, and tiled walls.
+- **Debug**: `__walk.sanitarySkip()` lists the china pieces left as Revit, with their box (`[width, bottom, top, depth]` above the floor); `__walk.kitchenFromLabel()` lists the label kitchens.

@@ -1374,7 +1374,7 @@
     out.ok = Object.keys(out).every(function (key) { return !out[key].bad || !out[key].bad.length; });
     return out;
   }
-  if (/[?&]debug(&|$)/.test(location.search)) window.__walk = { audit: audit, planSkipped: function () { return planSkipped; }, idless: function () { return idlessLog; }, idlessMap: function (i) { var m = idlessLog[i].map; if (!m) return null; var rows = []; for (var j = 0; j < m.nv; j += 3) { var s = ""; for (var k = 0; k < m.nu; k += 3) { var h = m.H[k * m.nv + j]; s += h > 0.9 ? "#" : h > 0.6 ? "B" : h > 0.3 ? "s" : h > 0.02 ? "." : " "; } rows.push(s); } return rows.join("|"); }, rugs: function () { return rugLog; }, planTry: function (pid) { var e = planSkippedF.filter(function (x) { return x.pid === pid; })[0]; if (!e) return "none"; try { var p = planLiving(e.F); return p ? { s: p.s, c: p.c, Ls: p.Ls, dF: p.dF } : null; } catch (err) { return String(err) + " " + err.stack; } }, planSkippedF: function () { return planSkippedF.map(function (e) { return { pid: e.pid, R: e.F.R, blocked: e.F.blocked.filter(function (b) { return !b.keep; }), kept: e.F.blocked.filter(function (b) { return b.keep; }).length, sides: e.F.sides.map(function (sd) { return { a0: sd.a0, a1: sd.a1, k: sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join("") }; }) }; }); }, planGeo: function () { return { under: underCut.size, fixed: planCuts && planCuts.fixed.length, geo: planLooseGeo.map(function (e) { return [e.g.attributes.position.count, e.removed, e.g.index === e.cut, !!e.orig]; }) }; }, plan: function () { return planRooms.map(function (p) { return { name: p.name, level: p.level, R: p.F.R, O: [p.F.O.x + CX, -p.F.O.z + CY], A: [p.F.A.x, -p.F.A.z], y: p.F.y, sides: p.F.sides.map(function (sd) { return sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join(""); }), loose: p.loose, blocked: p.F.blocked, bed: p.plan.s != null ? { s: p.plan.s, c: p.plan.c, W: p.plan.W, stands: p.plan.stands } : null, hidden: p.hidden.length }; }); }, dining: function () { return diningDbg; }, chairs: function () { return chairLog.map(function (c) { var e = c.G.matrix.elements, p = new THREE.Vector3(c.u, 0, c.v).applyMatrix4(c.G.matrix), d = new THREE.Vector3(c.fu, 0, c.fv).transformDirection(c.G.matrix); return { elem: c.G.userData.elem, kind: c.G.userData.kind, x: +p.x.toFixed(2), z: +p.z.toFixed(2), fx: +d.x.toFixed(2), fz: +d.z.toFixed(2) }; }); }, W: W, mask: function (x, z, li) { var Z = zoneUniforms(), cv = Z.zoneMask.value.image, N = cv.height, px = Math.floor((x - Z.zoneB.value.x) / Z.zoneB.value.z * N + li * N), pz = Math.floor((z - Z.zoneB.value.y) / Z.zoneB.value.z * N); var d = cv.getContext('2d').getImageData(px, pz, 1, 1).data; return [d[0], d[1], d[2]]; }, wash: function () { return washSpots; }, vanities: function () { return vanityLog; }, sanitary: function () { return sanitaryLog; }, probeAt: function (eye, at, nx, ny) { camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); hit.setFromCamera(new THREE.Vector2(nx, ny), camera); hit.near = 0; hit.far = 80; var h = hit.intersectObjects(scene.children, true).filter(function (x) { return x.object.isMesh && x.object.visible; })[0]; if (!h) return null; var b = h.object.userData.bk, lk = b && lookOf(b), o = h.object, g = ''; while (o) { for (var k in meshGroups) if (meshGroups[k] === o) g = k; o = o.parent; } return { grp: g, look: lk ? lk.name : null, li: b ? b.look : null, rev: b ? b.color : null, col: h.object.material.color ? '#' + h.object.material.color.getHexString() : null, kind: h.object.material.userData && h.object.material.userData.kind, n: [h.face.normal.x, h.face.normal.y, h.face.normal.z].map(function (v) { return +v.toFixed(2); }), y: +h.point.y.toFixed(2), d: +h.distance.toFixed(2) }; }, stepAt: function (x, z) { return stepAt(x, z); }, unpack: function (b) { return unpackModel(b); }, blockedAt: blockedAt, floorAt: floorAt, solids: function () { return solids; }, doors: function () { return leafPivots; }, place: function (x, z) { return placeWalker(x, z); }, scene: scene, groups: meshGroups, cx: CX, cy: CY, orbit: function (x, y, h, r, th, ph) { goal.t.copy(P(x, y, h)); goal.r = r; goal.th = th; goal.ph = ph; }, frame: function (eye, at) { if (S.walk !== lastWalkL && meshReady) { lastWalkL = S.walk; applyNight(); } if (sky) sky.visible = S.walk; mirrorGroup.visible = S.walk; renderer.setSize(1200, 800, false); camera.aspect = 1.5; applyLens(); sizeAO(); renderer.shadowMap.needsUpdate = true; camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); if (sky) skyFollow(); if (S.walk && MESH) dayLight(0, true); if (useAO()) composer.render(); else renderer.render(scene, camera); var url = renderer.domElement.toDataURL('image/jpeg', 0.85); resize(); return url; }, interior: function () { return { spots: spots, cove: coveGroup.children.map(function (c) { return c.count; }), finish: finishMeshes.map(function (f) { return f.kind; }) }; } };
+  if (/[?&]debug(&|$)/.test(location.search)) window.__walk = { audit: audit, planSkipped: function () { return planSkipped; }, idless: function () { return idlessLog; }, idlessMap: function (i) { var m = idlessLog[i].map; if (!m) return null; var rows = []; for (var j = 0; j < m.nv; j += 3) { var s = ""; for (var k = 0; k < m.nu; k += 3) { var h = m.H[k * m.nv + j]; s += h > 0.9 ? "#" : h > 0.6 ? "B" : h > 0.3 ? "s" : h > 0.02 ? "." : " "; } rows.push(s); } return rows.join("|"); }, rugs: function () { return rugLog; }, planTry: function (pid) { var e = planSkippedF.filter(function (x) { return x.pid === pid; })[0]; if (!e) return "none"; try { var p = planLiving(e.F); return p ? { s: p.s, c: p.c, Ls: p.Ls, dF: p.dF } : null; } catch (err) { return String(err) + " " + err.stack; } }, planSkippedF: function () { return planSkippedF.map(function (e) { return { pid: e.pid, R: e.F.R, blocked: e.F.blocked.filter(function (b) { return !b.keep; }), kept: e.F.blocked.filter(function (b) { return b.keep; }).length, sides: e.F.sides.map(function (sd) { return { a0: sd.a0, a1: sd.a1, k: sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join("") }; }) }; }); }, planGeo: function () { return { under: underCut.size, fixed: planCuts && planCuts.fixed.length, geo: planLooseGeo.map(function (e) { return [e.g.attributes.position.count, e.removed, e.g.index === e.cut, !!e.orig]; }) }; }, plan: function () { return planRooms.map(function (p) { return { name: p.name, level: p.level, R: p.F.R, O: [p.F.O.x + CX, -p.F.O.z + CY], A: [p.F.A.x, -p.F.A.z], y: p.F.y, sides: p.F.sides.map(function (sd) { return sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join(""); }), loose: p.loose, blocked: p.F.blocked, bed: p.plan.s != null ? { s: p.plan.s, c: p.plan.c, W: p.plan.W, stands: p.plan.stands } : null, hidden: p.hidden.length }; }); }, dining: function () { return diningDbg; }, chairs: function () { return chairLog.map(function (c) { var e = c.G.matrix.elements, p = new THREE.Vector3(c.u, 0, c.v).applyMatrix4(c.G.matrix), d = new THREE.Vector3(c.fu, 0, c.fv).transformDirection(c.G.matrix); return { elem: c.G.userData.elem, kind: c.G.userData.kind, x: +p.x.toFixed(2), z: +p.z.toFixed(2), fx: +d.x.toFixed(2), fz: +d.z.toFixed(2) }; }); }, W: W, mask: function (x, z, li) { var Z = zoneUniforms(), cv = Z.zoneMask.value.image, N = cv.height, px = Math.floor((x - Z.zoneB.value.x) / Z.zoneB.value.z * N + li * N), pz = Math.floor((z - Z.zoneB.value.y) / Z.zoneB.value.z * N); var d = cv.getContext('2d').getImageData(px, pz, 1, 1).data; return [d[0], d[1], d[2]]; }, wash: function () { return washSpots; }, vanities: function () { return vanityLog; }, sanitary: function () { return sanitaryLog; }, sanitarySkip: function () { return sanitarySkip; }, kitchenFromLabel: function () { return kitchenFromLabel; }, probeAt: function (eye, at, nx, ny) { camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); hit.setFromCamera(new THREE.Vector2(nx, ny), camera); hit.near = 0; hit.far = 80; var h = hit.intersectObjects(scene.children, true).filter(function (x) { return x.object.isMesh && x.object.visible; })[0]; if (!h) return null; var b = h.object.userData.bk, lk = b && lookOf(b), o = h.object, g = ''; while (o) { for (var k in meshGroups) if (meshGroups[k] === o) g = k; o = o.parent; } return { grp: g, look: lk ? lk.name : null, li: b ? b.look : null, rev: b ? b.color : null, col: h.object.material.color ? '#' + h.object.material.color.getHexString() : null, kind: h.object.material.userData && h.object.material.userData.kind, n: [h.face.normal.x, h.face.normal.y, h.face.normal.z].map(function (v) { return +v.toFixed(2); }), y: +h.point.y.toFixed(2), d: +h.distance.toFixed(2) }; }, stepAt: function (x, z) { return stepAt(x, z); }, unpack: function (b) { return unpackModel(b); }, blockedAt: blockedAt, floorAt: floorAt, solids: function () { return solids; }, doors: function () { return leafPivots; }, place: function (x, z) { return placeWalker(x, z); }, scene: scene, groups: meshGroups, cx: CX, cy: CY, orbit: function (x, y, h, r, th, ph) { goal.t.copy(P(x, y, h)); goal.r = r; goal.th = th; goal.ph = ph; }, frame: function (eye, at) { if (S.walk !== lastWalkL && meshReady) { lastWalkL = S.walk; applyNight(); } if (sky) sky.visible = S.walk; mirrorGroup.visible = S.walk; renderer.setSize(1200, 800, false); camera.aspect = 1.5; applyLens(); sizeAO(); renderer.shadowMap.needsUpdate = true; camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); if (sky) skyFollow(); if (S.walk && MESH) dayLight(0, true); if (useAO()) composer.render(); else renderer.render(scene, camera); var url = renderer.domElement.toDataURL('image/jpeg', 0.85); resize(); return url; }, interior: function () { return { spots: spots, cove: coveGroup.children.map(function (c) { return c.count; }), finish: finishMeshes.map(function (f) { return f.kind; }) }; } };
   window.addEventListener('keydown', function (e) {
     if (!S.walk || photoDialog.open || /input|textarea/i.test(e.target.tagName)) return;
     var k = e.key.toLowerCase();
@@ -1641,7 +1641,12 @@
       capMat = cap;
       var revitChairIds = new Set((D.furniture || []).filter(keepsRevitChair).map(function (f) { return f.id; }));
       var revitDeskIds = new Set((D.furniture || []).filter(keepsRevitDesk).map(function (f) { return f.id; }));
-      MESH.buckets.forEach(function (b) {
+      // walls, floors and doors first: a kitchen Revit only labels gets its outline from them
+      // (labelKitchens) before the furniture is split into kitchen and the rest
+      var bOrder = MESH.buckets.filter(function (b) { return b.grp !== 'furn'; }), nArch = bOrder.length;
+      bOrder = bOrder.concat(MESH.buckets.filter(function (b) { return b.grp === 'furn'; }));
+      bOrder.forEach(function (b, bi) {
+        if (bi === nArch) labelKitchens(root);
         var g = new THREE.BufferGeometry();
         g.setAttribute('position', new THREE.BufferAttribute(new Int16Array(buf, b.pos, b.verts * 3), 3));
         g.setIndex(new THREE.BufferAttribute(b.wide ? new Uint32Array(buf, b.idx, b.count) : new Uint16Array(buf, b.idx, b.count), 1));
@@ -1891,7 +1896,7 @@
         sl.poly.forEach(function (q, k) { var wx = q[0] - CX, wz = -(q[1] - CY); c[k ? 'lineTo' : 'moveTo']((wx - x0) / span * N + i * N, (wz - z0) / span * N); });
         c.closePath(); c.fill();
       });
-      L.rooms.forEach(function (r) {
+      allRooms(L).forEach(function (r) {
         var col = r.type === 'wet' ? '#ff0000' : r.type === 'kitchen' ? '#00ff00' : null; if (!col || !r.poly) return;
         c.fillStyle = col; c.beginPath();
         r.poly.forEach(function (q, k) { var wx = q[0] - CX, wz = -(q[1] - CY); c[k ? 'lineTo' : 'moveTo']((wx - x0) / span * N + i * N, (wz - z0) / span * N); });
@@ -1905,7 +1910,7 @@
   // Basins outside wet rooms (wash areas by the dining room, guest wash niches): the plan within
   // 0.9 m of each basin found by replaceSanitary joins the wet-room mask, so the wall behind it
   // is tiled like a bathroom. Ceramic vases and lamps are not basins and stay out.
-  var washSpots = [], sanitaryLog = [], vanityLog = [];
+  var washSpots = [], sanitaryLog = [], vanityLog = [], sanitarySkip = [];
   function maskWashAreas() {
     if (!washSpots.length) return;
     var Z = zoneUniforms(), cv = Z.zoneMask.value.image, c = cv.getContext('2d'), N = cv.height;
@@ -2412,8 +2417,9 @@
     D.levels.forEach(function (L, i) { if (L.elevation + (L._slabTop || 0) - 0.3 <= y) li = i; });
     return D.levels[li];
   }
+  function allRooms(L) { return L._labelRooms ? L.rooms.concat(L._labelRooms) : L.rooms; }
   function roomTypeAt(wx, wy, wz) {
-    var L = levelAt(wy), x = wx + CX, y = -wz + CY, rm = L.rooms.filter(function (r) { return inPoly(x, y, r.poly); })[0];
+    var L = levelAt(wy), x = wx + CX, y = -wz + CY, rm = allRooms(L).filter(function (r) { return inPoly(x, y, r.poly); })[0];
     if (rm) return rm.type;
     // open areas often carry only a text label in Revit: take the nearest label within 7 m
     var best = null, bd = 49;
@@ -2426,7 +2432,7 @@
   }
   function roomAt(wx, wy, wz, types) {
     var L = levelAt(wy), x = wx + CX, y = -wz + CY;
-    return L.rooms.filter(function (r) { return types[r.type] && inPoly(x, y, r.poly); })[0];
+    return allRooms(L).filter(function (r) { return types[r.type] && inPoly(x, y, r.poly); })[0];
   }
   var floorZones = null;
   function floorZoneMask() {
@@ -3169,7 +3175,7 @@
     var scanning = true, wcSpots = [];
     function doPiece(r) {
       var P = pieces[r], cx = (P.x0 + P.x1) / 2, cz = (P.z0 + P.z1) / 2, L = levelAt(P.y0 + 0.05), fy = L.elevation + (L._slabTop || 0);
-      var dbg = {};
+      var dbg = lastDbg = { x: +cx.toFixed(2), z: +cz.toFixed(2), y: +fy.toFixed(2), cls: P.cls, fx: P.fixture || '', box: [+(P.x1 - P.x0).toFixed(2), +(P.y0 - fy).toFixed(2), +(P.y1 - fy).toFixed(2), +(P.z1 - P.z0).toFixed(2)], n: P.tris.length };
       if (!sanitaryZone(cx, P.y0 + 0.05, cz)) { dbg.r = 'room'; return; }
       var hy0 = P.y0 - fy, hy1 = P.y1 - fy;
       if (P.cls === 'c' && Math.max(P.x1 - P.x0, P.z1 - P.z0, P.y1 - P.y0) < 0.35 && hy0 > 0.5) { if (!scanning) P.tris.forEach(function (i) { toBrass[i] = 1; }); return; } // a small china fitting (mixer, tap): brushed brass
@@ -3193,7 +3199,8 @@
           P.tris.forEach(function (i) { drop[i] = 1; }); return;
         }
       }
-      if (P.tris.length < 12 || hy1 > 1.3 || hy1 < 0.3 || Math.max(P.x1 - P.x0, P.z1 - P.z0) > 1.0) return;
+      var ext = Math.max(P.x1 - P.x0, P.z1 - P.z0), lowTray = P.cls === 'c' && hy0 < 0.08 && hy1 < 0.3 && ext >= 0.6 && ext <= 1.6; // a wudu foot basin
+      if (P.tris.length < 12 || hy1 > 1.3 || (hy1 < 0.3 && !lowTray) || (ext > 1.0 && !lowTray)) return;
       /* The wall it stands against, and what it is. Every wall face around it (8 rays at mid height)
          is a candidate frame, not just the nearest: a WC in a corner is nearer the side wall than
          the wall its cistern is on, and read from the side it is wider than deep, i.e. a basin
@@ -3225,6 +3232,8 @@
       var pickF = frames.filter(function (f2) { return f2.k === 'wc'; })[0] || frames.filter(function (f2) { return f2.k === 'basin'; }).sort(function (p1, p2) { return p1.dist - p2.dist; })[0] || frames.sort(function (p1, p2) { return p1.dist - p2.dist; })[0];
       var F = pickF.F, X = pickF.X, O = pickF.O, W = pickF.W, Dp = pickF.Dp, xm = pickF.xm, kind = pickF.k, d0 = pickF.d0, d1 = pickF.d1;
       dbg.W = +W.toFixed(2); dbg.D = +Dp.toFixed(2); dbg.d0 = +pickF.d0.toFixed(2); dbg.h = [+hy0.toFixed(2), +hy1.toFixed(2)];
+      // a wudu foot basin: a long low china tray on the floor against a wall (its tap low on the wall)
+      if (!kind && P.cls === 'c' && pickF.d0 <= 0.25 && hy0 < 0.08 && hy1 < 0.3 && W >= 0.6 && W <= 1.6 && Dp >= 0.3 && Dp <= 0.7) kind = 'wudu';
       if (scanning) { if (kind === 'wc' && d0 <= 0.25) wcSpots.push(new THREE.Vector3(O.x + X.x * xm, fy, O.z + X.z * xm)); return; }
       if (pickF.d0 > 0.25) { dbg.r = 'far'; return; } // not against a wall
       if (P.cls === 'x' && kind !== 'wc') kind = ''; // from other furniture: only a WC is taken
@@ -3259,6 +3268,16 @@
         });
       }
       function add(geo, mat, x, y, z, sx, sy, sz) { var mm = new THREE.Mesh(geo, mat); mm.position.set(x, y, z); if (sx) mm.scale.set(sx, sy, sz); mm.castShadow = mm.receiveShadow = true; Gp.add(mm); return mm; }
+      if (kind === 'wudu') { // Revit's size and place; a Calacatta kerb 18 cm high round a sunken china tray, brass drain
+        var ww = Math.max(W, 0.7), wd = Math.min(Math.max(Dp, 0.4), 0.55), kh = 0.18, kt = 0.05;
+        add(rboxGeo(ww, kh, kt, 0.006), mt.calacatta, 0, kh / 2, wd - kt / 2); // front kerb
+        add(rboxGeo(ww, kh, kt, 0.006), mt.calacatta, 0, kh / 2, kt / 2); // back
+        add(rboxGeo(kt, kh, wd - 2 * kt, 0.006), mt.calacatta, -ww / 2 + kt / 2, kh / 2, wd / 2);
+        add(rboxGeo(kt, kh, wd - 2 * kt, 0.006), mt.calacatta, ww / 2 - kt / 2, kh / 2, wd / 2);
+        add(rboxGeo(ww - 2 * kt, 0.04, wd - 2 * kt, 0.01), china, 0, 0.02 + 0.02, wd / 2); // tray floor, 4 cm up
+        add(new THREE.CylinderGeometry(0.035, 0.035, 0.004, 28), brass, 0, 0.062, wd / 2); // drain
+        P.tris.forEach(function (i) { drop[i] = 1; }); return;
+      }
       if (kind === 'basin') {
         // its wall gets tiled (maskWashAreas): a strip up to 0.9 m each side and 1 m deep, stopped by
         // the walls around the basin so it never runs past a corner into the next room
@@ -3344,7 +3363,9 @@
       }
       P.tris.forEach(function (i) { drop[i] = 1; });
     }
-    Object.keys(pieces).forEach(doPiece); scanning = false; Object.keys(pieces).forEach(doPiece);
+    var lastDbg = null;
+    Object.keys(pieces).forEach(doPiece); scanning = false;
+    Object.keys(pieces).forEach(function (r) { doPiece(r); if (lastDbg && !lastDbg.k) sanitarySkip.push(lastDbg); });
     // old taps on replaced counters: triangles wholly inside a basin's box move to the original-only mesh
     T.forEach(function (t, i) { if (t.chrome && cutBoxes.some(function (cb) { return cb.containsPoint(new THREE.Vector3(t.x0, t.y0, t.z0)) && cb.containsPoint(new THREE.Vector3(t.x1, t.y1, t.z1)); })) drop[i] = 1; });
     Object.keys(toBrass).forEach(function (i) { var t = T[i]; if (cutBoxes.some(function (cb) { return cb.containsPoint(new THREE.Vector3(t.x0, t.y0, t.z0)) && cb.containsPoint(new THREE.Vector3(t.x1, t.y1, t.z1)); })) { delete toBrass[i]; drop[i] = 1; } });
@@ -3490,7 +3511,7 @@
     var vertex = new THREE.Vector3();
     D.levels.forEach(function (L) {
       var fy = L.elevation + (L._slabTop || 0);
-      L.rooms.forEach(function (room) {
+      allRooms(L).forEach(function (room) {
         if (room.type !== 'kitchen' || !room.poly || room.poly.length < 3) return;
         var wp = room.poly.map(function (q) { return [q[0] - CX, -(q[1] - CY)]; }), best = 0, ang = 0;
         wp.forEach(function (q, i) { var n2 = wp[(i + 1) % wp.length], len = Math.hypot(n2[0] - q[0], n2[1] - q[1]); if (len > best) { best = len; ang = Math.atan2(n2[1] - q[1], n2[0] - q[0]); } });
@@ -5652,8 +5673,9 @@
     return true;
   }
 
-  // TV wall (reference): with a wall behind the unit, a travertine feature panel, the TV on it
-  // and a floating walnut console with drawer seams; without one, the console and TV alone.
+  // TV wall: with a wall behind the unit the TV hangs on the wall itself (no feature panel: the
+  // user wants the plain wall) over a floating walnut console with drawer seams; without a wall,
+  // the TV stands on the console.
   function buildTV(m, G, mt, back) {
     var r = occRect(m, function () { return true; }); if (!r) return false;
     var s = back, along2 = along(r, s), a0 = along2[0], a1 = along2[1], len = a1 - a0, dep = s < 2 ? r.u1 - r.u0 : r.v1 - r.v0;
@@ -5664,24 +5686,23 @@
     }
     var cons = len;
     if (back >= 0 && back <= 3 && G.userData.wall) {
-      var tvW = Math.min(1.65, len * 0.72), panelW = tvW + 0.8; // panel frames the TV, ~40 cm each side
-      box(0, 0.05, 2.35, 0.3 + 2.35 / 2, panelW, mt.travertine);
-      box(0.05, 0.035, tvW * 9 / 16, 1.3, tvW, mt.tv);
-      cons = Math.min(len, panelW + 0.4); a0 = (a0 + a1) / 2 - cons / 2; a1 = a0 + cons; // console a little beyond the panel
+      var tvW = Math.min(1.65, len * 0.72);
+      box(0, 0.035, tvW * 9 / 16, 1.3, tvW, mt.tv); // flat on the wall, its centre at 1.3 m (eye level seated)
+      cons = Math.min(len, tvW + 0.6); a0 = (a0 + a1) / 2 - cons / 2; a1 = a0 + cons; // console 30 cm past the TV each side
     } else {
       tvW = Math.min(1.45, len * 0.65);
       box(0.06, 0.04, tvW * 9 / 16, 0.62 + tvW * 9 / 32 + 0.04, tvW, mt.tv);
     }
-    box(0.05, dep, 0.3, 0.18 + 0.15, cons, mt.wood); // floating console
+    box(0, dep, 0.3, 0.18 + 0.15, cons, mt.wood); // floating console
     len = cons;
     var nd = Math.max(2, Math.round(len / 0.6)), dw = len / nd;
     for (var k = 1; k < nd; k++) { // drawer seams on the front
-      var x = a0 + dw * k, fr = sideRect(r, s, 0.05 + dep, 0.004, x - 0.002, x + 0.002);
+      var x = a0 + dw * k, fr = sideRect(r, s, dep, 0.004, x - 0.002, x + 0.002);
       put(G, new THREE.BoxGeometry(fr.du, 0.26, fr.dv), mt.plinth, fr.u, 0.33, fr.v);
     }
     // two ceramic vases on the console
     [0.22, 0.32].forEach(function (f, i) {
-      var fr = sideRect(r, s, 0.05 + dep * 0.5, 0.01, a1 - len * f, a1 - len * f + 0.01), vh = i ? 0.26 : 0.36;
+      var fr = sideRect(r, s, dep * 0.5, 0.01, a1 - len * f, a1 - len * f + 0.01), vh = i ? 0.26 : 0.36;
       put(G, new THREE.CylinderGeometry(0.05, 0.075, vh, 24), mt.ceramic, fr.u, 0.48 + vh / 2, fr.v);
     });
     return true;
@@ -6465,6 +6486,43 @@
     D.levels.forEach(function (L) { L.rooms.forEach(function (r) { var p = r.poly; for (var i = 0; i < p.length; i++) { var q = p[(i + 1) % p.length], l = Math.hypot(q[0] - p[i][0], q[1] - p[i][1]); if (l > best) { best = l; ax = [(q[0] - p[i][0]) / l, (q[1] - p[i][1]) / l]; } } }); });
     return ax;
   }
+  /* Kitchens Revit marks only with a text label (no room outline, villa 4006): the label grows over
+     the free floor between the walls, at the same pace as the other labels, and the largest
+     rectangle it claims becomes a kitchen room, so the kitchen is rebuilt like any other. */
+  function labelKitchens(root) {
+    root.updateMatrixWorld(true);
+    var meshes = { wall: [], glass: [], leaf: [] }, a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+    ['wall', 'ext', 'arch', 'leaf'].forEach(function (k) { if (meshGroups[k]) meshGroups[k].traverse(function (o) { if (o.isMesh && o.material.side !== THREE.BackSide) (k === 'leaf' ? meshes.leaf : o.material.transparent ? meshes.glass : meshes.wall).push(o); }); });
+    var isK = function (n) { return /kitchen|مطبخ/i.test((n.name || '') + ' ' + (n.nameAr || '')); };
+    D.levels.forEach(function (L) {
+      if (L._labelRooms) return;
+      if (!(L.notes || []).some(function (n) { return isK(n) && !L.rooms.some(function (r) { return r.poly && inPoly(n.x, n.y, r.poly); }); })) return;
+      var fy = L.elevation + (L._slabTop || 0), cutsL = { low: [], mid: [], glass: [], leaf: [] };
+      [['wall', 'low', 0.35], ['wall', 'mid', 1.25], ['glass', 'glass', 0.35], ['glass', 'glass', 1.25], ['leaf', 'leaf', 0.35], ['leaf', 'leaf', 1.25]].forEach(function (q) {
+        var h = fy + q[2], list = cutsL[q[1]];
+        meshes[q[0]].forEach(function (o) {
+          var gp = o.geometry.attributes.position, idx = o.geometry.index, n = idx ? idx.count : gp.count;
+          for (var t = 0; t < n; t += 3) {
+            a.fromBufferAttribute(gp, idx ? idx.getX(t) : t).applyMatrix4(o.matrixWorld); b.fromBufferAttribute(gp, idx ? idx.getX(t + 1) : t + 1).applyMatrix4(o.matrixWorld); c.fromBufferAttribute(gp, idx ? idx.getX(t + 2) : t + 2).applyMatrix4(o.matrixWorld);
+            if (Math.min(a.y, b.y, c.y) > h || Math.max(a.y, b.y, c.y) < h) continue;
+            var pts = [];
+            [[a, b], [b, c], [c, a]].forEach(function (e) { var d0 = e[0].y - h, d1 = e[1].y - h; if ((d0 < 0) !== (d1 < 0)) { var k = d0 / (d0 - d1); pts.push(e[0].x + (e[1].x - e[0].x) * k, e[0].z + (e[1].z - e[0].z) * k); } });
+            if (pts.length >= 4) list.push(pts[0], pts[1], pts[2], pts[3]);
+          }
+        });
+      });
+      planZones(L, cutsL, planAxis(), function (nm) { return /kitchen|مطبخ/i.test(nm) ? 'kitchen' : zoneType(nm); }).forEach(function (z) {
+        if (z.type !== 'kitchen') return;
+        var note = L.notes.filter(isK)[0];
+        var pz = z.poly, ar = 0; pz.forEach(function (q, i) { var q2 = pz[(i + 1) % pz.length]; ar += q[0] * q2[1] - q2[0] * q[1]; });
+        // kept apart from L.rooms (those are the Revit rooms the panel lists and outlines); read by
+        // roomAt / roomTypeAt, the wall tile mask and buildKitchen through allRooms(L)
+        (L._labelRooms || (L._labelRooms = [])).push({ id: 'label-kitchen-' + L.id, name: z.name, nameAr: note && note.nameAr || 'المطبخ', type: 'kitchen', poly: pz, area: Math.round(Math.abs(ar) / 2 * 100) / 100, fromLabel: true });
+        kitchenFromLabel.push({ level: L.id, poly: z.poly });
+      });
+    });
+  }
+  var kitchenFromLabel = [];
   function zoneType(name) {
     if (/majlis|مجلس/i.test(name)) return 'majlis';
     if (/bed\s*room|غرفة نوم/i.test(name)) return 'bedroom';
@@ -6472,9 +6530,10 @@
     if (/living|family|lounge|معيشة/i.test(name)) return 'living';
     return '';
   }
-  function planZones(L, cutsL, ax) {
+  function planZones(L, cutsL, ax, typeOf) {
+    typeOf = typeOf || zoneType;
     var notes = (L.notes || []).filter(function (n) { return !L.rooms.some(function (r) { return inPoly(n.x, n.y, r.poly); }); });
-    if (!notes.some(function (n) { return zoneType((n.name || '') + ' ' + (n.nameAr || '')); })) return [];
+    if (!notes.some(function (n) { return typeOf((n.name || '') + ' ' + (n.nameAr || '')); })) return [];
     var a = ax, c = [-ax[1], ax[0]], slabs = (L.slabs || []).map(function (sl) { return sl.poly; }).filter(function (p) { return p && p.length > 2; });
     var pts = [].concat.apply([], slabs.concat(L.rooms.map(function (r) { return r.poly; })));
     if (!pts.length) return [];
@@ -6516,7 +6575,7 @@
     }
     var out = [];
     notes.forEach(function (n, k) {
-      var type = zoneType((n.name || '') + ' ' + (n.nameAr || '')); if (!type) return;
+      var type = typeOf((n.name || '') + ' ' + (n.nameAr || '')); if (!type) return;
       if (leak[k]) { planSkipped.push(L.id + ' ' + n.name + ': open to outside, kept Revit furniture'); return; }
       var hgt = new Int32Array(nv), bestA = 0, Rb = null;
       for (var i3 = 0; i3 < nu; i3++) {
