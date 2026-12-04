@@ -405,15 +405,15 @@
   function applyNight() {
     $('app').classList.toggle('night', S.night);
     hemi.intensity = S.night ? 0.16 : (MESH ? 0.6 : 0.85); sun.intensity = S.night ? 0.05 : (MESH ? 0.9 : 0.75);
-    hemi.color.set(S.night ? 0x7f93c9 : 0xffffff); lamps.visible = S.night && !MESH;
+    hemi.color.set(S.night ? (MESH && S.walk ? 0x9A8670 : 0x7f93c9) : 0xffffff); lamps.visible = S.night && !MESH; // walking at night: the warm dusk of a lit gallery, not moonlight
     if (MESH) {
       scene.environment = S.night ? ENV.night : ENV.day; paintSky();
-      hemi.intensity = S.night ? 0.08 : (S.walk ? 0.14 : 0.22);
+      hemi.intensity = S.night ? (S.walk ? 0.13 : 0.08) : (S.walk ? 0.14 : 0.22);
       keyLight.intensity = S.walk && !S.night ? 0.75 : 0; fillLight.intensity = keyLight.intensity * 0.85; sun.intensity = S.night ? 0.03 : (S.walk ? 2.5 : 1.35);
       sun.color.set(S.walk && !S.night ? 0xFFE6C4 : 0xfff1dc); // warm afternoon sun against a blue sky fill
       if (S.walk && !S.night) { hemi.color.set(0xD9E5F2); hemi.groundColor.set(0xF2E6D6); } // sky above, light bouncing up from the floors
       else hemi.groundColor.set(0xcfc8bb);
-      renderer.toneMappingExposure = S.walk ? (S.night ? 1.0 : 0.84) : 0.82;
+      renderer.toneMappingExposure = S.walk ? (S.night ? 1.12 : 0.84) : 0.82;
       if (scene.fog) { scene.fog.color.set(S.night ? 0x141B2A : 0xD6E1EA).convertSRGBToLinear(); if (!S.walk) { scene.fog.near = 1e4; scene.fog.far = 2e4; } }
       if (S.walk) dayLight(0, true);
       if (sunGlow) sunGlow.visible = !S.night;
@@ -1472,7 +1472,7 @@
     out.ok = Object.keys(out).every(function (key) { return !out[key].bad || !out[key].bad.length; });
     return out;
   }
-  if (/[?&]debug(&|$)/.test(location.search)) window.__walk = { audit: audit, planSkipped: function () { return planSkipped; }, idless: function () { return idlessLog; }, idlessMap: function (i) { var m = idlessLog[i].map; if (!m) return null; var rows = []; for (var j = 0; j < m.nv; j += 3) { var s = ""; for (var k = 0; k < m.nu; k += 3) { var h = m.H[k * m.nv + j]; s += h > 0.9 ? "#" : h > 0.6 ? "B" : h > 0.3 ? "s" : h > 0.02 ? "." : " "; } rows.push(s); } return rows.join("|"); }, rugs: function () { return rugLog; }, planTry: function (pid) { var e = planSkippedF.filter(function (x) { return x.pid === pid; })[0]; if (!e) return "none"; try { var p = planLiving(e.F); return p ? { s: p.s, c: p.c, Ls: p.Ls, dF: p.dF } : null; } catch (err) { return String(err) + " " + err.stack; } }, planSkippedF: function () { return planSkippedF.map(function (e) { return { pid: e.pid, R: e.F.R, blocked: e.F.blocked.filter(function (b) { return !b.keep; }), kept: e.F.blocked.filter(function (b) { return b.keep; }).length, sides: e.F.sides.map(function (sd) { return { a0: sd.a0, a1: sd.a1, k: sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join("") }; }) }; }); }, planGeo: function () { return { under: underCut.size, fixed: planCuts && planCuts.fixed.length, geo: planLooseGeo.map(function (e) { return [e.g.attributes.position.count, e.removed, e.g.index === e.cut, !!e.orig]; }) }; }, plan: function () { return planRooms.map(function (p) { return { name: p.name, level: p.level, R: p.F.R, O: [p.F.O.x + CX, -p.F.O.z + CY], A: [p.F.A.x, -p.F.A.z], y: p.F.y, sides: p.F.sides.map(function (sd) { return sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join(""); }), loose: p.loose, blocked: p.F.blocked, bed: p.plan.s != null ? { s: p.plan.s, c: p.plan.c, W: p.plan.W, stands: p.plan.stands } : null, hidden: p.hidden.length }; }); }, dining: function () { return diningDbg; }, chairs: function () { return chairLog.map(function (c) { var e = c.G.matrix.elements, p = new THREE.Vector3(c.u, 0, c.v).applyMatrix4(c.G.matrix), d = new THREE.Vector3(c.fu, 0, c.fv).transformDirection(c.G.matrix); return { elem: c.G.userData.elem, kind: c.G.userData.kind, x: +p.x.toFixed(2), z: +p.z.toFixed(2), fx: +d.x.toFixed(2), fz: +d.z.toFixed(2) }; }); }, W: W, mask: function (x, z, li) { var Z = zoneUniforms(), cv = Z.zoneMask.value.image, N = cv.height, px = Math.floor((x - Z.zoneB.value.x) / Z.zoneB.value.z * N + li * N), pz = Math.floor((z - Z.zoneB.value.y) / Z.zoneB.value.z * N); var d = cv.getContext('2d').getImageData(px, pz, 1, 1).data; return [d[0], d[1], d[2]]; }, wash: function () { return washSpots; }, vanities: function () { return vanityLog; }, sanitary: function () { return sanitaryLog; }, sanitarySkip: function () { return sanitarySkip; }, kitchenFromLabel: function () { return kitchenFromLabel; }, me: function (yaw) { if (yaw != null) { W.yaw = W.vy = yaw; } return { x: W.pos.x, z: W.pos.z, y: W.floor, yaw: W.yaw, eye: W.eye.y }; }, probeAt: function (eye, at, nx, ny) { camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); hit.setFromCamera(new THREE.Vector2(nx, ny), camera); hit.near = 0; hit.far = 80; var h = hit.intersectObjects(scene.children, true).filter(function (x) { return x.object.isMesh && x.object.visible; })[0]; if (!h) return null; var b = h.object.userData.bk, lk = b && lookOf(b), o = h.object, g = ''; while (o) { for (var k in meshGroups) if (meshGroups[k] === o) g = k; o = o.parent; } return { grp: g, look: lk ? lk.name : null, li: b ? b.look : null, rev: b ? b.color : null, col: h.object.material.color ? '#' + h.object.material.color.getHexString() : null, kind: h.object.material.userData && h.object.material.userData.kind, n: [h.face.normal.x, h.face.normal.y, h.face.normal.z].map(function (v) { return +v.toFixed(2); }), y: +h.point.y.toFixed(2), d: +h.distance.toFixed(2) }; }, stepAt: function (x, z) { return stepAt(x, z); }, unpack: function (b) { return unpackModel(b); }, blockedAt: blockedAt, floorAt: floorAt, solids: function () { return solids; }, doors: function () { return leafPivots; }, place: function (x, z) { return placeWalker(x, z); }, scene: scene, groups: meshGroups, cx: CX, cy: CY, orbit: function (x, y, h, r, th, ph) { goal.t.copy(P(x, y, h)); goal.r = r; goal.th = th; goal.ph = ph; }, frame: function (eye, at) { if (S.walk !== lastWalkL && meshReady) { lastWalkL = S.walk; applyNight(); } if (sky) sky.visible = S.walk; mirrorGroup.visible = S.walk; renderer.setSize(1200, 800, false); camera.aspect = 1.5; applyLens(); sizeAO(); renderer.shadowMap.needsUpdate = true; camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); if (sky) skyFollow(); if (S.walk && MESH) dayLight(0, true); if (useAO()) composer.render(); else renderer.render(scene, camera); var url = renderer.domElement.toDataURL('image/jpeg', 0.85); resize(); return url; }, interior: function () { return { spots: spots, cove: coveGroup.children.map(function (c) { return c.count; }), finish: finishMeshes.map(function (f) { return f.kind; }) }; } };
+  if (/[?&]debug(&|$)/.test(location.search)) window.__walk = { audit: audit, planSkipped: function () { return planSkipped; }, idless: function () { return idlessLog; }, idlessMap: function (i) { var m = idlessLog[i].map; if (!m) return null; var rows = []; for (var j = 0; j < m.nv; j += 3) { var s = ""; for (var k = 0; k < m.nu; k += 3) { var h = m.H[k * m.nv + j]; s += h > 0.9 ? "#" : h > 0.6 ? "B" : h > 0.3 ? "s" : h > 0.02 ? "." : " "; } rows.push(s); } return rows.join("|"); }, rugs: function () { return rugLog; }, planTry: function (pid) { var e = planSkippedF.filter(function (x) { return x.pid === pid; })[0]; if (!e) return "none"; try { var p = planLiving(e.F); return p ? { s: p.s, c: p.c, Ls: p.Ls, dF: p.dF } : null; } catch (err) { return String(err) + " " + err.stack; } }, planSkippedF: function () { return planSkippedF.map(function (e) { return { pid: e.pid, R: e.F.R, blocked: e.F.blocked.filter(function (b) { return !b.keep; }), kept: e.F.blocked.filter(function (b) { return b.keep; }).length, sides: e.F.sides.map(function (sd) { return { a0: sd.a0, a1: sd.a1, k: sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join("") }; }) }; }); }, planGeo: function () { return { under: underCut.size, fixed: planCuts && planCuts.fixed.length, geo: planLooseGeo.map(function (e) { return [e.g.attributes.position.count, e.removed, e.g.index === e.cut, !!e.orig]; }) }; }, plan: function () { return planRooms.map(function (p) { return { name: p.name, level: p.level, R: p.F.R, O: [p.F.O.x + CX, -p.F.O.z + CY], A: [p.F.A.x, -p.F.A.z], y: p.F.y, sides: p.F.sides.map(function (sd) { return sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join(""); }), loose: p.loose, blocked: p.F.blocked, bed: p.plan.s != null ? { s: p.plan.s, c: p.plan.c, W: p.plan.W, stands: p.plan.stands } : null, hidden: p.hidden.length }; }); }, dining: function () { return diningDbg; }, chairs: function () { return chairLog.map(function (c) { var e = c.G.matrix.elements, p = new THREE.Vector3(c.u, 0, c.v).applyMatrix4(c.G.matrix), d = new THREE.Vector3(c.fu, 0, c.fv).transformDirection(c.G.matrix); return { elem: c.G.userData.elem, kind: c.G.userData.kind, x: +p.x.toFixed(2), z: +p.z.toFixed(2), fx: +d.x.toFixed(2), fz: +d.z.toFixed(2) }; }); }, W: W, mask: function (x, z, li) { var Z = zoneUniforms(), cv = Z.zoneMask.value.image, N = cv.height, px = Math.floor((x - Z.zoneB.value.x) / Z.zoneB.value.z * N + li * N), pz = Math.floor((z - Z.zoneB.value.y) / Z.zoneB.value.z * N); var d = cv.getContext('2d').getImageData(px, pz, 1, 1).data; return [d[0], d[1], d[2]]; }, wash: function () { return washSpots; }, vanities: function () { return vanityLog; }, sanitary: function () { return sanitaryLog; }, sanitarySkip: function () { return sanitarySkip; }, kitchenFromLabel: function () { return kitchenFromLabel; }, washers: function () { return washCount; }, me: function (yaw) { if (yaw != null) { W.yaw = W.vy = yaw; } return { x: W.pos.x, z: W.pos.z, y: W.floor, yaw: W.yaw, eye: W.eye.y }; }, probeAt: function (eye, at, nx, ny) { camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); hit.setFromCamera(new THREE.Vector2(nx, ny), camera); hit.near = 0; hit.far = 80; var h = hit.intersectObjects(scene.children, true).filter(function (x) { return x.object.isMesh && x.object.visible; })[0]; if (!h) return null; var b = h.object.userData.bk, lk = b && lookOf(b), o = h.object, g = ''; while (o) { for (var k in meshGroups) if (meshGroups[k] === o) g = k; o = o.parent; } return { grp: g, look: lk ? lk.name : null, li: b ? b.look : null, rev: b ? b.color : null, col: h.object.material.color ? '#' + h.object.material.color.getHexString() : null, kind: h.object.material.userData && h.object.material.userData.kind, n: [h.face.normal.x, h.face.normal.y, h.face.normal.z].map(function (v) { return +v.toFixed(2); }), y: +h.point.y.toFixed(2), d: +h.distance.toFixed(2) }; }, stepAt: function (x, z) { return stepAt(x, z); }, unpack: function (b) { return unpackModel(b); }, blockedAt: blockedAt, floorAt: floorAt, solids: function () { return solids; }, doors: function () { return leafPivots; }, place: function (x, z) { return placeWalker(x, z); }, scene: scene, groups: meshGroups, cx: CX, cy: CY, orbit: function (x, y, h, r, th, ph) { goal.t.copy(P(x, y, h)); goal.r = r; goal.th = th; goal.ph = ph; }, frame: function (eye, at) { if (S.walk !== lastWalkL && meshReady) { lastWalkL = S.walk; applyNight(); } if (sky) sky.visible = S.walk; mirrorGroup.visible = S.walk; renderer.setSize(1200, 800, false); camera.aspect = 1.5; applyLens(); sizeAO(); renderer.shadowMap.needsUpdate = true; camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); if (sky) skyFollow(); if (S.walk && MESH) dayLight(0, true); if (useAO()) composer.render(); else renderer.render(scene, camera); var url = renderer.domElement.toDataURL('image/jpeg', 0.85); resize(); return url; }, interior: function () { return { spots: spots, cove: coveGroup.children.map(function (c) { return c.count; }), finish: finishMeshes.map(function (f) { return f.kind; }) }; } };
   // Keys by their place on the keyboard (e.code), so WASD works on an Arabic layout too.
   var KEYCODE = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd', ArrowUp: 'arrowup', ArrowDown: 'arrowdown', ArrowLeft: 'arrowleft', ArrowRight: 'arrowright' };
   function keyOf(e) { return KEYCODE[e.code] || (e.key || '').toLowerCase(); }
@@ -2649,6 +2649,69 @@
   // Ceiling fixtures and cove, built once after the model loads.
   var ceilGroup = new THREE.Group(), spots = [], spotMesh = null, coveGroup = new THREE.Group();
   ceilGroup.add(coveGroup); scene.add(ceilGroup);
+  /* Wall washers (the gallery look): along every solid wall that meets a ceiling, a downlight
+     35 cm off the wall about every 1.3 m, each throwing its arc of light on the wall below: bright
+     just under the ceiling, a curved upper edge, fading towards the floor. The arcs are one merged
+     additive mesh (one draw call); the light shape is computed, not a picture. Faint by day,
+     full at night. Grid downlights within 70 cm of a washer go, so the ceiling stays orderly. */
+  var washMat = null, washMesh = null, washCount = 0;
+  function washTexture() {
+    var Wm = 1.3, Hm = 5.0, nw = 128, nh = 400, cv = document.createElement('canvas'); cv.width = nw; cv.height = nh;
+    var x2 = cv.getContext('2d'), img = x2.createImageData(nw, nh), dW = 0.35, cIn = Math.cos(16 * Math.PI / 180), cOut = Math.cos(40 * Math.PI / 180), vals = [], peak = 0;
+    for (var j = 0; j < nh; j++) for (var i = 0; i < nw; i++) {
+      var x = ((i + 0.5) / nw - 0.5) * Wm, y = (j + 0.5) / nh * Hm + 0.02, r = Math.sqrt(x * x + y * y + dW * dW), ct = y / r;
+      var cone = Math.min(1, Math.max(0, (ct - cOut) / (cIn - cOut))); cone = cone * cone * (3 - 2 * cone); // the beam's curved upper edge
+      var hw = 0.16 + 0.34 * Math.min(1, y / 1.3), lat = Math.exp(-x * x / (hw * hw) * 1.4); // the arc widens as it falls
+      var v = cone * lat * (1 - Math.exp(-y / 0.22)) * Math.exp(-y / 1.9) + 0.05 * Math.exp(-y * 3) * Math.exp(-x * x * 8); // brightest ~0.5 m down, a long soft fade
+      v *= Math.min(1, (0.5 * Wm - Math.abs(x)) / 0.12); // soft side edges
+      vals.push(v); peak = Math.max(peak, v);
+    }
+    for (var k = 0; k < vals.length; k++) { var a = Math.pow(vals[k] / peak, 0.75); img.data[k * 4] = img.data[k * 4 + 1] = img.data[k * 4 + 2] = Math.round(255 * a); img.data[k * 4 + 3] = 255; }
+    x2.putImageData(img, 0, 0);
+    var tx = new THREE.CanvasTexture(cv); tx.encoding = THREE.sRGBEncoding; tx.wrapS = tx.wrapT = THREE.ClampToEdgeWrapping; return tx;
+  }
+  function buildWashers(segs) {
+    var walls = []; ['wall', 'ext', 'arch'].forEach(function (k) { if (meshGroups[k]) meshGroups[k].traverse(function (o) { if (o.isMesh && o.material !== glassMat && !o.material.transparent && o.material.side !== THREE.BackSide) walls.push(o); }); });
+    var rc = new THREE.Raycaster(), o = new THREE.Vector3(), dirV = new THREE.Vector3(), d = new THREE.Vector3(), Wm = 1.3, Hm = 5.0; // must match washTexture
+    var pos = [], uv = [], idx = [], made = [];
+    function solidAt(px, pz, n, y) { // the wall face is right there (not a door, window or opening)
+      o.set(px + n.x * 0.6, y, pz + n.z * 0.6); dirV.set(-n.x, 0, -n.z); rc.set(o, dirV); rc.near = 0; rc.far = 0.75;
+      var h = rc.intersectObjects(walls, false)[0]; return h && Math.abs(h.distance - 0.6) < 0.05;
+    }
+    segs.forEach(function (s) {
+      var len = s.a.distanceTo(s.b); if (len < 0.9) return;
+      d.subVectors(s.b, s.a).normalize();
+      var L = levelAt(s.y - 2.3), fy = L.elevation + (L._slabTop || 0), li = D.levels.indexOf(L), H = Math.min(Hm, s.y - fy - 0.01); // down to the floor
+      var nW = Math.max(1, Math.round((len - 0.4) / 1.3)), step = len / nW;
+      for (var k = 0; k < nW; k++) {
+        var tt = (k + 0.5) * step, wx = s.a.x + d.x * tt, wz = s.a.z + d.z * tt;
+        if (made.some(function (m) { return m.level === li && (m.x - wx) * (m.x - wx) + (m.z - wz) * (m.z - wz) < 0.8; })) continue; // a face split in two
+        var ok = [0.5, 1.3, 2.0].every(function (hh) { return [-0.4, 0, 0.4].every(function (off) { return solidAt(wx + d.x * off, wz + d.z * off, s.n, fy + hh); }); });
+        if (!ok) continue;
+        made.push({ x: wx, z: wz, level: li, p: new THREE.Vector3(wx + s.n.x * 0.35, s.y - 0.012, wz + s.n.z * 0.35), wash: true });
+        var b0 = pos.length / 3, ex = wx + s.n.x * 0.004, ez = wz + s.n.z * 0.004, top = s.y - 0.01, vb = H / Hm;
+        [[-0.5, 0], [0.5, 0], [0.5, 1], [-0.5, 1]].forEach(function (q) {
+          pos.push(ex + d.x * q[0] * Wm, top - q[1] * H, ez + d.z * q[0] * Wm);
+          uv.push(q[0] + 0.5, 1 - q[1] * vb);
+        });
+        idx.push(b0, b0 + 1, b0 + 2, b0, b0 + 2, b0 + 3);
+      }
+    });
+    washCount = made.length;
+    if (!made.length) return;
+    // the grid downlights near a washer give way to it
+    for (var i = spots.length - 1; i >= 0; i--) { var sp = spots[i]; if (made.some(function (m) { return m.level === sp.level && Math.hypot(m.p.x - sp.p.x, m.p.z - sp.p.z) < 0.7; })) spots.splice(i, 1); }
+    made.forEach(function (m) { spots.push({ p: m.p, level: m.level, wash: true }); });
+    if (spotMesh) { ceilGroup.remove(spotMesh); spotMesh.dispose(); }
+    spotMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.055, 0.055, 0.02, 16), ledMat, spots.length);
+    var mm = new THREE.Matrix4(); spots.forEach(function (s, i) { spotMesh.setMatrixAt(i, mm.makeTranslation(s.p.x, s.p.y, s.p.z)); });
+    ceilGroup.add(spotMesh);
+    var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+    // flipY canvas: v = 1 is the top row (just under the ceiling)
+    washMat = new THREE.MeshBasicMaterial({ map: washTexture(), color: 0xFFCF96, transparent: true, opacity: 0.15, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, clippingPlanes: [cutPlane], polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    washMesh = new THREE.Mesh(g, washMat); washMesh.renderOrder = 2; washMesh.frustumCulled = false;
+    ceilGroup.add(washMesh);
+  }
   var ledMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xFFD9A8, emissiveIntensity: 0.4, clippingPlanes: [cutPlane] });
   var glowMat = new THREE.MeshBasicMaterial({ color: 0xFFC98A, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false, clippingPlanes: [cutPlane] });
   var shelfMat = new THREE.MeshStandardMaterial({ color: 0xFFFFFF, roughness: 0.9, clippingPlanes: [cutPlane] });
@@ -4277,6 +4340,7 @@
         }
       });
     });
+    buildWashers(segs);
     if (!segs.length) return;
     var WD = 0.6, HD = 0.22, LIP = 0.12, GAP = 0.08, nbs = 0;
     segs.forEach(function (s) { nbs += Math.max(1, Math.floor(s.a.distanceTo(s.b) / 1.2)); });
@@ -4326,7 +4390,7 @@
     ch.concat(spots.filter(function (s) { return s.level === li; }).sort(near).slice(0, pool.length - ch.length))
       .forEach(function (s, i) {
         pool[i].position.set(s.p.x, s.p.y - (s.chand ? 0 : 0.15), s.p.z);
-        pool[i].intensity = (S.walk ? 1.3 : 0.9) * (s.chand ? 1.8 : 1); pool[i].distance = s.chand ? 9 : 7;
+        pool[i].intensity = (S.walk ? 1.6 : 0.9) * (s.chand ? 1.8 : 1); pool[i].distance = s.chand ? 9 : 8;
       });
   }
   var CEILS = [
@@ -4337,6 +4401,7 @@
   function applyCeiling() {
     var sc = CEILS.filter(function (c) { return c.id === S.ceil; })[0] || CEILS[0];
     if (spotMesh) spotMesh.visible = sc.id !== 'flat';
+    if (washMesh) { washMesh.visible = sc.id !== 'flat'; washMat.opacity = S.night ? 0.95 : 0.16; }
     coveGroup.visible = sc.id === 'cove';
     chandGroup.visible = sc.id !== 'flat';
     ledMat.emissiveIntensity = S.night ? 2.2 : 0.5;
@@ -4485,10 +4550,17 @@
       c.beginPath(); c.moveTo(d + n, 0); c.lineTo(d, n); c.stroke();
     }
   }
-  function plaster(c, n, r) { // matte emulsion over skimmed plaster: soft mottling, roller stipple
+  function plaster(c, n, r) { // limewash over skimmed plaster: cloudy mottling, crossed brush marks, fine stipple (tiles seamlessly)
     c.fillStyle = '#f7f6f3'; c.fillRect(0, 0, n, n);
-    for (var i = 0; i < 40; i++) { var gx = r() * n, gy = r() * n, g = c.createRadialGradient(gx, gy, 0, gx, gy, 40 + r() * 100);
-      g.addColorStop(0, 'rgba(' + (r() < 0.5 ? '0,0,0,.005' : '255,255,255,.015') + ')'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(0, 0, n, n); }
+    function wrap(fn) { [-n, 0, n].forEach(function (ox) { [-n, 0, n].forEach(function (oy) { fn(ox, oy); }); }); }
+    for (var i = 0; i < 46; i++) { (function (gx, gy, rad, dark, a) {
+      wrap(function (ox, oy) { var g = c.createRadialGradient(gx + ox, gy + oy, 0, gx + ox, gy + oy, rad);
+        g.addColorStop(0, dark ? 'rgba(122,104,86,' + a + ')' : 'rgba(255,255,255,' + (a * 1.4) + ')'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(gx + ox - rad, gy + oy - rad, rad * 2, rad * 2); });
+    })(r() * n, r() * n, n * (0.08 + r() * 0.22), r() < 0.45, 0.007 + r() * 0.011); }
+    for (i = 0; i < 240; i++) { (function (x, y, len, ang, w, dark) { // the brush: short arcs in every direction
+      wrap(function (ox, oy) { c.strokeStyle = dark ? 'rgba(110,95,80,.014)' : 'rgba(255,255,255,.03)'; c.lineWidth = w; c.beginPath();
+        c.arc(x + ox, y + oy, len, ang, ang + 0.9); c.stroke(); });
+    })(r() * n, r() * n, n * (0.04 + r() * 0.1), r() * Math.PI * 2, 4 + r() * 10, r() < 0.5); }
     for (i = 0; i < 16000; i++) { c.fillStyle = 'rgba(' + (r() < 0.5 ? '0,0,0,.018' : '255,255,255,.04') + ')'; c.fillRect(r() * n, r() * n, 1.4, 1.4); }
   }
   function gypsum(c, n, r) { // smooth painted gypsum board

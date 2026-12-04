@@ -307,3 +307,17 @@ User request: move towards a game feel in movement, look, controls and the map, 
 - **Lens realism** (`FINISH` pass, walk only; `live` uniform is 0 for photo export): a trace of colour fringing towards the frame edges and a fine moving film grain.
 - **Debug**: `__walk.me(yaw?)` returns, and can set, the walker's position and heading.
 - **Known, by design**: glass in the architecture does not block walking (sliding doors are often modelled as glass), so the walker can pass through a window.
+
+## Gallery lighting: wall washers, warm night, limewash (2026-12-04)
+
+User request: get closer to a reference video (a gallery-like villa at night with arcs of light on the walls), in the browser and without growing the files.
+
+- **Wall washers** (`buildWashers(segs)`, called from `buildCeilings`):
+  - Along every solid wall under a ceiling, a downlight sits 35 cm off the wall about every 1.3 m.
+  - "Solid" means a raycast hits the wall face at 0.5, 1.3 and 2.0 m high and at -0.4, 0 and +0.4 m along it, so doors, windows and openings get none.
+  - Each throws a computed arc (`washTexture()`: cone 16°–40°, inverse-square, fading towards the floor) that reaches the floor softly. No image files.
+  - All arcs are one merged additive mesh (`washMesh`, one draw call). Grid downlights within 70 cm of a washer are removed, and the washers join `spots` (`wash: true`), so the night light pool can pick them.
+  - Opacity is 0.16 by day (barely there) and 0.95 at night; hidden with the flat ceiling scheme.
+  - Counts: 130 in 4067, 85 in 4006. `__walk.washers()` returns the count.
+- **Warm night (walk mode)**: the hemisphere light is warm (`0x9A8670`, 0.13) instead of blue, exposure 1.12, and the pool lights are 1.6 within 8 m.
+- **Limewash walls** (`plaster()`): soft cloudy mottling (46 faint blobs, alpha 0.007–0.018), crossed brush arcs and fine stipple, drawn wrapped so the texture tiles without seams. A first try with stronger blobs looked like smoke stains and was toned down.
