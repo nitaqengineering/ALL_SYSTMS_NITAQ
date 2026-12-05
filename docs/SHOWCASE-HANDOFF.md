@@ -380,3 +380,23 @@ User: some rooms and some hall glass had none; make them a little see-through, i
 - `buildCurtains()` now skips a window when more window glass stands within 2.2 m behind it on the
   room side (an outer layer, logged 'outer glass layer'), and a room side whose ground is `pave`.
   4006: 20 → 19 windows; 4067: 23.
+
+## One finish (warm modern) and one ceiling (floating modern) (2026-12-05)
+
+User: four styles were too many and none looked real; keep warm modern, push it, and design one
+considered modern ceiling that suits every villa.
+- `SCHEMES` holds only `warm`; the finish and ceiling pickers are hidden (`#fins`, `#ceils`), the
+  descriptions stay. Defaults: `finish: 'warm'`, `ceil: 'cove'`, `doorWood: 'oak'` (the door picker
+  stays). Walls #E2D9CB limewash, ceilings #FAF7F2, floor marble tint #ECE7DF honed to 0.27.
+- Furniture palette `warm`: real wood (no white lacquer), brushed champagne brass #B08D57 instead
+  of matte black (pendants read as brass now), rug #8A7560.
+- Skirting (`skirtMat`) takes the wall colour 4% darker, satin.
+- Ceiling: main rooms (curtainRoom: living, majlis, dining, bedrooms; not on paving) get the 60 cm
+  band dropped 22 cm with the hidden LED slot and downlights in the band; the 1.5 m grid is removed
+  from their field (within 4.5 m of a band, on its room side), dropped Revit ceilings keep theirs.
+  Other rooms: flat with the grid.
+- The band is found by cutting every `wall`/`ext` face at each level's ceiling height (faces often
+  run past the ceiling to the parapet, and faces above window heads start high), merged into runs
+  per line. Wall washers use the same cuts (all rooms, runs of 0.5 m or more).
+- Curtains hang under the band (track 22 cm lower), like a pelmet.
+- `buildWashers` never removes a dropped ceiling's own downlight (audit suspendedCeilings).
