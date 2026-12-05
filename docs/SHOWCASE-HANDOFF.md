@@ -554,4 +554,8 @@ perimeter shadow gap with a warm glow on the top of the walls, minimal.
   - the 1.5 m downlight grid stays out of any room that got tracks; the spot mesh is built after
     `buildWashers`. Double-height voids now show a clean flat ceiling.
 - `check-showcase-present.mjs` guards all of this from coming back.
-
+- **Night glare** (user, 2026-12-05: "the night lighting glows far too much"): the 8 pooled night
+  lights were point lights 15 cm under the ceiling, and six of them landed on one room's track
+  segments 1.2 m apart, so the white ceiling burnt out. The pool is now `SpotLight`s aimed straight
+  down (60° half-angle, 81° for a chandelier), the picks are kept at least 2.2 m apart, a track
+  segment gives 0.6 of a downlight, and the wall wash is 0.55 at night (was 0.9).

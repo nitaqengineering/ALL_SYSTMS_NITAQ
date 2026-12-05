@@ -4834,7 +4834,9 @@
   }
   // Night: the downlights nearest the visitor light the space (a few real lights, reused).
   var pool = [];
-  for (var pi = 0; pi < 8; pi++) { var pl = new THREE.PointLight(0xFFD2A0, 0, 7, 2); pool.push(pl); scene.add(pl); }
+  // downlights shine down, as the real ones do: a point light just under a white ceiling lit the
+  // ceiling itself and burnt it white at night (user, 2026-12-05). A chandelier gets a wide cone.
+  for (var pi = 0; pi < 8; pi++) { var pl = new THREE.SpotLight(0xFFD2A0, 0, 7, Math.PI / 3, 0.7, 2); pool.push(pl); scene.add(pl); scene.add(pl.target); }
   var lastPick = 0;
   function nightLights(now) {
     var on = MESH && S.night && (spots.length || bandLights.length);
@@ -4844,11 +4846,21 @@
     var focus = S.walk ? W.eye : cam.t, li = S.level;
     var near = function (p, q) { return p.p.distanceToSquared(focus) - q.p.distanceToSquared(focus); };
     var ch = S.ceil === 'flat' ? [] : chandSpots.filter(function (s) { return s.level === li && s.p.distanceTo(focus) < 9; }).sort(near).slice(0, 2);
-    ch.concat(spots.concat(bandLights).filter(function (s) { return s.level === li; }).sort(near).slice(0, pool.length - ch.length))
-      .forEach(function (s, i) {
-        pool[i].position.set(s.p.x, s.p.y - (s.chand ? 0 : 0.15), s.p.z);
-        pool[i].intensity = (S.walk ? 1.6 : 0.9) * (s.chand ? 1.8 : 1); pool[i].distance = s.chand ? 9 : 8;
+    // the nearest lights, at least 2.2 m apart: the lit segments of one track sit 1.2 m apart, and six
+    // of them together burnt the living room white at night (user, 2026-12-05)
+    var picked = ch.slice();
+    spots.concat(bandLights).filter(function (s) { return s.level === li; }).sort(near).some(function (s) {
+      if (picked.length >= pool.length) return true;
+      if (!picked.some(function (q) { return q.p.distanceToSquared(s.p) < 2.2 * 2.2; })) picked.push(s);
+      return false;
+    });
+    picked.forEach(function (s, i) {
+        pool[i].position.set(s.p.x, s.p.y - (s.chand ? 0 : 0.05), s.p.z);
+        pool[i].target.position.set(s.p.x, s.p.y - 3, s.p.z); pool[i].target.updateMatrixWorld();
+        pool[i].angle = s.chand ? Math.PI * 0.45 : Math.PI / 3;
+        pool[i].intensity = (S.walk ? 1.6 : 0.9) * (s.chand ? 1.8 : s.band ? 0.6 : 1); pool[i].distance = s.chand ? 9 : 8;
       });
+    for (var k = picked.length; k < pool.length; k++) pool[k].intensity = 0;
   }
   /* One ceiling (user, 2026-12-05: the dropped band was ugly; photos of the look wanted). Main rooms
      (living, majlis, dining, bedrooms): one flat clean ceiling, a 4 cm shadow gap round its edge with
@@ -4865,7 +4877,7 @@
     coveGroup.visible = sc.id === 'cove';
     chandGroup.visible = sc.id !== 'flat';
     ledMat.emissiveIntensity = S.night ? 2.2 : 0.5;
-    glowMat.opacity = S.night ? 0.9 : 0.22;
+    glowMat.opacity = S.night ? 0.55 : 0.15; // a soft wash, not a stripe of light
     [].forEach.call($('ceils').children, function (b) { b.classList.toggle('on', b.dataset.id === sc.id); });
     $('ceilNote').textContent = S.lang === 'ar' ? sc.arD : sc.enD;
   }
