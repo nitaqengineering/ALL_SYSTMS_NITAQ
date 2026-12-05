@@ -5454,7 +5454,7 @@
   }
   var ROUGHNESS_VARIATION = { fabric: 0.24, boucle: 0.24, wood: 0.08, woodV: 0.08 }; // oiled oak: an even satin (was 0.20)
   // relief (metres over the texture's range) and grazing sheen per texture: see triplanar
-  var RELIEF = { fabric: [0.0035, 0.35], boucle: [0.006, 0.3], leather: [0.0015, 0.12], wood: [0.0003, 0], woodV: [0.0003, 0], travertine: [0.0012, 0], rug: [0.004, 0.25], grass: [0.004, 0], interlock: [0.0025, 0], ripple: [0.012, 0] }; // water: a faint texture (no spots on the surface), the swells carried by the relief
+  var RELIEF = { fabric: [0.0015, 0.35], boucle: [0.0035, 0.3], leather: [0.0008, 0.12], wood: [0.0003, 0], woodV: [0.0003, 0], travertine: [0.0012, 0], rug: [0.004, 0.25], grass: [0.004, 0], interlock: [0.0025, 0], ripple: [0.012, 0] }; // water: a faint texture (no spots on the surface), the swells carried by the relief
   function makeMaterial(p, smooth) {
     var mat = new THREE.MeshStandardMaterial({ color: p.color, roughness: p.rough, metalness: p.metal, flatShading: !smooth,
       envMapIntensity: p.metal ? 1 : 0.7, side: THREE.FrontSide, clippingPlanes: [cutPlane], clipShadows: true });
@@ -5470,7 +5470,7 @@
   var HONEY_OAK = { color: '#8C5C30', rough: 0.42, scale: 0.5 }; // golden honey oak, satin oil (user 2026-12-06: doors to match the project; Codex door study + Gemini reference). Was #5C2C10: mahogany in shade, orange in the sun (r128 reads the hex as linear); before that #A67246
   var PALETTES = {
     classic: { fabL: '#EFE8DC', fabM: '#CDBFA8', fabD: '#6B5A4A', accent: '#7A5C3A', metal: '#B8955A', rug: '#5F5245' },
-    warm: { fabL: '#EDE6D9', fabM: '#C4B9A8', boucle: '#F3EEE6', fabD: '#6E5747', accent: '#B0674B', metal: '#B89C70', metalRough: 0.4, rug: '#8A7560', wood: true },
+    warm: { fabL: '#EDE6D9', fabM: '#C4B9A8', boucle: '#F3EEE6', fabD: '#6E5747', accent: '#A99B89', metal: '#B89C70', metalRough: 0.4, rug: '#8A7560', wood: true },
     calm: { fabL: '#E9E7E3', fabM: '#B9B6B0', fabD: '#55565A', accent: '#22324A', metal: '#B8BABC', rug: '#55524E' }
   };
   function paletteFor(p, pal) {
@@ -5863,7 +5863,7 @@
     if (seatCushionCache.has(key)) return seatCushionCache.get(key);
     // The welt and slightly crowned top are part of the cushion surface.
     var profile = [[-0.075, 0.032], [-0.063, 0.013], [-0.042, 0.004], [0.028, 0.003],
-      [0.038, 0.004], [0.044, 0], [0.051, 0.005], [0.063, 0.015], [0.074, 0.033], [0.081, 0.065]];
+      [0.038, 0.004], [0.044, 0], [0.051, 0.005], [0.063, 0.015], [0.074, 0.033], [0.088, 0.065]];
     var pos = [], faces = [], perRing = 28, radius = Math.min(0.062, w * 0.22, d * 0.22);
     profile.forEach(function (p) {
       var hw = w / 2 - p[1], hd = d / 2 - p[1], r = Math.min(radius, hw, hd);
@@ -5876,7 +5876,7 @@
       }
     });
     var top = (profile.length - 1) * perRing, bottomCenter = pos.length / 3;
-    pos.push(0, profile[0][0], 0, 0, 0.086, 0);
+    pos.push(0, profile[0][0], 0, 0, 0.098, 0); // a filled crown (was 5 mm over the last ring)
     for (var i = 0; i < perRing; i++) {
       var next = (i + 1) % perRing;
       faces.push(bottomCenter, i, next, bottomCenter + 1, top + next, top + i);
@@ -5981,7 +5981,7 @@
     opt = opt || {};
     var r = F.r;
     var seatH = Math.min(Math.max(F.seatH, 0.4), 0.46), BK = opt.soft ? 0.24 : 0.2, AW = opt.soft ? 0.2 : 0.13;
-    var fab = opt.fab || mt.cushion, legH = opt.legs ? 0.12 : 0.05, baseTop = seatH - 0.15, rad = opt.soft ? 0.06 : 0.025;
+    var fab = opt.fab || mt.cushion, legH = opt.legs ? 0.12 : 0.05, baseTop = seatH - 0.15, rad = opt.soft ? 0.06 : 0.045;
     var base = seatBaseRects(F);
     if (!base.length) return false;
     var audit = /[?&]debug(&|$)/.test(location.search) ? { frame: F, base: base, cushions: [] } : null;
@@ -5996,7 +5996,7 @@
     });
     var s = innerRect(F, BK, AW);
     seatCells(F, s, 0.95, 0.9).forEach(function (q) { // crowned seat cushions with a piped top edge
-      var cw = q.u1 - q.u0 - 0.012, cd = q.v1 - q.v0 - 0.012, cx = (q.u0 + q.u1) / 2, cz = (q.v0 + q.v1) / 2;
+      var cw = q.u1 - q.u0 - 0.008, cd = q.v1 - q.v0 - 0.008, cx = (q.u0 + q.u1) / 2, cz = (q.v0 + q.v1) / 2;
       if (cw < 0.18 || cd < 0.18) return;
       var mesh = put(G, sewnSeatGeo(cw, cd), fab, cx, baseTop + 0.075, cz);
       if (audit) audit.cushions.push({ mesh: mesh, w: cw, d: cd });
@@ -6053,7 +6053,7 @@
       armTop = Math.min(Math.max(F.sides[sd].maxh, seatH + 0.16), seatH + 0.24);
       F.backs.forEach(function (o) { if ((o < 2) === (sd < 2)) return; if (o === 0 || o === 2) a0 += BK - 0.02; else a1 -= BK - 0.02; });
       var fr = sideRect(r, sd, 0, AW, a0, a1);
-      put(G, puffyGeo(fr.du, armTop - legH, fr.dv, opt.soft ? 0.09 : 0.03, opt.soft ? 0.02 : 0.004, 0.012, opt.soft ? 0.02 : 0.004), fab, fr.u, legH + (armTop - legH) / 2, fr.v);
+      put(G, puffyGeo(fr.du, armTop - legH, fr.dv, opt.soft ? 0.09 : 0.055, opt.soft ? 0.02 : 0.006, 0.012, opt.soft ? 0.02 : 0.006), fab, fr.u, legH + (armTop - legH) / 2, fr.v);
       if (k || opt.noThrow) return; // a knitted throw folded over the first arm
       var mid = (a0 + a1) / 2 + 0.05, t1 = sideRect(r, sd, -0.015, AW + 0.03, mid - 0.2, mid + 0.2), t2 = sideRect(r, sd, -0.016, 0.014, mid - 0.2, mid + 0.2);
       put(G, rboxGeo(t1.du, 0.025, t1.dv, 0.01), opt.throwMat || mt.throwKnit, t1.u, armTop + 0.012, t1.v);
@@ -6122,10 +6122,10 @@
     mats.forEach(function (q) { // piped seat mattresses
       var w = q.u1 - q.u0 - 0.012, d = q.v1 - q.v0 - 0.012, h = seatTop - plH, x = (q.u0 + q.u1) / 2, z = (q.v0 + q.v1) / 2;
       put(G, puffyGeo(w, h, d, 0.035, 0.008, 0.022, 0.008), mt.majSeat || mt.cushion, x, plH + h / 2, z);
-      var y = seatTop - 0.018, pg = function (len) { return new THREE.CylinderGeometry(0.0065, 0.0065, len, 8); };
+      var y = seatTop - 0.018, pg = function (len) { return new THREE.CylinderGeometry(0.0035, 0.0035, len, 8); }; // a sewn welt, not a rail
       [-1, 1].forEach(function (sg) {
-        var a = put(G, pg(w - 0.05), mt.brass || mt.pipe, x, y, z + sg * (d / 2 - 0.012)); a.rotation.z = Math.PI / 2;
-        var b = put(G, pg(d - 0.05), mt.brass || mt.pipe, x + sg * (w / 2 - 0.012), y, z); b.rotation.x = Math.PI / 2;
+        var a = put(G, pg(w - 0.05), mt.majBack || mt.pipe, x, y, z + sg * (d / 2 - 0.012)); a.rotation.z = Math.PI / 2;
+        var b = put(G, pg(d - 0.05), mt.majBack || mt.pipe, x + sg * (w / 2 - 0.012), y, z); b.rotation.x = Math.PI / 2;
       });
     });
     F.backs.forEach(function (sd) {
@@ -6327,7 +6327,7 @@
     (style === 'majlis' ? rugPersian : rugModern)(c, W, H, rr);
     for (var i = 0; i < W * H / 22; i++) { c.fillStyle = rr() < 0.5 ? 'rgba(0,0,0,.05)' : 'rgba(255,255,255,.05)'; c.fillRect(rr() * W, rr() * H, 1.6, 1.6); } // wool pile
     var t = new THREE.CanvasTexture(cvs); t.encoding = THREE.sRGBEncoding; t.anisotropy = renderer.capabilities.getMaxAnisotropy();
-    return (rugMats[key] = new THREE.MeshStandardMaterial({ map: t, bumpMap: t, bumpScale: 0.006, roughness: 1, envMapIntensity: 0.3, clippingPlanes: [cutPlane] }));
+    return (rugMats[key] = new THREE.MeshStandardMaterial({ map: t, bumpMap: t, bumpScale: 0.0015, roughness: 1, envMapIntensity: 0.3, clippingPlanes: [cutPlane] }));
   }
   function rugModern(c, W, H, r) { // plain hand-tufted wool with a quiet tonal border
     c.fillStyle = '#E4DDD1'; c.fillRect(0, 0, W, H);
@@ -6400,23 +6400,25 @@
     b.lemon = rmat('fruit', 0.6, '#D9A51F', 0.5);
     b.chairUph = rmat('upholstery', 0.82, '#DCD2C3', 0.97, 'fabric', 0.1); // oatmeal woven fabric
     b.oakLeg = woodMaterial(true);
-    // living sofa: warm greige linen, cream boucle, terracotta and olive accents, charcoal knit
-    b.sofaFab = rmat('sofa', 0.7, '#AEA090', 0.96, 'fabric', 0.09);
-    b.pilCream = rmat('pillowC', 0.9, '#EFE9DE', 0.97, 'boucle', 0.18);
-    b.pilRust = rmat('pillowR', 0.45, '#97593F', 0.95, 'fabric', 0.1);
-    b.pilOlive = rmat('pillowO', 0.4, '#6F7352', 0.95, 'fabric', 0.1);
-    b.knitDark = rmat('throwD', 0.25, '#4B4641', 0.97, 'boucle', 0.12);
-    // bedrooms: taupe upholstery, an accent per room (terracotta / olive / NITAQ navy)
-    b.bedUph = rmat('bedUph', 0.5, '#8C7A68', 0.95, 'fabric', 0.1);
-    b.runR = rmat('runR', 0.3, '#7A432D', 0.95, 'fabric', 0.1); b.runO = rmat('runO', 0.3, '#565C3E', 0.95, 'fabric', 0.1); b.runN = rmat('runN', 0.2, '#242E3D', 0.95, 'fabric', 0.1);
-    b.accNavy = rmat('pillowN', 0.25, '#2F3A4B', 0.95, 'fabric', 0.1);
+    // living sofa: greige linen, ivory boucle, taupe and camel-grey cushions, a taupe knit: tone on
+    // tone like the reference (was terracotta and olive, a charcoal knit: stray colours, Codex
+    // furniture review + Gemini reference, user 2026-12-06)
+    b.sofaFab = rmat('sofa', 0.7, '#C4B9A8', 0.94, 'fabric', 0.09);
+    b.pilCream = rmat('pillowC', 0.9, '#F3EEE6', 0.97, 'boucle', 0.18);
+    b.pilRust = rmat('pillowR', 0.45, '#A99B89', 0.95, 'fabric', 0.1);
+    b.pilOlive = rmat('pillowO', 0.4, '#918778', 0.95, 'fabric', 0.1);
+    b.knitDark = rmat('throwD', 0.25, '#918778', 0.97, 'boucle', 0.12);
+    // bedrooms: taupe upholstery, ivory bedding, a taupe runner and cushion (was terracotta / olive / navy per room)
+    b.bedUph = rmat('bedUph', 0.5, '#A99B89', 0.94, 'fabric', 0.1);
+    b.runR = rmat('runR', 0.3, '#918778', 0.97, 'fabric', 0.12); b.runO = b.runR; b.runN = b.runR;
+    b.accNavy = rmat('pillowN', 0.25, '#A99B89', 0.95, 'fabric', 0.1);
     // majlis, tone on tone with the room (walnut tables, oak panelling, warm walls): ivory linen
     // seats, mocha velvet backs and bolsters, brass piping, ivory boucle and soft camel cushions.
     // No navy: in this palette it read as a stray, eye-catching colour.
-    b.creamLacq = rmat('creamL', 0.9, '#EFE9DE', 0.16); // cream gloss lacquer
-    b.majSeat = rmat('majSeat', 0.78, '#D8CDBB', 0.92, 'fabric', 0.09);
-    b.majBack = rmat('majBack', 0.42, '#8F7A64', 0.8, 'fabric', 0.09);
-    b.majCamel = rmat('majCamel', 0.55, '#B8956C', 0.92, 'fabric', 0.1);
+    b.creamLacq = rmat('creamL', 0.9, '#EDE6D9', 0.3); // cream satin lacquer (was 0.16: plastic)
+    b.majSeat = rmat('majSeat', 0.78, '#EDE6D9', 0.94, 'fabric', 0.09);
+    b.majBack = rmat('majBack', 0.42, '#A99B89', 0.94, 'fabric', 0.1);
+    b.majCamel = rmat('majCamel', 0.55, '#C4B9A8', 0.94, 'fabric', 0.1);
     return b;
   }
   function glowMatBed() {
@@ -6459,10 +6461,10 @@
       return m2;
     }
     G.userData.headSide = head;
-    var baseH = 0.32, mTop = baseH + 0.2, uph = mt.bedUph || mt.boucle, accI = (bedSeq++) % 3, acc = mt.pilRust ? [mt.pilRust, mt.pilOlive, mt.accNavy][accI] : mt.throwKnit, run = mt.runR ? [mt.runR, mt.runO, mt.runN][accI] : mt.throwKnit;
+    var baseH = 0.32, mTop = baseH + 0.24, uph = mt.bedUph || mt.boucle, accI = (bedSeq++) % 3, acc = mt.pilRust ? [mt.pilRust, mt.pilOlive, mt.accNavy][accI] : mt.throwKnit, run = mt.runR ? [mt.runR, mt.runO, mt.runN][accI] : mt.throwKnit;
     put(body, rboxGeo(wAxisU ? W - 0.1 : L - 0.2, 0.04, wAxisU ? L - 0.2 : W - 0.1, 0.01), mt.walnut || mt.plinth, at(W / 2, L / 2)[0], 0.02, at(W / 2, L / 2)[1]);
     bx(W + 0.16, baseH, L + 0.04, W / 2, 0.04 + baseH / 2, L / 2 + 0.06, uph, 0, 0.13); // rounded upholstered base
-    bx(W - 0.02, 0.2, L - 0.16, W / 2, baseH + 0.1, 0.14 + (L - 0.16) / 2, mt.linen, 0, 0.06);
+    bx(W - 0.02, 0.2, L - 0.16, W / 2, baseH + 0.04 + 0.1, 0.14 + (L - 0.16) / 2, mt.linen, 0, 0.06); // on the base's top at 0.36 (was sunk 4 cm)
     var duvL = (L - 0.16) * 0.74, dz = L - 0.02 - duvL / 2;
     bx(W + 0.06, 0.06, duvL, W / 2, mTop + 0.03, dz, mt.cushion, 0, 0.03);
     [-1, 1].forEach(function (sd) { bx(0.025, 0.24, duvL, W / 2 + sd * (W / 2 + 0.04), mTop - 0.09, dz, mt.cushion, 0, 0.012); }); // duvet drop
@@ -6471,7 +6473,7 @@
     [-1, 1].forEach(function (sd) { bx(0.03, 0.32, 0.55, W / 2 + sd * (W / 2 + 0.11), mTop - 0.08, L - 0.45, run, 0, 0.014); });
     var np = W > 1.3 ? 2 : 1, pw = (W - 0.1) / np;
     for (var k = 0; k < np; k++) bx(pw - 0.03, 0.5, 0.16, 0.05 + pw * (k + 0.5), mTop + 0.24, 0.13, uph, 0.18, 0.07); // euro shams against the headboard
-    for (k = 0; k < np; k++) bx(pw - 0.06, 0.34, 0.16, 0.05 + pw * (k + 0.5), mTop + 0.16, 0.3, mt.linen, 0.28, 0.07); // sleeping pillows
+    for (k = 0; k < np; k++) bx(pw - 0.06, 0.13, 0.4, 0.05 + pw * (k + 0.5), mTop + 0.1, 0.42, mt.linen, 0.08, 0.06); // sleeping pillows lying on the mattress (were standing up)
     if (W > 1.3) bx(0.55, 0.26, 0.13, W / 2, mTop + 0.14, 0.45, acc, 0.2, 0.06); // lumbar
     var hbTop = Math.max(best, 1.05), hbH = hbTop - 0.12;
     bx(W + 0.12, hbH, 0.07, W / 2, 0.12 + hbH / 2, -0.015, uph, 0, 0.03); // backing panel
@@ -6542,7 +6544,7 @@
     var oak = mt.walnutH || mt.wood;
     if (lo <= 0.62) { // side table, catalogue NQ-FUR-005: a stone disc on a slim central pedestal
       var R = sh / 2, tt = 0.045;
-      put(T, new THREE.CylinderGeometry(R, R, tt, 48), mt.travertine, cu, topH - tt / 2, cv);
+      put(T, new THREE.CylinderGeometry(R, R, tt, 48), mt.calacatta || mt.travertine, cu, topH - tt / 2, cv);
       put(T, new THREE.CylinderGeometry(R * 0.32, R * 0.36, topH - tt, 32), oak, cu, (topH - tt) / 2, cv);
       return;
     }
@@ -6551,10 +6553,10 @@
        its width, looked massive (the user, 2026-11-30) */
     var t = 0.04, tb = topH - t;
     if (round || lo / sh < 1.15) {
-      put(T, new THREE.CylinderGeometry(0.5, 0.5, t, 72), mt.travertine, cu, topH - t / 2, cv).scale.set(du, 1, dv);
+      put(T, new THREE.CylinderGeometry(0.5, 0.5, t, 72), mt.calacatta || mt.travertine, cu, topH - t / 2, cv).scale.set(du, 1, dv);
       put(T, new THREE.CylinderGeometry(0.5, 0.5, tb, 48), oak, cu, tb / 2, cv).scale.set(du * 0.4, 1, dv * 0.4);
     } else { // a rectangle stays a rectangle (the plan's shape), with soft corners
-      put(T, rboxGeo(du, t, dv, Math.min(0.06, sh * 0.1)), mt.travertine, cu, topH - t / 2, cv);
+      put(T, rboxGeo(du, t, dv, Math.min(0.06, sh * 0.1)), mt.calacatta || mt.travertine, cu, topH - t / 2, cv);
       put(T, rboxGeo(du * 0.45, tb, dv * 0.45, 0.02), oak, cu, tb / 2, cv);
     }
     if (mt.noDecor) return; // a nesting table under another one
@@ -8072,10 +8074,16 @@
       // own kinds (libFabric, libBoucle): the finish schemes recolour the old pieces' 'fabric', never a catalogue piece's board colour
       // the board colours are sRGB (picked off the renders): linear here, or every fabric renders near white; soft goods and
       // stone a shade deeper again, since the house is lit by its lights and its sky together and would wash them out
-      var f = asset.finishes[role], k = f.kind + f.color + f.rough, deep = LIB_DEPTH[f.kind] || 1;
+      var f = asset.finishes[role];
+      // the house's calm palette over the board colours (Codex furniture review + Gemini reference, user 2026-12-06):
+      // a bed's cover is ivory linen, not a taupe slab; every metal is the champagne brass; lacquer is satin
+      if (asset.type === 'bed' && role === 'cushion') f = { kind: 'fabric', color: '#E8E0D3', rough: 0.97 };
+      else if (f.kind === 'metal') f = { kind: 'metal', color: '#B89C70', rough: 0.4 };
+      else if (f.kind === 'lacquer') f = { kind: 'lacquer', color: f.color, rough: Math.max(f.rough, 0.3) };
+      var k = f.kind + f.color + f.rough, deep = LIB_DEPTH[f.kind] || 1;
       var c = '#' + new THREE.Color(f.color).convertSRGBToLinear().multiplyScalar(deep).getHexString();
       out[role] = finishCache[k] || (finishCache[k] = f.kind === 'wood' ? woodMaterial(true) // the house's one honey oak (the user's choice), as on every other piece
-        : f.kind === 'metal' ? rmat('brassD', 0.5, c, f.rough, null, 1, 0.9)
+        : f.kind === 'metal' ? rmat('brassD', 0.5, '#B89C70', f.rough, null, 1, 1) // linear as given, like M().metal
         : f.kind === 'stone' ? rmat('stone', 0.8, c, f.rough, 'travertine', 0.7)
         : f.kind === 'marble' ? rmat('stoneTop', 0.93, c, f.rough, 'calacatta', 1.8)
         : f.kind === 'lacquer' ? rmat('creamL', 0.9, c, f.rough)

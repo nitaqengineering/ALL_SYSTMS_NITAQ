@@ -732,3 +732,22 @@ door renders against the Gemini boards; Gemini made a reference hallway (office 
 - Hardware: M().metal champagne brass #B89C70, metalness 1, roughness 0.4; opaque metal parts of a
   leaf (the glazed double door's strips) use the same brass.
 - Darker alternative if the client wants it: '#60452C' with everything else the same.
+
+## Furniture review (2026-12-06)
+
+User: have GPT review the furniture too, then apply. Codex reviewed ten furniture renders of 4006
+against a Gemini living-room reference (office folder `assets/images/furniture-ref-living.jpg`,
+`sheet-furniture-before.jpg` / `sheet-furniture-after.jpg`, `beds-after.jpg`). Applied:
+- One tone-on-tone palette (linear hex): sofa #C4B9A8, cream/boucle pillows #F3EEE6, the old rust
+  and olive pillows #A99B89 / #918778, knit throw #918778, bed upholstery #A99B89, one taupe runner
+  #918778 for every bedroom (runO/runN alias runR), lumbar #A99B89; majlis seat #EDE6D9, back
+  #A99B89, camel #C4B9A8; warm palette accent #A99B89. Cream lacquer roughness 0.3.
+- Relief: fabric 0.0015, boucle 0.0035, leather 0.0008 (were 0.0035 / 0.006 / 0.0015).
+- Sofa: seat crown 0.098 / last ring 0.088, cushion gaps 8 mm, tailored base radius 0.045, arm
+  radius 0.055; majlis piping a 3.5 mm fabric welt in the back colour (was a brass rail).
+- Beds: mattress on the base (was sunk 4 cm), mTop = base + 0.24, sleeping pillows lie down.
+  Library beds (catalog 'cushion' role) render as ivory linen #E8E0D3; every library metal is the
+  champagne brass (metalness 1); library lacquer at least 0.3 rough. catalog.json is untouched
+  (the override is in libMaterials).
+- Coffee and side tables: calacatta tops (were beige travertine). Rug bumpScale 0.0015.
+- Not done (open): a draped duvet mesh, the TV sideboard's proportions, rug fringe length.
