@@ -398,7 +398,7 @@ considered modern ceiling that suits every villa.
 - The band is found by cutting every `wall`/`ext` face at each level's ceiling height (faces often
   run past the ceiling to the parapet, and faces above window heads start high), merged into runs
   per line. Wall washers use the same cuts (all rooms, runs of 0.5 m or more).
-- Curtains hang under the band (track 22 cm lower), like a pelmet.
+- Curtains hang under the band (track 22 cm lower), like a pelmet. **Superseded below: the band is gone.**
 - `buildWashers` never removes a dropped ceiling's own downlight (audit suspendedCeilings).
 
 ## GPT review fixes (2026-12-05)
@@ -516,3 +516,42 @@ migration on the showcase project.
 
 `check-showcase-cloud.mjs` now also covers: versions kept and pruned to 10, `?ver`, notes written,
 read and answered, and bad notes refused.
+
+## Majlis TV, wardrobes, dressing ceilings, the minimal ceiling (2026-12-05)
+
+User: cushions under the majlis TV; wardrobes lower than the doors (at least 2.80 m); a dropped
+ceiling in the dressing rooms like the baths and kitchens; the band ceilings were ugly. They sent
+photos of the look wanted: flat white ceiling, slim black linear tracks with lit segments, a
+perimeter shadow gap with a warm glow on the top of the walls, minimal.
+
+- **No seat under a TV** (`seatMajlis`, `tvAboveCell`): Revit merges a wall TV into one black mesh,
+  so it is found by looking. From each mattress cell, at 1.3 and 1.7 m, towards each side within
+  reach, a near-black (HSL l < 0.1, opaque) furniture/wall surface means a TV: that cell and the back
+  cushions along it are dropped. 4006 majlis: the TV wall is clear, the side runs stay.
+- **Dressing rooms** (`DRESS_RE`, `DRESS_H = 2.8`): `buildFalseCeilings` also takes rooms named
+  dress / closet / wardrobe / ملابس, at fy + 2.80 (not originalY − 0.8). Label-only dressing rooms
+  (4067 "F. Dress") come from `planZones` (`dressZones()`); a label whose space never closes
+  ("M. Dress", open to the bedroom) gets a 1.8 m square around it for wardrobes only, no ceiling.
+  The audit's suspended-ceiling check now compares against each ceiling's own `finishedY`.
+- **Wardrobes** (`raiseWardrobes`, after `buildFalseCeilings`): in dressing rooms and bedrooms,
+  upward furniture faces 1.5 m up or more inside the room are welded into pieces per mesh and
+  height; a piece of 0.25 m² or more, deep (area/perimeter ≥ 0.12, so door leaves and headboards
+  stay out) and against a wall is extruded up to the dressing ceiling (else 2.80 m, never into a
+  ceiling) in the unit's own material (shared, so the finish, night and section cut follow), with
+  a 12 mm dark reveal at the joint and door joints about every 55 cm. Group `raisedWardrobes`
+  under `meshGroups.furn`; `__walk.wardrobes()` lists them (4006: 13, 4067: 14).
+- **The ceiling** (`buildCeilings`, still `S.ceil = 'cove'`): the 60 cm band, lip, LED slot and band
+  spots are gone, and so are `enclosedAt`, `nearBand`, `mainRoomAt`, `glowTexture` and the curtains'
+  22 cm pelmet drop. Main rooms (living, majlis, dining, bedroom; Revit rooms, and label-only ones
+  from `planZones`) are taken from their outline:
+  - perimeter: along each outline edge, 12 cm in, wherever the plain ceiling is overhead and a wall
+    or glass stands within 35 cm at ceiling height (an open side gets nothing): a 4 cm dark shadow gap
+    (`trackMat`), a warm LED in it and a 75 cm wash down the wall (`washTexture`, additive);
+  - linear tracks along the room's longest edge, one centred under 3.6 m wide, two at a quarter of the
+    width (at least 80 cm in) from 3.6 m, 55 cm short of the end walls, kept 50 cm off walls and on
+    one ceiling height: a black 3.5 cm track with 60 cm lit segments every 1.2 m. Each lit segment is
+    a night-light candidate (`bandLights`).
+  - the 1.5 m downlight grid stays out of any room that got tracks; the spot mesh is built after
+    `buildWashers`. Double-height voids now show a clean flat ceiling.
+- `check-showcase-present.mjs` guards all of this from coming back.
+

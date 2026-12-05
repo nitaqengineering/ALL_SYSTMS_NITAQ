@@ -29,6 +29,14 @@ for (const fn of ['function viewState()', 'function applyView(str)', 'function t
 assert.ok(/renderWalkCtl\(\); presentUI\(\);/.test(js), 'renderUI ends with presentUI');
 assert.ok(js.includes("searchParams.set('at'"), 'the share link carries the view');
 assert.ok(!/location\.href\.replace\(\/\[\?&\]debug/.test(js), 'the old view-less share handler is gone');
+// the interior fixes the user asked for on 2026-12-05 stay in: no seat under a wall TV, wardrobes
+// carried up to 2.80 m under a dressing room's dropped ceiling, the flat ceiling with a shadow gap
+// and linear tracks instead of the dropped band
+assert.ok(js.includes('function tvAboveCell(') && /underTV\(sd, rc\[0\], rc\[1\]\)/.test(js), 'majlis seats skip the TV wall');
+assert.ok(/DRESS_H = 2\.8/.test(js) && js.includes('function raiseWardrobes()') && /raiseWardrobes\(\);/.test(js), 'wardrobes raised to 2.80');
+assert.ok(/var finishedY = dress \? fy \+ DRESS_H/.test(js), 'dressing rooms get a dropped ceiling at 2.80');
+assert.ok(!/var WD = 0\.6, HD = 0\.22/.test(js) && !js.includes("cy -= 0.22"), 'the dropped band and its pelmet are gone');
+assert.ok(js.includes('ceilingTracks = tracks.length') && js.includes('function washTexture()'), 'linear tracks and the wall wash are built');
 // both languages carry every new string
 const block = (lang) => js.slice(js.indexOf(`    ${lang}: { k:`), js.indexOf(lang === 'ar' ? '    en: { k:' : '  var FLOOR'));
 for (const k of ['tour', 'measure', 'note', 'notes', 'noteSend', 'versions', 'copied', 'glLost', 'reload'])
@@ -73,4 +81,4 @@ try {
   rmSync(dir, {recursive: true, force: true});
 }
 
-console.log('PASS showcase presentation: every viewer id exists in the page; tour, shared view, measuring, notes and versions wired in both languages; Revit room types win, the office roomTypes and tour pass through the build; the pre-publish check stops empty, oversized and too-heavy villas and warns on unnamed ones');
+console.log('PASS showcase presentation: every viewer id exists in the page; no majlis seat under a TV, wardrobes to 2.80 m, the minimal ceiling; tour, shared view, measuring, notes and versions wired in both languages; Revit room types win, the office roomTypes and tour pass through the build; the pre-publish check stops empty, oversized and too-heavy villas and warns on unnamed ones');

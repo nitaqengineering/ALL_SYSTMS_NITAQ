@@ -1476,7 +1476,7 @@
     out.suspendedCeilings = { rooms: suspendedCeilings.length, bad: [] };
     suspendedCeilings.forEach(function (c, i) {
       var y = c.mesh.getWorldPosition(new THREE.Vector3()).y;
-      if (Math.abs(c.originalY - y - CEILING_DROP) > 0.001 ||
+      if (Math.abs(c.finishedY - y) > 0.001 ||
           (spotMesh && !spots.some(function (s) { return s.ceiling === c.mesh && Math.abs(s.p.y + 0.012 - y) < 0.001; }))) out.suspendedCeilings.bad.push(i);
     });
     out.floorZones = auditFloorZones();
@@ -1519,7 +1519,7 @@
     out.ok = Object.keys(out).every(function (key) { return !out[key].bad || !out[key].bad.length; });
     return out;
   }
-  if (/[?&]debug(&|$)/.test(location.search)) window.__walk = { audit: audit, planSkipped: function () { return planSkipped; }, idless: function () { return idlessLog; }, idlessMap: function (i) { var m = idlessLog[i].map; if (!m) return null; var rows = []; for (var j = 0; j < m.nv; j += 3) { var s = ""; for (var k = 0; k < m.nu; k += 3) { var h = m.H[k * m.nv + j]; s += h > 0.9 ? "#" : h > 0.6 ? "B" : h > 0.3 ? "s" : h > 0.02 ? "." : " "; } rows.push(s); } return rows.join("|"); }, rugs: function () { return rugLog; }, planTry: function (pid) { var e = planSkippedF.filter(function (x) { return x.pid === pid; })[0]; if (!e) return "none"; try { var p = planLiving(e.F); return p ? { s: p.s, c: p.c, Ls: p.Ls, dF: p.dF } : null; } catch (err) { return String(err) + " " + err.stack; } }, planSkippedF: function () { return planSkippedF.map(function (e) { return { pid: e.pid, R: e.F.R, blocked: e.F.blocked.filter(function (b) { return !b.keep; }), kept: e.F.blocked.filter(function (b) { return b.keep; }).length, sides: e.F.sides.map(function (sd) { return { a0: sd.a0, a1: sd.a1, k: sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join("") }; }) }; }); }, planGeo: function () { return { under: underCut.size, fixed: planCuts && planCuts.fixed.length, geo: planLooseGeo.map(function (e) { return [e.g.attributes.position.count, e.removed, e.g.index === e.cut, !!e.orig]; }) }; }, plan: function () { return planRooms.map(function (p) { return { name: p.name, level: p.level, R: p.F.R, O: [p.F.O.x + CX, -p.F.O.z + CY], A: [p.F.A.x, -p.F.A.z], y: p.F.y, sides: p.F.sides.map(function (sd) { return sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join(""); }), loose: p.loose, blocked: p.F.blocked, bed: p.plan.s != null ? { s: p.plan.s, c: p.plan.c, W: p.plan.W, stands: p.plan.stands } : null, hidden: p.hidden.length }; }); }, dining: function () { return diningDbg; }, chairs: function () { return chairLog.map(function (c) { var e = c.G.matrix.elements, p = new THREE.Vector3(c.u, 0, c.v).applyMatrix4(c.G.matrix), d = new THREE.Vector3(c.fu, 0, c.fv).transformDirection(c.G.matrix); return { elem: c.G.userData.elem, kind: c.G.userData.kind, x: +p.x.toFixed(2), z: +p.z.toFixed(2), fx: +d.x.toFixed(2), fz: +d.z.toFixed(2) }; }); }, W: W, mask: function (x, z, li) { var Z = zoneUniforms(), cv = Z.zoneMask.value.image, N = cv.height, px = Math.floor((x - Z.zoneB.value.x) / Z.zoneB.value.z * N + li * N), pz = Math.floor((z - Z.zoneB.value.y) / Z.zoneB.value.z * N); var d = cv.getContext('2d').getImageData(px, pz, 1, 1).data; return [d[0], d[1], d[2]]; }, wash: function () { return washSpots; }, vanities: function () { return vanityLog; }, sanitary: function () { return sanitaryLog; }, sanitarySkip: function () { return sanitarySkip; }, kitchenFromLabel: function () { return kitchenFromLabel; }, washers: function () { return washCount; }, curtains: function () { return curtainLog; }, curtainProbe: function (px, py, lvl, ax, az) { return curtainProbe && curtainProbe(px, py, lvl, ax, az); }, roomInfo: function (px, py, lvl) { var L = D.levels.filter(function (l) { return l.id === lvl; })[0], rm = allRooms(L).filter(function (r) { return inPoly(px, py, r.poly); })[0], best = null, bd = 1e9; (L.notes || []).forEach(function (n) { var d = (n.x - px) * (n.x - px) + (n.y - py) * (n.y - py); if (d < bd) { bd = d; best = n; } }); return { room: rm ? rm.type + '/' + rm.name : null, label: best ? best.name + '/' + (best.nameAr || '') + ' @' + Math.sqrt(bd).toFixed(1) : null }; }, me: function (yaw) { if (yaw != null) { W.yaw = W.vy = yaw; } return { x: W.pos.x, z: W.pos.z, y: W.floor, yaw: W.yaw, eye: W.eye.y }; }, probeAt: function (eye, at, nx, ny) { camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); hit.setFromCamera(new THREE.Vector2(nx, ny), camera); hit.near = 0; hit.far = 80; var h = hit.intersectObjects(scene.children, true).filter(function (x) { return x.object.isMesh && x.object.visible; })[0]; if (!h) return null; var b = h.object.userData.bk, lk = b && lookOf(b), o = h.object, g = ''; while (o) { for (var k in meshGroups) if (meshGroups[k] === o) g = k; o = o.parent; } return { grp: g, look: lk ? lk.name : null, li: b ? b.look : null, rev: b ? b.color : null, col: h.object.material.color ? '#' + h.object.material.color.getHexString() : null, kind: h.object.material.userData && h.object.material.userData.kind, n: [h.face.normal.x, h.face.normal.y, h.face.normal.z].map(function (v) { return +v.toFixed(2); }), y: +h.point.y.toFixed(2), d: +h.distance.toFixed(2) }; }, stepAt: function (x, z) { return stepAt(x, z); }, unpack: function (b) { return unpackModel(b); }, blockedAt: blockedAt, floorAt: floorAt, solids: function () { return solids; }, doors: function () { return leafPivots; }, place: function (x, z) { return placeWalker(x, z); }, scene: scene, groups: meshGroups, cx: CX, cy: CY, orbit: function (x, y, h, r, th, ph) { goal.t.copy(P(x, y, h)); goal.r = r; goal.th = th; goal.ph = ph; }, frame: function (eye, at) { if (S.walk !== lastWalkL && meshReady) { lastWalkL = S.walk; applyNight(); } if (sky) sky.visible = S.walk; mirrorGroup.visible = S.walk; renderer.setSize(1200, 800, false); camera.aspect = 1.5; applyLens(); sizeAO(); renderer.shadowMap.needsUpdate = true; camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); if (sky) skyFollow(); if (S.walk && MESH) dayLight(0, true); if (useAO()) composer.render(); else renderer.render(scene, camera); var url = renderer.domElement.toDataURL('image/jpeg', 0.85); resize(); return url; }, loadSeconds: function () { return loadSeconds; }, present: function () { return { view: viewState(), apply: applyView, tour: tourStops, notes: notes, measure: mPts }; }, interior: function () { return { suspended: suspendedCeilings, spots: spots, cove: coveGroup.children.map(function (c) { return c.count; }), finish: finishMeshes.map(function (f) { return f.kind; }) }; } };
+  if (/[?&]debug(&|$)/.test(location.search)) window.__walk = { audit: audit, planSkipped: function () { return planSkipped; }, idless: function () { return idlessLog; }, idlessMap: function (i) { var m = idlessLog[i].map; if (!m) return null; var rows = []; for (var j = 0; j < m.nv; j += 3) { var s = ""; for (var k = 0; k < m.nu; k += 3) { var h = m.H[k * m.nv + j]; s += h > 0.9 ? "#" : h > 0.6 ? "B" : h > 0.3 ? "s" : h > 0.02 ? "." : " "; } rows.push(s); } return rows.join("|"); }, rugs: function () { return rugLog; }, planTry: function (pid) { var e = planSkippedF.filter(function (x) { return x.pid === pid; })[0]; if (!e) return "none"; try { var p = planLiving(e.F); return p ? { s: p.s, c: p.c, Ls: p.Ls, dF: p.dF } : null; } catch (err) { return String(err) + " " + err.stack; } }, planSkippedF: function () { return planSkippedF.map(function (e) { return { pid: e.pid, R: e.F.R, blocked: e.F.blocked.filter(function (b) { return !b.keep; }), kept: e.F.blocked.filter(function (b) { return b.keep; }).length, sides: e.F.sides.map(function (sd) { return { a0: sd.a0, a1: sd.a1, k: sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join("") }; }) }; }); }, planGeo: function () { return { under: underCut.size, fixed: planCuts && planCuts.fixed.length, geo: planLooseGeo.map(function (e) { return [e.g.attributes.position.count, e.removed, e.g.index === e.cut, !!e.orig]; }) }; }, plan: function () { return planRooms.map(function (p) { return { name: p.name, level: p.level, R: p.F.R, O: [p.F.O.x + CX, -p.F.O.z + CY], A: [p.F.A.x, -p.F.A.z], y: p.F.y, sides: p.F.sides.map(function (sd) { return sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join(""); }), loose: p.loose, blocked: p.F.blocked, bed: p.plan.s != null ? { s: p.plan.s, c: p.plan.c, W: p.plan.W, stands: p.plan.stands } : null, hidden: p.hidden.length }; }); }, dining: function () { return diningDbg; }, chairs: function () { return chairLog.map(function (c) { var e = c.G.matrix.elements, p = new THREE.Vector3(c.u, 0, c.v).applyMatrix4(c.G.matrix), d = new THREE.Vector3(c.fu, 0, c.fv).transformDirection(c.G.matrix); return { elem: c.G.userData.elem, kind: c.G.userData.kind, x: +p.x.toFixed(2), z: +p.z.toFixed(2), fx: +d.x.toFixed(2), fz: +d.z.toFixed(2) }; }); }, W: W, mask: function (x, z, li) { var Z = zoneUniforms(), cv = Z.zoneMask.value.image, N = cv.height, px = Math.floor((x - Z.zoneB.value.x) / Z.zoneB.value.z * N + li * N), pz = Math.floor((z - Z.zoneB.value.y) / Z.zoneB.value.z * N); var d = cv.getContext('2d').getImageData(px, pz, 1, 1).data; return [d[0], d[1], d[2]]; }, wash: function () { return washSpots; }, vanities: function () { return vanityLog; }, sanitary: function () { return sanitaryLog; }, sanitarySkip: function () { return sanitarySkip; }, kitchenFromLabel: function () { return kitchenFromLabel; }, washers: function () { return washCount; }, curtains: function () { return curtainLog; }, curtainProbe: function (px, py, lvl, ax, az) { return curtainProbe && curtainProbe(px, py, lvl, ax, az); }, roomInfo: function (px, py, lvl) { var L = D.levels.filter(function (l) { return l.id === lvl; })[0], rm = allRooms(L).filter(function (r) { return inPoly(px, py, r.poly); })[0], best = null, bd = 1e9; (L.notes || []).forEach(function (n) { var d = (n.x - px) * (n.x - px) + (n.y - py) * (n.y - py); if (d < bd) { bd = d; best = n; } }); return { room: rm ? rm.type + '/' + rm.name : null, label: best ? best.name + '/' + (best.nameAr || '') + ' @' + Math.sqrt(bd).toFixed(1) : null }; }, me: function (yaw) { if (yaw != null) { W.yaw = W.vy = yaw; } return { x: W.pos.x, z: W.pos.z, y: W.floor, yaw: W.yaw, eye: W.eye.y }; }, probeAt: function (eye, at, nx, ny) { camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); hit.setFromCamera(new THREE.Vector2(nx, ny), camera); hit.near = 0; hit.far = 80; var h = hit.intersectObjects(scene.children, true).filter(function (x) { return x.object.isMesh && x.object.visible; })[0]; if (!h) return null; var b = h.object.userData.bk, lk = b && lookOf(b), o = h.object, g = ''; while (o) { for (var k in meshGroups) if (meshGroups[k] === o) g = k; o = o.parent; } return { grp: g, look: lk ? lk.name : null, li: b ? b.look : null, rev: b ? b.color : null, col: h.object.material.color ? '#' + h.object.material.color.getHexString() : null, kind: h.object.material.userData && h.object.material.userData.kind, n: [h.face.normal.x, h.face.normal.y, h.face.normal.z].map(function (v) { return +v.toFixed(2); }), y: +h.point.y.toFixed(2), d: +h.distance.toFixed(2) }; }, stepAt: function (x, z) { return stepAt(x, z); }, unpack: function (b) { return unpackModel(b); }, blockedAt: blockedAt, floorAt: floorAt, solids: function () { return solids; }, doors: function () { return leafPivots; }, place: function (x, z) { return placeWalker(x, z); }, scene: scene, groups: meshGroups, cx: CX, cy: CY, orbit: function (x, y, h, r, th, ph) { goal.t.copy(P(x, y, h)); goal.r = r; goal.th = th; goal.ph = ph; }, frame: function (eye, at) { if (S.walk !== lastWalkL && meshReady) { lastWalkL = S.walk; applyNight(); } if (sky) sky.visible = S.walk; mirrorGroup.visible = S.walk; renderer.setSize(1200, 800, false); camera.aspect = 1.5; applyLens(); sizeAO(); renderer.shadowMap.needsUpdate = true; camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); if (sky) skyFollow(); if (S.walk && MESH) dayLight(0, true); if (useAO()) composer.render(); else renderer.render(scene, camera); var url = renderer.domElement.toDataURL('image/jpeg', 0.85); resize(); return url; }, loadSeconds: function () { return loadSeconds; }, present: function () { return { view: viewState(), apply: applyView, tour: tourStops, notes: notes, measure: mPts }; }, dressZones: function () { return dressZoneList && dressZoneList.map(function (l) { return l.map(function (z) { return { name: z.name, poly: z.poly }; }); }); }, wardrobes: function () { return raisedWardrobes.map(function (w) { return { room: w.room, level: w.level, from: w.from, to: w.to, area: w.area }; }); }, interior: function () { return { suspended: suspendedCeilings, spots: spots, cove: coveGroup.children.map(function (c) { return c.count; }), finish: finishMeshes.map(function (f) { return f.kind; }) }; } };
   // Keys by their place on the keyboard (e.code), so WASD works on an Arabic layout too.
   var KEYCODE = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd', ArrowUp: 'arrowup', ArrowDown: 'arrowdown', ArrowLeft: 'arrowleft', ArrowRight: 'arrowright' };
   function keyOf(e) { return KEYCODE[e.code] || (e.key || '').toLowerCase(); }
@@ -2768,12 +2768,11 @@
   }
   var ledMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xFFD9A8, emissiveIntensity: 0.4, clippingPlanes: [cutPlane] });
   var glowMat = new THREE.MeshBasicMaterial({ color: 0xFFC98A, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false, clippingPlanes: [cutPlane] });
-  var shelfMat = new THREE.MeshStandardMaterial({ color: 0xFFFFFF, roughness: 0.9, clippingPlanes: [cutPlane] });
-  ceilMats.push(shelfMat);
-  function glowTexture() {
+  var trackMat = new THREE.MeshStandardMaterial({ color: 0x15161A, roughness: 0.45, metalness: 0.2, clippingPlanes: [cutPlane] }), ceilingTracks = 0;
+  function washTexture() { // a wall wash: bright under the ceiling, gone 75 cm down
     var c = document.createElement('canvas'); c.width = 4; c.height = 128;
-    var x = c.getContext('2d'), gr = x.createLinearGradient(0, 128, 0, 0);
-    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    var x = c.getContext('2d'), gr = x.createLinearGradient(0, 0, 0, 128);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,255,255,.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
     x.fillStyle = gr; x.fillRect(0, 0, 4, 128);
     return new THREE.CanvasTexture(c);
   }
@@ -3053,7 +3052,157 @@
   }
 
   // Fit a 600 mm white tile grid to each bounded service room.
-  var CEILING_DROP = 0.8, suspendedCeilings = [];
+  var CEILING_DROP = 0.8, suspendedCeilings = [], DRESS_RE = /dress|closet|wardrobe|ملابس|دريسنج/i, DRESS_H = 2.8;
+  /* Wardrobes (user, 2026-12-05: "wardrobes lower than the doors, at least 2.80"): Revit's units stop
+     at 1.80. In dressing rooms and bedrooms, every wardrobe top 1.5 m up or more that stands against
+     a wall is carried up as closed upper storage, in the wardrobe's own finish: to the dressing room's
+     dropped ceiling, elsewhere to 2.80 m (never into the ceiling). The top surface itself is extruded,
+     so the new part follows the unit exactly; a thin dark reveal marks the joint. Door leaves and
+     headboards are thin and stay as they are. */
+  var raisedWardrobes = [], dressZoneList = null;
+  // dressing rooms Revit only labels ("M. Dress", villa 4067): the label grown over the floor between the walls
+  function dressZones(li) {
+    if (!dressZoneList) {
+      var cuts = null;
+      dressZoneList = D.levels.map(function (L, i) {
+        if (!(L.notes || []).some(function (n) { return DRESS_RE.test((n.name || '') + ' ' + (n.nameAr || '')); })) return [];
+        cuts = cuts || planSections(D.levels.map(function (L2) { return L2.elevation + (L2._slabTop || 0); }));
+        var zs = planZones(L, cuts[i], planAxis(), function (nm) { return DRESS_RE.test(nm) ? 'service' : ''; })
+          .map(function (z) { return { name: z.name, type: 'service', poly: z.poly, fromLabel: true }; });
+        // a label whose space never closed (open to the bedroom): only its wardrobes, within 1.8 m of it
+        (L.notes || []).forEach(function (n) {
+          var nm = (n.name || '') + ' ' + (n.nameAr || '');
+          if (!DRESS_RE.test(nm) || zs.some(function (z) { return inPoly(n.x, n.y, z.poly); }) || L.rooms.some(function (r) { return r.poly && inPoly(n.x, n.y, r.poly); })) return;
+          var s = 1.8;
+          zs.push({ name: n.name, type: 'service', poly: [[n.x - s, n.y - s], [n.x + s, n.y - s], [n.x + s, n.y + s], [n.x - s, n.y + s]], fromLabel: true, around: true });
+        });
+        return zs;
+      });
+    }
+    return dressZoneList[li] || [];
+  }
+  function raiseWardrobes() {
+    if (!meshGroups.furn) return;
+    scene.updateMatrixWorld(true);
+    var meshes = [], ceils = [];
+    meshGroups.furn.traverse(function (o) { if (o.isMesh && !o.isInstancedMesh && o.visible && o.material && o.material.side !== THREE.BackSide) meshes.push(o); });
+    if (meshGroups.ceil) meshGroups.ceil.traverse(function (o) { if (o.isMesh && o.material.side !== THREE.BackSide) ceils.push(o); });
+    var rc = new THREE.Raycaster(), up = new THREE.Vector3(0, 1, 0);
+    var a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
+    var revealMat = new THREE.MeshStandardMaterial({ color: 0x1A120C, roughness: 0.9, clippingPlanes: [cutPlane] });
+    var group = new THREE.Group(); group.name = 'raisedWardrobes'; scene.add(group);
+    D.levels.forEach(function (L, level) {
+      var fy = L.elevation + (L._slabTop || 0);
+      allRooms(L).concat(dressZones(level)).forEach(function (r) {
+        var name = (r.name || '') + ' ' + (r.nameAr || ''), dress = DRESS_RE.test(name);
+        if (!dress && r.type !== 'bedroom') return;
+        if (!r.poly || r.poly.length < 3) return;
+        var sus = suspendedCeilings.filter(function (s) { return s.room === r; })[0];
+        var target = sus ? sus.finishedY : fy + DRESS_H;
+        var P = r.poly.map(function (q) { return [q[0] - CX, CY - q[1]]; });
+        function wallDist(x, z) {
+          var best = 9;
+          for (var i = 0; i < P.length; i++) {
+            var p = P[i], q = P[(i + 1) % P.length], dx = q[0] - p[0], dz = q[1] - p[1], L2 = dx * dx + dz * dz || 1e-9;
+            var s = Math.max(0, Math.min(1, ((x - p[0]) * dx + (z - p[1]) * dz) / L2));
+            best = Math.min(best, Math.hypot(x - p[0] - s * dx, z - p[1] - s * dz));
+          }
+          return best;
+        }
+        // the upward-facing triangles of one height, per material, inside the room
+        var sets = {};
+        meshes.forEach(function (o) {
+          var pa = o.geometry.attributes.position, ix = o.geometry.index, cnt = ix ? ix.count : pa.count;
+          for (var t = 0; t < cnt; t += 3) {
+            a.fromBufferAttribute(pa, ix ? ix.getX(t) : t).applyMatrix4(o.matrixWorld);
+            b.fromBufferAttribute(pa, ix ? ix.getX(t + 1) : t + 1).applyMatrix4(o.matrixWorld);
+            c.fromBufferAttribute(pa, ix ? ix.getX(t + 2) : t + 2).applyMatrix4(o.matrixWorld);
+            var h = a.y - fy;
+            if (h < 1.5 || a.y > target - 0.1 || Math.abs(b.y - a.y) > 0.004 || Math.abs(c.y - a.y) > 0.004) continue;
+            n.subVectors(b, a).cross(c.clone().sub(a)); var ar = n.length() / 2; if (ar < 1e-6) continue;
+            if (n.y / (2 * ar) < 0.98) continue;
+            var mx = (a.x + b.x + c.x) / 3, mz = (a.z + b.z + c.z) / 3;
+            if (!inPoly(mx + CX, CY - mz, r.poly)) continue;
+            var key = o.uuid + '|' + a.y.toFixed(2);
+            (sets[key] || (sets[key] = { o: o, y: a.y, tris: [] })).tris.push([[a.x, a.z], [b.x, b.z], [c.x, c.z]]);
+          }
+        });
+        Object.keys(sets).forEach(function (key) {
+          var S = sets[key];
+          // weld and split into pieces that share edges
+          var vid = {}, V = [], T = S.tris.map(function (tr) {
+            return tr.map(function (p) { var k = Math.round(p[0] * 200) + ',' + Math.round(p[1] * 200); if (vid[k] == null) { vid[k] = V.length; V.push(p); } return vid[k]; });
+          });
+          var edgeTris = {};
+          T.forEach(function (tr, i) { for (var e = 0; e < 3; e++) { var u = tr[e], v = tr[(e + 1) % 3], k = u < v ? u + '_' + v : v + '_' + u; (edgeTris[k] || (edgeTris[k] = [])).push(i); } });
+          var comp = T.map(function (_, i) { return i; });
+          function root(i) { while (comp[i] !== i) i = comp[i] = comp[comp[i]]; return i; }
+          Object.keys(edgeTris).forEach(function (k) { var l = edgeTris[k]; for (var i = 1; i < l.length; i++) comp[root(l[i])] = root(l[0]); });
+          var pieces = {};
+          T.forEach(function (tr, i) { (pieces[root(i)] || (pieces[root(i)] = [])).push(i); });
+          Object.keys(pieces).forEach(function (pk) {
+            var ids = pieces[pk], area = 0, border = [], perim = 0, nearWall = false;
+            ids.forEach(function (i) {
+              var tr = T[i], p0 = V[tr[0]], p1 = V[tr[1]], p2 = V[tr[2]];
+              area += Math.abs((p1[0] - p0[0]) * (p2[1] - p0[1]) - (p1[1] - p0[1]) * (p2[0] - p0[0])) / 2;
+              for (var e = 0; e < 3; e++) {
+                var u = tr[e], v = tr[(e + 1) % 3], w = tr[(e + 2) % 3], k = u < v ? u + '_' + v : v + '_' + u;
+                if (edgeTris[k].length !== 1) continue;
+                var pu = V[u], pv = V[v], pw = V[w], dx = pv[0] - pu[0], dz = pv[1] - pu[1], len = Math.hypot(dx, dz);
+                if (len < 1e-4) continue;
+                var nx = dz / len, nz = -dx / len; // outward: away from the triangle's third corner
+                if (nx * (pw[0] - pu[0]) + nz * (pw[1] - pu[1]) > 0) { nx = -nx; nz = -nz; }
+                border.push({ u: pu, v: pv, nx: nx, nz: nz, len: len }); perim += len;
+                if (len > 0.3 && wallDist((pu[0] + pv[0]) / 2, (pu[1] + pv[1]) / 2) < 0.25) nearWall = true;
+              }
+            });
+            // a wardrobe, not a door leaf, a headboard or a mirror frame: deep, sizeable, against a wall
+            if (area < 0.25 || area / perim < 0.12 || !(nearWall || (r.around && area >= 0.4))) return;
+            // never through the ceiling over it
+            var top = target, cxm = 0, czm = 0;
+            ids.forEach(function (i) { var tr = T[i]; for (var e = 0; e < 3; e++) { cxm += V[tr[e]][0]; czm += V[tr[e]][1]; } });
+            cxm /= ids.length * 3; czm /= ids.length * 3;
+            rc.set(new THREE.Vector3(cxm, S.y + 0.01, czm), up); rc.far = 6;
+            var hc = rc.intersectObjects(ceils.concat(sus ? [sus.mesh] : []), false)[0];
+            if (hc) top = Math.min(top, hc.point.y);
+            if (top - S.y < 0.1) return;
+            var y0 = S.y, yr = y0 + 0.012, IN = 0.006;
+            var pos = [], uv = [], rpos = [];
+            ids.forEach(function (i) { // the new top
+              var tr = T[i];
+              [0, 1, 2].forEach(function (e) { var p = V[tr[e]]; pos.push(p[0], top, p[1]); uv.push(p[0], p[1]); });
+            });
+            border.forEach(function (ed) { // the front and the sides, and the reveal under them
+              var u = ed.u, v = ed.v;
+              if (-(v[1] - u[1]) * ed.nx + (v[0] - u[0]) * ed.nz < 0) { u = ed.v; v = ed.u; } // wound so the face points out
+              pos.push(u[0], yr, u[1], v[0], yr, v[1], v[0], top, v[1], u[0], yr, u[1], v[0], top, v[1], u[0], top, u[1]);
+              uv.push(0, 0, ed.len, 0, ed.len, top - yr, 0, 0, ed.len, top - yr, 0, top - yr);
+              var iu = [u[0] - ed.nx * IN, u[1] - ed.nz * IN], iv = [v[0] - ed.nx * IN, v[1] - ed.nz * IN];
+              rpos.push(iu[0], y0, iu[1], iv[0], y0, iv[1], iv[0], yr, iv[1], iu[0], y0, iu[1], iv[0], yr, iv[1], iu[0], yr, iu[1]);
+              // door joints on the upper doors, about every 55 cm
+              var nD = Math.round(ed.len / 0.55), ox = ed.nx * 0.0015, oz = ed.nz * 0.0015, tx = (v[0] - u[0]) / ed.len, tz = (v[1] - u[1]) / ed.len;
+              for (var k = 1; k < nD; k++) {
+                var sx = u[0] + (v[0] - u[0]) * k / nD + ox, sz = u[1] + (v[1] - u[1]) * k / nD + oz, hw = 0.003;
+                var p1 = [sx - tx * hw, sz - tz * hw], p2 = [sx + tx * hw, sz + tz * hw];
+                rpos.push(p1[0], yr, p1[1], p2[0], yr, p2[1], p2[0], top - 0.004, p2[1], p1[0], yr, p1[1], p2[0], top - 0.004, p2[1], p1[0], top - 0.004, p1[1]);
+              }
+            });
+            function mk(P2, U2, mat) {
+              var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P2, 3));
+              if (U2) g.setAttribute('uv', new THREE.Float32BufferAttribute(U2, 2));
+              g.computeVertexNormals();
+              var m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; group.add(m); return m;
+            }
+            // the unit's own material: it follows the finish scheme, the night and the section cut
+            if (revealMat.clippingPlanes !== S.o.material.clippingPlanes) revealMat.clippingPlanes = S.o.material.clippingPlanes;
+            var mesh = mk(pos, uv, S.o.material); mk(rpos, null, revealMat);
+            raisedWardrobes.push({ room: r.name, level: level, from: +(y0 - fy).toFixed(2), to: +(top - fy).toFixed(2), area: +area.toFixed(2), mesh: mesh });
+          });
+        });
+      });
+    });
+    meshGroups.furn.attach(group); // hides with the furniture
+  }
   function ceilingTile(c, n) {
     c.fillStyle = '#FCFCFB'; c.fillRect(0, 0, n, n);
     // A single 3 mm reveal reads as a ceiling joint beside patterned wall tiles.
@@ -3072,9 +3221,11 @@
     var rc = new THREE.Raycaster(), upV = new THREE.Vector3(0, 1, 0);
     D.levels.forEach(function (L, level) {
       var fy = L.elevation + (L._slabTop || 0);
-      L.rooms.forEach(function (r) {
+      L.rooms.concat(dressZones(level)).forEach(function (r) {
         var name = (r.name || '') + ' ' + (r.nameAr || '');
-        if (r.type !== 'wet' && r.type !== 'kitchen' && !/مغاسل|مغسلة|lavatory/i.test(name)) return;
+        if (r.around) return; // its extent is not known: no ceiling
+        var dress = DRESS_RE.test(name);
+        if (r.type !== 'wet' && r.type !== 'kitchen' && !dress && !/مغاسل|مغسلة|lavatory/i.test(name)) return;
         if (!r.poly || r.poly.length < 3) return;
         var plan = r.poly.map(function (q) { return new THREE.Vector2(q[0] - CX, CY - q[1]); });
         var g = new THREE.ShapeGeometry(new THREE.Shape(plan)), pos = g.attributes.position;
@@ -3106,12 +3257,15 @@
           uv.setXY(i, q.dot(axis) - mid.x + 0.3, q.dot(across) - mid.y + 0.3);
         }
         g.rotateX(Math.PI / 2);
-        var m = new THREE.Mesh(g, mat), finishedY = originalY - CEILING_DROP;
+        // a dressing room drops to 2.80 m, where its wardrobes stop (user, 2026-12-05)
+        var finishedY = dress ? fy + DRESS_H : originalY - CEILING_DROP;
+        if (originalY - finishedY < 0.05) { g.dispose(); return; }
+        var m = new THREE.Mesh(g, mat);
         m.position.y = finishedY;
         m.receiveShadow = true;
         // Revit meshes are quantized under a scaled root. Attach in world metres.
         meshGroups.ceil.attach(m);
-        suspendedCeilings.push({ mesh: m, level: level, center: center, originalY: originalY, finishedY: finishedY });
+        suspendedCeilings.push({ mesh: m, level: level, center: center, originalY: originalY, finishedY: finishedY, room: r });
       });
     });
   }
@@ -3244,7 +3398,6 @@
         if (inner) { curtainLog.push({ level: pl.L.id, at: [+(c.x + CX).toFixed(2), +(-c.z + CY).toFixed(2)], w: +wd.toFixed(2), skip: 'interior glass (' + inner.type + ')' }); return; }
         done.push({ L: pl.L, c: c });
         var cy = ceilAt(c.x + nrm.x * 0.15, fy + 1.5, c.z + nrm.z * 0.15); if (cy == null) cy = w[3] + 0.15;
-        if (S.ceil === 'cove') cy -= 0.22; // main rooms have the dropped band: the track sits under it, like a pelmet
         var H = cy - fy - 0.025, tan = new THREE.Vector3(-pl.n.z, 0, pl.n.x);
         var pw = Math.min(1.6, Math.max(0.45, wd * 0.27)); // each panel: about a quarter of the window, gathered
         if (!curtainMat) {
@@ -4495,22 +4648,11 @@
     var paves = []; if (meshGroups.pave) meshGroups.pave.traverse(function (o) { if (o.isMesh) paves.push(o); });
     var grounds = paves.slice(); ['floor', 'arch'].forEach(function (k) { if (meshGroups[k]) meshGroups[k].traverse(function (o) { if (o.isMesh && o.material.side !== THREE.BackSide && !isGlass(o)) grounds.push(o); }); });
     var dnV = new THREE.Vector3(0, -1, 0);
-    function mainRoomAt(x, fy, z) { // a main room on this side, standing on an indoor floor (not paving)
-      if (!curtainRoom(x, fy + 0.3, z)) return false;
-      cr.set(o.set(x, fy + 1.0, z), dnV); cr.near = 0; cr.far = 2; var g = cr.intersectObjects(grounds, false)[0];
-      return !(g && paves.indexOf(g.object) >= 0);
-    }
     // Walls often run past the ceiling (exterior walls up to the parapet, partitions to the slab), so
     // a face's top edge is not where it meets the ceiling: each face is cut at every level's ceiling
     // height instead, and the cuts on one line are merged into runs.
     var cuts = {}, washSegs = [];
     var encl = []; ['wall', 'ext', 'arch'].forEach(function (k) { if (meshGroups[k]) meshGroups[k].traverse(function (o) { if (o.isMesh && o.material.side !== THREE.BackSide) encl.push(o); }); });
-    var er = new THREE.Raycaster(), ed = new THREE.Vector3(), eo = new THREE.Vector3();
-    function enclosedAt(sg) { // a room on the band's side: walls to both sides and ahead (a porch or a terrace is open)
-      var L = D.levels[sg.li], y = L.elevation + (L._slabTop || 0) + 1.3, dx = sg.b.x - sg.a.x, dz = sg.b.z - sg.a.z;
-      eo.set((sg.a.x + sg.b.x) / 2 + sg.n.x * 0.8, y, (sg.a.z + sg.b.z) / 2 + sg.n.z * 0.8);
-      return [[dx, dz], [-dx, -dz], [sg.n.x, sg.n.z]].every(function (q) { er.set(eo, ed.set(q[0], 0, q[1]).normalize()); er.near = 0; er.far = 20; return er.intersectObjects(encl, false).length > 0; });
-    }
     function onPaving(x, fy, z) { cr.set(o.set(x, fy + 1.0, z), dnV); cr.near = 0; cr.far = 2; var g = cr.intersectObjects(grounds, false)[0]; return !!(g && paves.indexOf(g.object) >= 0); }
     [meshGroups.wall, meshGroups.ext].filter(Boolean).forEach(function (grp) {
       grp.traverse(function (mesh) {
@@ -4558,61 +4700,137 @@
         var pb = new THREE.Vector3(cut.n.x * cut.off + cut.dir.x * r[1], cut.y, cut.n.z * cut.off + cut.dir.z * r[1]);
         var sg = { a: pa, b: pb, n: cut.n.clone(), y: cut.y, li: cut.li };
         if (r[1] - r[0] >= 0.5) washSegs.push(sg);
-        if (cut.main && enclosedAt(sg)) segs.push(sg);
       });
     });
-    // the grid stays out of a banded room's field (its light comes from the slot and the band spots)
-    var sq = new THREE.Vector3();
-    function nearBand(p) {
-      return segs.some(function (s) {
-        if (Math.abs(s.y - p.y) > 0.6) return false;
-        var ab = sq.subVectors(s.b, s.a), l2 = ab.x * ab.x + ab.z * ab.z, t = l2 ? Math.max(0, Math.min(1, ((p.x - s.a.x) * ab.x + (p.z - s.a.z) * ab.z) / l2)) : 0;
-        var dx = s.a.x + ab.x * t - p.x, dz = s.a.z + ab.z * t - p.z;
-        return dx * dx + dz * dz < 4.5 * 4.5 && (p.x - s.a.x) * s.n.x + (p.z - s.a.z) * s.n.z > 0;
+    buildWashers(washSegs);
+    /* The ceiling of the main rooms (user, 2026-12-05: "the band ceilings are ugly", with photos of
+       the look wanted): the ceiling stays one clean flat plane. Round its edge a 4 cm shadow gap holds
+       a hidden warm LED that washes the top of the walls; across the field, slim black linear tracks
+       run along the room's length with lit segments in them. No dropped band, nothing in a void. */
+    var MAIN = { living: 1, majlis: 1, dining: 1, bedroom: 1 }, hz = new THREE.Vector3();
+    // the main rooms: Revit rooms, and spaces Revit only labels (villa 4067 downstairs), grown from the label over the floor
+    var zoneCuts = null, ceilRooms = D.levels.map(function (L, li) {
+      var list = allRooms(L).filter(function (r) { return MAIN[r.type] && r.poly && r.poly.length >= 3; });
+      if ((L.notes || []).length) {
+        zoneCuts = zoneCuts || planSections(D.levels.map(function (L2) { return L2.elevation + (L2._slabTop || 0); }));
+        list = list.concat(planZones(L, zoneCuts[li], planAxis()).filter(function (z) { return MAIN[z.type] && z.poly && z.poly.length >= 3; }));
+      }
+      return list;
+    });
+    function plainCeiling(h, fy) { return !!h && h.point.y - fy >= 2.3 && !suspendedCeilings.some(function (c) { return c.mesh === h.object; }); }
+    D.levels.forEach(function (L, li) {
+      var fy = L.elevation + (L._slabTop || 0);
+      ceilRooms[li].forEach(function (r) {
+        var plan = r.poly.map(function (p) { return [p[0] - CX, CY - p[1]]; });
+        plan.forEach(function (p, k) {
+          var q = plan[(k + 1) % plan.length], dx = q[0] - p[0], dz = q[1] - p[1], len = Math.hypot(dx, dz);
+          if (len < 0.06) return;
+          var tx = dx / len, tz = dz / len, nx = -tz, nz = tx;
+          if (!inPoly((p[0] + q[0]) / 2 + nx * 0.15 + CX, CY - ((p[1] + q[1]) / 2 + nz * 0.15), r.poly)) { nx = -nx; nz = -nz; }
+          var run = null, runs = [];
+          var st0 = Math.min(0.05, len / 2); // a short return beside a column gets one sample in its middle
+          for (var s0 = st0; s0 <= len - st0 + 1e-6; s0 += 0.1) {
+            var x = p[0] + tx * s0 + nx * 0.12, z = p[1] + tz * s0 + nz * 0.12, h = ceilingAbove(x, fy + 1.6, z), ok = plainCeiling(h, fy) && (!run || Math.abs(h.point.y - run.y) < 0.03);
+            // a wall (or glass) right there under the ceiling: an open side to the next space has no gap
+            if (ok) { cr.set(o.set(x, h.point.y - 0.1, z), hz.set(-nx, 0, -nz)); cr.near = 0; cr.far = 0.35; ok = cr.intersectObjects(encl, false).length > 0; }
+            if (ok && !run) runs.push(run = { a: Math.max(0, s0 - 0.05), b: Math.min(len, s0 + 0.05), y: h.point.y });
+            else if (ok) run.b = Math.min(len, s0 + 0.05);
+            else run = null;
+          }
+          runs.forEach(function (rn) {
+            if (rn.b - rn.a < 0.06) return;
+            segs.push({ a: new THREE.Vector3(p[0] + tx * rn.a, rn.y, p[1] + tz * rn.a), b: new THREE.Vector3(p[0] + tx * rn.b, rn.y, p[1] + tz * rn.b), n: new THREE.Vector3(nx, 0, nz), y: rn.y, li: li });
+          });
+        });
       });
+    });
+    if (segs.length) {
+      var gapM = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), trackMat, segs.length);
+      var led = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), ledMat, segs.length);
+      var washT = washTexture(), glowM = glowMat.clone(); glowM.clippingPlanes = [cutPlane]; glowM.map = washT; glowM.side = THREE.DoubleSide; glowMat = glowM;
+      var glow = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), glowM, segs.length);
+      var M = new THREE.Matrix4(), R = new THREE.Matrix4(), Rx = new THREE.Matrix4().makeRotationX(Math.PI / 2), Sm = new THREE.Matrix4(), q = new THREE.Vector3();
+      segs.forEach(function (s, i) {
+        var len = s.a.distanceTo(s.b), d = e.subVectors(s.b, s.a).normalize(), th = Math.atan2(-d.z, d.x);
+        if (s.n.x * -d.z + s.n.z * d.x < 0) th += Math.PI; // so the depth and the glow point into the room
+        var mid = q.addVectors(s.a, s.b).multiplyScalar(0.5);
+        R.makeRotationY(th);
+        function put(mesh, along, depth, height, off, y, flat) {
+          Sm.makeScale(along, flat ? depth : height, flat ? 1 : depth);
+          M.makeTranslation(mid.x + s.n.x * off, y, mid.z + s.n.z * off).multiply(R);
+          if (flat) M.multiply(Rx);
+          mesh.setMatrixAt(i, M.multiply(Sm));
+        }
+        put(gapM, len, 0.04, 0.006, 0.02, s.y - 0.002);          // the shadow gap on the ceiling
+        put(led, len, 0.012, 0.004, 0.012, s.y - 0.005);         // the LED in it, close to the wall
+        put(glow, len, 0, 0.75, 0.004, s.y - 0.006 - 0.375);     // its wash down the top of the wall
+      });
+      coveGroup.add(gapM, led, glow);
     }
-    spots = spots.filter(function (s) { return suspendedCeilings.some(function (c) { return c.mesh === s.ceiling; }) || !(mainRoomAt(s.p.x, D.levels[s.level].elevation + (D.levels[s.level]._slabTop || 0), s.p.z) && nearBand(s.p)); });
+    // linear tracks over each main room, along its length
+    var tracks = [], lit = [], trackRooms = [];
+    D.levels.forEach(function (L, li) {
+      var fy = L.elevation + (L._slabTop || 0);
+      ceilRooms[li].forEach(function (r) {
+        var plan = r.poly.map(function (p) { return [p[0] - CX, CY - p[1]]; }), ax = [1, 0], longest = 0;
+        plan.forEach(function (p, k) { var nx = plan[(k + 1) % plan.length], dx = nx[0] - p[0], dz = nx[1] - p[1], l = dx * dx + dz * dz; if (l > longest) { longest = l; ax = [dx / Math.sqrt(l), dz / Math.sqrt(l)]; } });
+        var ac = [-ax[1], ax[0]], u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
+        plan.forEach(function (p) { var u = p[0] * ax[0] + p[1] * ax[1], v = p[0] * ac[0] + p[1] * ac[1]; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); });
+        var Wd = v1 - v0, Ln = u1 - u0;
+        if (Wd < 2.4 || Ln < 2.6) return;
+        var lines = Wd < 3.6 ? [(v0 + v1) / 2] : [v0 + Math.max(0.8, Wd * 0.25), v1 - Math.max(0.8, Wd * 0.25)];
+        lines.forEach(function (v) {
+          var run = null, runs = [];
+          for (var u = u0 + 0.55; u <= u1 - 0.55 + 1e-6; u += 0.1) {
+            var x = ax[0] * u + ac[0] * v, z = ax[1] * u + ac[1] * v, ok = inPoly(x + CX, CY - z, r.poly), h = null;
+            if (ok) { h = ceilingAbove(x, fy + 1.6, z); ok = plainCeiling(h, fy) && (!run || Math.abs(h.point.y - run.y) < 0.03); }
+            // 50 cm clear of the walls across the track
+            if (ok) ok = [1, -1].every(function (sg) { cr.set(o.set(x, fy + 1.6, z), new THREE.Vector3(ac[0] * sg, 0, ac[1] * sg)); cr.near = 0; cr.far = 0.5; return !cr.intersectObjects(encl, false).length; });
+            if (ok && !run) runs.push(run = { a: u, b: u, y: h.point.y });
+            else if (ok) run.b = u;
+            else run = null;
+          }
+          runs.forEach(function (rn) {
+            if (rn.b - rn.a < 1.0) return;
+            var tr = { a: new THREE.Vector3(ax[0] * rn.a + ac[0] * v, rn.y, ax[1] * rn.a + ac[1] * v), b: new THREE.Vector3(ax[0] * rn.b + ac[0] * v, rn.y, ax[1] * rn.b + ac[1] * v), li: li };
+            tracks.push(tr);
+            if (!trackRooms.some(function (q) { return q.r === r; })) trackRooms.push({ r: r, li: li });
+            // lit segments of 60 cm with 60 cm of dark track between, centred on the run
+            var len = rn.b - rn.a, nSeg = Math.max(1, Math.floor((len + 0.6) / 1.2)), span = nSeg * 1.2 - 0.6, st = (len - span) / 2;
+            for (var k = 0; k < nSeg; k++) {
+              var c0 = rn.a + st + k * 1.2 + 0.3;
+              lit.push({ c: new THREE.Vector3(ax[0] * c0 + ac[0] * v, rn.y, ax[1] * c0 + ac[1] * v), th: tr });
+              bandLights.push({ p: new THREE.Vector3(ax[0] * c0 + ac[0] * v, rn.y - 0.02, ax[1] * c0 + ac[1] * v), level: li, band: true });
+            }
+          });
+        });
+      });
+    });
+    if (tracks.length) {
+      var trk = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), trackMat, tracks.length);
+      var seg = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), ledMat, lit.length);
+      var M2 = new THREE.Matrix4(), R2 = new THREE.Matrix4(), S2 = new THREE.Matrix4(), dv = new THREE.Vector3();
+      tracks.forEach(function (tr, i) {
+        dv.subVectors(tr.b, tr.a); var len = dv.length(), th = Math.atan2(-dv.z, dv.x), mid = tr.a.clone().add(tr.b).multiplyScalar(0.5);
+        tr.th = th;
+        trk.setMatrixAt(i, M2.makeTranslation(mid.x, mid.y - 0.009, mid.z).multiply(R2.makeRotationY(th)).multiply(S2.makeScale(len, 0.018, 0.035)));
+      });
+      lit.forEach(function (l, i) { seg.setMatrixAt(i, M2.makeTranslation(l.c.x, l.c.y - 0.0185, l.c.z).multiply(R2.makeRotationY(l.th.th)).multiply(S2.makeScale(0.6, 0.002, 0.022))); });
+      coveGroup.add(trk, seg);
+    }
+    ceilingTracks = tracks.length;
+    // the downlight grid stays out of a room lit by its tracks (a dropped ceiling keeps its own light)
+    spots = spots.filter(function (s) {
+      if (suspendedCeilings.some(function (c) { return c.mesh === s.ceiling; })) return true;
+      var px = s.p.x + CX, py = CY - s.p.z;
+      return !trackRooms.some(function (q) { return q.li === s.level && inPoly(px, py, q.r.poly); });
+    });
     if (spots.length) {
       spotMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.055, 0.055, 0.02, 16), ledMat, spots.length);
       var m = new THREE.Matrix4();
       spots.forEach(function (s, i) { spotMesh.setMatrixAt(i, m.makeTranslation(s.p.x, s.p.y, s.p.z)); });
       ceilGroup.add(spotMesh);
     }
-    buildWashers(washSegs);
-    if (!segs.length) return;
-    var WD = 0.6, HD = 0.22, LIP = 0.12, GAP = 0.08, nbs = 0;
-    segs.forEach(function (s) { nbs += Math.max(1, Math.floor(s.a.distanceTo(s.b) / 1.2)); });
-    var shelf = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), shelfMat, segs.length);
-    var lip = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), shelfMat, segs.length);
-    var led = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), ledMat, segs.length);
-    var bandSpots = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.04, 0.04, 0.02, 16), ledMat, nbs), bi = 0;
-    var glowM = glowMat.clone(); glowM.clippingPlanes = [cutPlane]; glowM.map = glowTexture(); glowMat = glowM;
-    var glow = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), glowM, segs.length);
-    var M = new THREE.Matrix4(), R = new THREE.Matrix4(), Rx = new THREE.Matrix4().makeRotationX(Math.PI / 2), Sm = new THREE.Matrix4(), q = new THREE.Vector3();
-    segs.forEach(function (s, i) {
-      var len = s.a.distanceTo(s.b), d = e.subVectors(s.b, s.a).normalize(), th = Math.atan2(-d.z, d.x);
-      if (s.n.x * -d.z + s.n.z * d.x < 0) th += Math.PI; // so the shelf's depth and the glow point into the room
-      var mid = q.addVectors(s.a, s.b).multiplyScalar(0.5);
-      R.makeRotationY(th);
-      function put(mesh, along, depth, height, off, y, flat) {
-        Sm.makeScale(along, flat ? depth : height, flat ? 1 : depth);
-        M.makeTranslation(mid.x + s.n.x * off, y, mid.z + s.n.z * off).multiply(R);
-        if (flat) M.multiply(Rx);
-        mesh.setMatrixAt(i, M.multiply(Sm));
-      }
-      put(shelf, len, WD - LIP, HD, (WD - LIP) / 2, s.y - HD / 2);
-      put(lip, len, LIP, HD - GAP, WD - LIP / 2, s.y - HD + (HD - GAP) / 2);
-      put(led, len, 0.02, 0.012, WD - LIP + 0.025, s.y - GAP + 0.006);
-      put(glow, len, 0.9, 0, WD + 0.3, s.y - 0.006, true);
-      var nsp = Math.max(1, Math.floor(len / 1.2)), sm = new THREE.Matrix4();
-      for (var k = 0; k < nsp; k++) {
-        var t = (k + 0.5) / nsp - 0.5, px = mid.x + d.x * t * len + s.n.x * (WD - LIP) / 2, pz = mid.z + d.z * t * len + s.n.z * (WD - LIP) / 2;
-        bandSpots.setMatrixAt(bi++, sm.makeTranslation(px, s.y - HD - 0.009, pz));
-        bandLights.push({ p: new THREE.Vector3(px, s.y - HD - 0.009, pz), level: s.li, band: true });
-      }
-    });
-    [shelf, lip].forEach(function (m) { m.receiveShadow = true; m.castShadow = true; });
-    coveGroup.add(shelf, lip, led, glow, bandSpots);
   }
   // Night: the downlights nearest the visitor light the space (a few real lights, reused).
   var pool = [];
@@ -4632,19 +4850,14 @@
         pool[i].intensity = (S.walk ? 1.6 : 0.9) * (s.chand ? 1.8 : 1); pool[i].distance = s.chand ? 9 : 8;
       });
   }
-  /* One ceiling (user, 2026-12-05: a considered modern ceiling that suits every villa). Main rooms
-     (living, majlis, dining, bedrooms) get a floating ceiling: a 60 cm band dropped 22 cm round the
-     room with a hidden warm LED slot that washes the central field, downlights only in the band,
-     the field left clean for the pendant. Halls, corridors, baths and service rooms keep a flat
-     ceiling with a 1.5 m downlight grid. */
-  var CEILS_ALL = [
-    { id: 'spots', ar: 'سبوتات', en: 'Downlights', arD: 'سقف جبس مستوي وسبوتات LED دافئة 3000K كل 1.5 م، وثريات فوق الطاولات', enD: 'Flat gypsum ceiling, warm 3000K LED downlights every 1.5 m, chandeliers over the tables' },
-    { id: 'cove', ar: 'سقف ساقط بإنارة مخفية', en: 'Drop ceiling, hidden light', arD: 'شريط جبس ساقط 60 سم على محيط الفراغ بفتحة إضاءة LED مخفية تنعكس على السقف، وسبوتات في الشريط، وثريات فوق الطاولات', enD: 'A 60 cm gypsum drop band round each space with a hidden LED slot washing the ceiling, downlights in the band, chandeliers over the tables' },
-    { id: 'flat', ar: 'كما في الموديل', en: 'As modelled', arD: 'سقف بلا تجهيزات إضاءة', enD: 'Ceiling without light fittings' }
-  ];
-  var CEILS = [{ id: 'cove', ar: 'سقف مودرن عائم', en: 'Floating modern ceiling',
-    arD: 'في الصالات والمجالس والطعام وغرف النوم: شريط جبس ساقط 60 سم حول الفراغ بفتحة LED دافئة 3000K مخفية تغسل السقف، وسبوتات في الشريط فقط، ووسط السقف نظيف للثريا · في الممرات والحمامات والخدمات: سقف مستوي وسبوتات كل 1.5 م',
-    enD: 'Living rooms, majlis, dining and bedrooms: a 60 cm dropped gypsum band with a hidden warm 3000K LED slot washing the ceiling, downlights in the band only, the centre left clean for the pendant · halls, baths and service rooms: flat ceiling, downlights every 1.5 m' }];
+  /* One ceiling (user, 2026-12-05: the dropped band was ugly; photos of the look wanted). Main rooms
+     (living, majlis, dining, bedrooms): one flat clean ceiling, a 4 cm shadow gap round its edge with
+     a hidden warm LED washing the top of the walls, and slim black linear tracks with lit segments
+     along the room. Baths, kitchens and dressing rooms: a dropped ceiling with downlights. Halls and
+     service rooms: a flat ceiling with a 1.5 m downlight grid. */
+  var CEILS = [{ id: 'cove', ar: 'سقف مودرن بسيط', en: 'Minimal modern ceiling',
+    arD: 'في الصالات والمجالس والطعام وغرف النوم: سقف جبس مستوي نظيف، فاصل ظل 4 سم على المحيط بإضاءة LED دافئة 3000K مخفية تغسل أعلى الحوائط، ومسارات إضاءة خطية سوداء رفيعة بطول الغرفة · الحمامات والمطابخ والدريسنج: سقف ساقط بسبوتات · الممرات والخدمات: سقف مستوي وسبوتات كل 1.5 م',
+    enD: 'Living rooms, majlis, dining and bedrooms: a clean flat gypsum ceiling, a 4 cm perimeter shadow gap with a hidden warm 3000K LED washing the top of the walls, and slim black linear light tracks along the room · baths, kitchens and dressing rooms: a dropped ceiling with downlights · halls and service rooms: flat, downlights every 1.5 m' }];
   function applyCeiling() {
     var sc = CEILS.filter(function (c) { return c.id === S.ceil; })[0] || CEILS[0];
     if (spotMesh) spotMesh.visible = sc.id !== 'flat';
@@ -5117,7 +5330,7 @@
         if (h > H[i * nv + j]) H[i * nv + j] = h;
       }
     }
-    return { H: H, nu: nu, nv: nv, u0: u0, v0: v0, u1: u1, v1: v1, base: minY };
+    return { H: H, nu: nu, nv: nv, u0: u0, v0: v0, u1: u1, v1: v1, base: minY, O: O, A: A, C: C };
   }
   function hAt(m, i, j) { return i < 0 || j < 0 || i >= m.nu || j >= m.nv ? -1 : m.H[i * m.nv + j]; }
   function cellsWhere(m, fn) { var out = []; for (var i = 0; i < m.nu; i++) for (var j = 0; j < m.nv; j++) { var h = m.H[i * m.nv + j]; if (h > 0.02 && fn(h, i, j)) out.push([i, j, h]); } return out; }
@@ -5445,12 +5658,46 @@
   }
 
   var majSeq = 0; // cushions alternate camel / ivory along the whole majlis
+  /* A TV on the wall above a majlis run (user, 2026-12-05: "seating under the TV?"): Revit merges
+     a wall TV into one black mesh with everything of its material, so it is found by looking: from
+     a cushion, at 1.3 and 1.7 m, towards its back wall, a near-black surface within reach. */
+  var tvTargets = null, tvRc = new THREE.Raycaster();
+  function tvAboveCell(m, q, sd, reach) {
+    if (!m.O) return false;
+    if (!tvTargets) { tvTargets = []; ['furn', 'arch', 'wall', 'ext'].forEach(function (k) { if (meshGroups[k]) meshGroups[k].traverse(function (o) { if (o.isMesh && !o.isInstancedMesh && o.material && o.material.color && o.material.side !== THREE.BackSide) tvTargets.push(o); }); }); }
+    var u = (q.u0 + q.u1) / 2, v = (q.v0 + q.v1) / 2, d = [[-1, 0], [1, 0], [0, -1], [0, 1]][sd], hsl = {};
+    var dir = m.A.clone().multiplyScalar(d[0]).addScaledVector(m.C, d[1]); dir.y = 0; dir.normalize();
+    return [1.3, 1.7].some(function (hy) {
+      var o = m.O.clone().addScaledVector(m.A, u).addScaledVector(m.C, v); o.y = m.base + hy;
+      tvRc.set(o, dir); tvRc.near = 0; tvRc.far = reach;
+      var h = tvRc.intersectObjects(tvTargets, false)[0];
+      if (!h) return false;
+      h.object.material.color.getHSL(hsl);
+      return hsl.l < 0.1 && !h.object.material.transparent;
+    });
+  }
   function seatMajlis(F, G, mt) {
     var r = F.r, du = r.u1 - r.u0, dv = r.v1 - r.v0, cu = (r.u0 + r.u1) / 2, cv = (r.v0 + r.v1) / 2;
     if (!F.backs.length) { var bm = -1; F.sides.forEach(function (st, s) { if (st.maxh > bm) { bm = st.maxh; F.backs = [s]; } }); }
     var BK = 0.18, plH = 0.1, seatTop = 0.38;
     // an L or U run (seating Revit exported without an element comes as one piece) takes shorter mattresses, so every arm is covered
     var whole = occFrac(F.m, r, 0.15) > 0.8, inner = innerRect(F, BK, 0), mats = seatCells(F, inner, whole ? 1.9 : 0.95, 0.75);
+    // no seat under a wall TV: the cushions against that wall go, with their backs
+    var tvSpans = [];
+    if (mats.length > 1) {
+      var keepMats = mats.filter(function (q) {
+        return ![0, 1, 2, 3].some(function (sd) { // any side against a wall, a back or not
+          var gap = [q.u0 - r.u0, r.u1 - q.u1, q.v0 - r.v0, r.v1 - q.v1][sd];
+          if (gap > BK + 0.15) return false; // not against that back
+          if (!tvAboveCell(F.m, q, sd, gap + 0.6)) return false;
+          tvSpans.push({ sd: sd, a: sd < 2 ? q.v0 : q.u0, b: sd < 2 ? q.v1 : q.u1 });
+          return true;
+        });
+      });
+      if (keepMats.length && keepMats.length < mats.length) { mats = keepMats; whole = false; }
+      else tvSpans = [];
+    }
+    function underTV(sd, a, b) { return tvSpans.some(function (s) { return s.sd === sd && a < s.b - 0.05 && b > s.a + 0.05; }); }
     // Walnut base with a gold inlay band. Under an L or U run it follows the mattresses (each one
     // carried back to the wall, under the back cushions), never cut on a grid of its own: a base
     // cell no mattress covered stood out in front of the seat as a bare wooden step (4067, 2026-12-04).
@@ -5478,6 +5725,7 @@
     F.backs.forEach(function (sd) {
       var sp = backSpan(F, sd, BK), runs = runCells(F, sd, sp[0], sp[1], 0.9, 0.5);
       runs.forEach(function (rc, k) { // upright back cushions, slightly reclined
+        if (underTV(sd, rc[0], rc[1])) return;
         var L2 = rc[1] - rc[0], cr = sideRect(r, sd, 0.01, 0.17, rc[0], rc[1]);
         var bc = put(G, puffyGeo(sd < 2 ? 0.17 : L2 - 0.015, 0.52, sd < 2 ? L2 - 0.015 : 0.17, 0.035, sd < 2 ? 0.045 : 0.01, 0.015, sd < 2 ? 0.01 : 0.045), mt.majBack || mt.body, cr.u, seatTop + 0.26, cr.v);
         tilt(bc, sd, 0.05);
@@ -7241,6 +7489,7 @@
     buildCurtains();
     dressWetAndKitchen();
     buildFalseCeilings();
+    raiseWardrobes();
     buildKitchen();
     buildShelfDecor(mt);
     replaceSanitary(mt);
