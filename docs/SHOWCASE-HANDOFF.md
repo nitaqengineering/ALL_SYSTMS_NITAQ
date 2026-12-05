@@ -692,3 +692,11 @@ User: water, green areas, outdoor seating areas and interlock had no material (t
 - Cove (shadow gap, LED, 75 cm wash): a run is kept only where a wall is 12 cm (±4) from the sample
   point, i.e. on Revit's room boundary. Where the boundary ran in front of the wall the wash hung in
   the air as a pale panel under a dark line (4006 first-floor living; 11 runs dropped in 4006).
+
+## Mirrors (2026-12-06)
+
+- Only the nearest mirror in front of the visitor renders its live `Reflector` (frame loop). The
+  others were hidden and the Revit glass behind showed as a pale see-through panel. Every mirror now
+  has a stand-in 2 mm behind it (`mirrorBacks`, metal 1, rough 0.06, lit by the environment).
+- `dressWetAndKitchen` also takes plain furniture glass (vanity families with a "Glass" material)
+  when it lies on a wall (within 10 cm) of a wet room, 80 cm or more above the floor.

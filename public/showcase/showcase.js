@@ -3140,12 +3140,29 @@
   function isMirrorMaterial(look) {
     return !!look && /\b(?:mirror|specchio|miroir)s?\b|مرآة|مراية/.test((look.name || '').toLowerCase().replace(/[_-]+/g, ' '));
   }
-  function dressWetAndKitchen() { // Only exported mirror materials opt into a real reflection.
+  var WET_MIRROR = { wet: 1 };
+  /* Only the nearest mirror in front of the visitor renders its live reflection (see frame); the
+     others were hidden, and the Revit glass behind them showed as a pale see-through panel (user,
+     2026-12-06). Each mirror keeps a polished stand-in just behind it, lit by the environment, so
+     every mirror reads as a mirror and the live one appears over it. */
+  var mirrorBacks = new THREE.Group(), mirrorBackMat = new THREE.MeshStandardMaterial({ color: 0xB9BCBE, metalness: 1, roughness: 0.06, envMapIntensity: 1, clippingPlanes: [cutPlane] });
+  scene.add(mirrorBacks);
+  function mirrorStandIn(mir) {
+    var sb = new THREE.Mesh(mir.geometry, mirrorBackMat);
+    sb.position.copy(mir.position); sb.quaternion.copy(mir.quaternion); sb.translateZ(-0.002);
+    mirrorBacks.add(sb);
+  }
+  function dressWetAndKitchen() { // exported mirror materials, and plain glass flat on a wall in a wet room, get a real reflection
     if (!THREE.Reflector) return;
     var mWalls = []; ['wall', 'ext', 'arch'].forEach(function (k) { if (meshGroups[k]) meshGroups[k].traverse(function (o) { if (o.isMesh && o.material !== glassMat && o.material.side !== THREE.BackSide) mWalls.push(o); }); });
     var planes = {}, va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), n = new THREE.Vector3();
     scene.traverse(function (o) {
-      if (!o.isMesh || o.material !== glassMat || !isMirrorMaterial(o.userData.bk && lookOf(o.userData.bk))) return;
+      if (!o.isMesh || o.material !== glassMat || !o.userData.bk) return;
+      // a mirror by name, or any furniture glass (a vanity family's mirror often has a plain glass
+      // material: 4006's first-floor baths showed it as a pale see-through panel, user 2026-12-06),
+      // which must then lie flat on a wall in a wet room (checked per panel below)
+      var named = isMirrorMaterial(lookOf(o.userData.bk));
+      if (!named && o.userData.bk.grp !== 'furn') return;
       o.updateMatrixWorld(true);
       var g = o.geometry, pos = g.attributes.position, idx = g.index ? g.index.array : null, cnt = idx ? idx.length : pos.count;
       for (var t = 0; t < cnt; t += 3) {
@@ -3156,15 +3173,18 @@
         if (ymin - fy < 0.8) continue;
         n.y = 0; n.normalize(); if (n.x < -1e-6 || (Math.abs(n.x) < 1e-6 && n.z < 0)) n.negate(); // one key for both faces
         var d = n.x * va.x + n.z * va.z, key = o.id + '|' + Math.round(Math.atan2(n.z, n.x) * 50) + '|' + Math.round(d * 20);
-        var pl = planes[key] || (planes[key] = { n: n.clone(), d: d, t0: 1e9, t1: -1e9, y0: 1e9, y1: -1e9 });
+        var pl = planes[key] || (planes[key] = { n: n.clone(), d: d, t0: 1e9, t1: -1e9, y0: 1e9, y1: -1e9, named: named });
         [va, vb, vc].forEach(function (v) { var tt = -pl.n.z * v.x + pl.n.x * v.z; pl.t0 = Math.min(pl.t0, tt); pl.t1 = Math.max(pl.t1, tt); pl.y0 = Math.min(pl.y0, v.y); pl.y1 = Math.max(pl.y1, v.y); });
       }
     });
     Object.keys(planes).forEach(function (k) {
       var pl = planes[k], w = pl.t1 - pl.t0, h = pl.y1 - pl.y0; if (w < 0.25 || h < 0.3 || w > 3 || h > 2) return;
       var tm = (pl.t0 + pl.t1) / 2, c = new THREE.Vector3(pl.n.x * pl.d - pl.n.z * tm, (pl.y0 + pl.y1) / 2, pl.n.z * pl.d + pl.n.x * tm), nrm = pl.n.clone();
+      if (!pl.named && !(roomAt(c.x + pl.n.x * 0.2, c.y, c.z + pl.n.z * 0.2, WET_MIRROR) || roomAt(c.x - pl.n.x * 0.2, c.y, c.z - pl.n.z * 0.2, WET_MIRROR))) return;
+      var reach = pl.named ? 0.15 : 0.1; // plain glass: on the wall, within a few cm (a shower screen or a glass shelf is not)
+      if (mirrorGroup.children.some(function (mm) { return mm.position.distanceTo(c) < 0.5; })) return; // a basin's mirror is there already
       // Use the modeled wall to choose the mirror face; otherwise keep the source glass.
-      var behind = new THREE.Raycaster(c.clone().addScaledVector(nrm, 0.02), nrm.clone().negate(), 0, 0.15);
+      var behind = new THREE.Raycaster(c.clone().addScaledVector(nrm, 0.02), nrm.clone().negate(), 0, reach);
       if (!behind.intersectObjects(mWalls, false).length) {
         nrm.negate();
         behind.set(c.clone().addScaledVector(nrm, 0.02), nrm.clone().negate());
@@ -3174,7 +3194,7 @@
       var mir = new THREE.Reflector(new THREE.PlaneGeometry(w - 0.01, h - 0.01), { color: 0x76787A, clipBias: 0.003, textureWidth: Math.round(512 * w * pr), textureHeight: Math.round(512 * h * pr) });
       mir.position.copy(c).addScaledVector(nrm, 0.006); mir.lookAt(mir.position.clone().add(nrm));
       var ob = mir.onBeforeRender; mir.onBeforeRender = function (r, sc2) { if (sc2.overrideMaterial) return; ob.apply(this, arguments); };
-      mirrorGroup.add(mir);
+      mirrorGroup.add(mir); mirrorStandIn(mir);
     });
   }
 
@@ -3908,7 +3928,7 @@
                 mir.position.set(pW.x, fy + y0 + h / 2, pW.z); var dd = (c0.point.x - pW.x) * F.x + (c0.point.z - pW.z) * F.z; mir.position.addScaledVector(F, dd + 0.006);
         mir.lookAt(mir.position.clone().add(F));
         var ob = mir.onBeforeRender; mir.onBeforeRender = function (r, sc2) { if (sc2.overrideMaterial) return; ob.apply(this, arguments); };
-        mirrorGroup.add(mir);
+        mirrorGroup.add(mir); mirrorStandIn(mir);
         if (framed) [[0, h / 2 + 0.008, w + 0.032, 0.016], [0, -h / 2 - 0.008, w + 0.032, 0.016], [-w / 2 - 0.008, 0, 0.016, h], [w / 2 + 0.008, 0, 0.016, h]].forEach(function (q) { // thin brass frame
           var fb = new THREE.Mesh(new THREE.BoxGeometry(q[2], q[3], 0.014), brass); fb.position.copy(mir.position); fb.quaternion.copy(mir.quaternion); fb.translateX(q[0]); fb.translateY(q[1]); realGroup.add(fb);
         });
