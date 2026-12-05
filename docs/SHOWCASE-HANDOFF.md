@@ -649,3 +649,7 @@ lighting". The references are the approved boards (`assets/images/*-board/` in t
   a frame on 116; `perfWatch` turns it off past 30 ms; phones (`pointer: coarse`) start with it off.
   Day bloom follows the AO setting.
 - Audits clean on 116, 4006, 4067.
+- **No kitchen tiles in the 4067 dining** (`labelKitchens`): a "Pantry / تحضير" label by the dining
+  counter grew into an 0.8 x 5.7 m strip, became a kitchen and tiled the double-height dining wall.
+  A label kitchen under 1 m wide is now dropped (`__walk.kitchenSkipped()`); 4006's first-floor
+  pantry (1.3 m between walls) and 116's pantry stay.
