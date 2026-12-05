@@ -688,7 +688,7 @@ User: water, green areas, outdoor seating areas and interlock had no material (t
 ## Spaces list, dining pendant, floating cove wash (2026-12-06)
 
 - The side panel's list of spaces is hidden (`<div hidden>` round `#kRooms`/`#rooms`); the room labels in the model stay.
-- Dining pendant bottom: `max(table top + 1.2, 1.95 m)` (was table + 0.9 = 1.65 m, across the eye); double height stays 2.40 m.
+- Dining pendant bottom: `max(table top + 1.2, min(2.40, ceiling - 0.70))`, level with the door heads or higher (was table + 0.9 = 1.65 m, then 1.95 m: both hung across the view); double height stays 2.40 m.
 - Cove (shadow gap, LED, 75 cm wash): a run is kept only where a wall is 12 cm (±4) from the sample
   point, i.e. on Revit's room boundary. Where the boundary ran in front of the wall the wash hung in
   the air as a pale panel under a dark line (4006 first-floor living; 11 runs dropped in 4006).

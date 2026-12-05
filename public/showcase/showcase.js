@@ -3077,7 +3077,7 @@
       var H = cy - base; if (H < 2.5) return;
       placed.push(w.clone());
       var A = new THREE.Vector3(G.matrix.elements[0], 0, G.matrix.elements[2]).normalize(), Cv = new THREE.Vector3(G.matrix.elements[8], 0, G.matrix.elements[10]).normalize();
-      var scl = H > 4.2 ? 1.5 : 1, bottom = base + (k === 'dining' ? (H > 4.2 ? 2.4 : Math.max(tb.topH + 1.2, 1.95)) : Math.min(Math.max(2.25, H - 1.0), 3.3)); // a double-height dining room: the pendant hangs at 2.40 m, not at eye level (user, 2026-12-05); otherwise at 1.95 m at least, over the eye (was table + 0.9 = 1.65 m, across the view, user 2026-12-06)
+      var scl = H > 4.2 ? 1.5 : 1, bottom = base + (k === 'dining' ? (H > 4.2 ? 2.4 : Math.max(tb.topH + 1.2, Math.min(2.4, H - 0.7))) : Math.min(Math.max(2.25, H - 1.0), 3.3)); // a double-height dining room: the pendant hangs at 2.40 m, not at eye level (user, 2026-12-05); otherwise level with the door heads or higher: 70 cm under the ceiling, at most 2.40 m (1.65 m, then 1.95 m, still hung across the room, user 2026-12-06)
       bottom = Math.min(bottom, cy - 0.45);
       var C = new THREE.Group(); C.position.set(w.x, bottom, w.z); chandGroup.add(C);
       var top = cy - bottom, longDir = du >= dv ? A : Cv;
