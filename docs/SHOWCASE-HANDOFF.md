@@ -672,3 +672,15 @@ lighting". The references are the approved boards (`assets/images/*-board/` in t
   eye so the wall's depth no longer eats half of each line. Exterior/facade lines 0.7, floors and
   ceilings stay faint. Corners Revit models soft (116's boxes have a 20° bevel face) still show
   no line: there is no edge in the geometry.
+
+## Outdoor materials (2026-12-06)
+
+User: water, green areas, outdoor seating areas and interlock had no material (the site read white).
+- `outdoorKind(b, look)` reads the Revit material name: `Water` (any group; it was drawn as window
+  glass because Revit gives it transparency) → turquoise #4FA3AE, rough 0.03, opacity 0.9, a faint
+  `ripple` texture with a 12 mm relief; `GRASS Tall` → `lawn` texture #58763A; `int 1` → `interlock`
+  20 x 10 cm running bond #BDB09C (tile 1.2 m); in the paving group only, `mb` / `MARBLE-01` /
+  `757 White Matt` → light stone #E6DED1 and wood → decking.
+- Paving meshes have no normals: their materials must keep `flatShading` (without it water rendered black).
+- Water is never a ceiling/floor finish and gets no outline. Debug: `__walk.looks()` lists every
+  material name by group, colour and triangle count.
