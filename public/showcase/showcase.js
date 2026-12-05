@@ -3077,7 +3077,7 @@
       var H = cy - base; if (H < 2.5) return;
       placed.push(w.clone());
       var A = new THREE.Vector3(G.matrix.elements[0], 0, G.matrix.elements[2]).normalize(), Cv = new THREE.Vector3(G.matrix.elements[8], 0, G.matrix.elements[10]).normalize();
-      var scl = H > 4.2 ? 1.5 : 1, bottom = base + (k === 'dining' ? (H > 4.2 ? 2.4 : tb.topH + 0.9) : Math.min(Math.max(2.25, H - 1.0), 3.3)); // a double-height dining room: the pendant hangs at 2.40 m, not at eye level (user, 2026-12-05)
+      var scl = H > 4.2 ? 1.5 : 1, bottom = base + (k === 'dining' ? (H > 4.2 ? 2.4 : Math.max(tb.topH + 1.2, 1.95)) : Math.min(Math.max(2.25, H - 1.0), 3.3)); // a double-height dining room: the pendant hangs at 2.40 m, not at eye level (user, 2026-12-05); otherwise at 1.95 m at least, over the eye (was table + 0.9 = 1.65 m, across the view, user 2026-12-06)
       bottom = Math.min(bottom, cy - 0.45);
       var C = new THREE.Group(); C.position.set(w.x, bottom, w.z); chandGroup.add(C);
       var top = cy - bottom, longDir = du >= dv ? A : Cv;
@@ -4939,7 +4939,10 @@
           for (var s0 = st0; s0 <= len - st0 + 1e-6; s0 += 0.1) {
             var x = p[0] + tx * s0 + nx * 0.12, z = p[1] + tz * s0 + nz * 0.12, h = ceilingAbove(x, fy + 1.6, z), ok = plainCeiling(h, fy) && (!run || Math.abs(h.point.y - run.y) < 0.03);
             // a wall (or glass) right there under the ceiling: an open side to the next space has no gap
-            if (ok) { cr.set(o.set(x, h.point.y - 0.1, z), hz.set(-nx, 0, -nz)); cr.near = 0; cr.far = 0.35; ok = cr.intersectObjects(encl, false).length > 0; }
+            // ...and on the room's edge: where Revit's boundary runs in front of the wall (a column, a
+            // set-back face, a separation line) the 75 cm wash hung in the air like a pale panel under
+            // a dark line (user, 2026-12-06, villa 4006 first-floor living)
+            if (ok) { cr.set(o.set(x, h.point.y - 0.1, z), hz.set(-nx, 0, -nz)); cr.near = 0; cr.far = 0.35; var wh = cr.intersectObjects(encl, false)[0]; ok = !!wh && Math.abs(wh.distance - 0.12) < 0.04; }
             if (ok && !run) runs.push(run = { a: Math.max(0, s0 - 0.05), b: Math.min(len, s0 + 0.05), y: h.point.y });
             else if (ok) run.b = Math.min(len, s0 + 0.05);
             else run = null;
