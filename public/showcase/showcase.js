@@ -945,6 +945,7 @@
     applyLevel();
     var w = P(v.eye[0], v.eye[1]);
     var exterior = outsideGround && !containsPlot(w.x, w.z);
+    W.lift = 0; W.crouch = false; // a saved view is at its own eye height, not the Q/E height left from before
     if (exterior) placeWalker(w.x, w.z);
     else {
       W.floor = v.eye[2] - EYE; W.target = null;
@@ -1767,12 +1768,19 @@
       if (e.f.length < 2 || e.f.length > 4) return;
       // two to four faces (pieces of different Revit elements meeting at a corner); faces back to back
       // are the hidden join of two elements, not a corner
-      var lo = 1, back = false;
-      for (var x = 0; x < e.f.length; x++) for (var y = x + 1; y < e.f.length; y++) {
-        var f0 = e.f[x], f1 = e.f[y], d = fn[f0] * fn[f1] + fn[f0 + 1] * fn[f1 + 1] + fn[f0 + 2] * fn[f1 + 2];
-        if (d < -0.9) back = true; if (d < lo) lo = d;
+      // Each such pair cancels; the faces left decide (GPT review 2026-12-05: one hidden pair used to
+      // drop the whole edge, losing the step where one element stands proud of the next). One face
+      // left beside a cancelled pair: part of the larger join face shows, so it is a corner if the
+      // two turn. Nothing left: a flush butt join, no line.
+      var dot = function (f0, f1) { return fn[f0] * fn[f1] + fn[f0 + 1] * fn[f1 + 1] + fn[f0 + 2] * fn[f1 + 2]; };
+      var left = e.f.slice(), gone = [];
+      for (var x = 0; x < left.length; x++) for (var y = x + 1; y < left.length; y++) {
+        if (dot(left[x], left[y]) < -0.9) { gone.push(left[x]); left.splice(y, 1); left.splice(x, 1); x = -1; break; }
       }
-      if (back || lo > cos) return;
+      var lo = 1;
+      if (left.length >= 2) { for (x = 0; x < left.length; x++) for (y = x + 1; y < left.length; y++) lo = Math.min(lo, dot(left[x], left[y])); }
+      else if (left.length === 1 && gone.length) lo = Math.abs(dot(left[0], gone[0]));
+      if (lo > cos) return;
       out.push(p[e.a * 3], p[e.a * 3 + 1], p[e.a * 3 + 2], p[e.b * 3], p[e.b * 3 + 1], p[e.b * 3 + 2]);
     });
     /* T-joins (tJoins, the facade set): where a long face meets a row of short ones (a wall's top and
@@ -1992,7 +2000,7 @@
       var edgeMatExt = new THREE.LineBasicMaterial({ color: new THREE.Color(0x3f382f).convertSRGBToLinear(), transparent: true, opacity: 0.7, clippingPlanes: [cutPlane] });
       var edgeMatArch = new THREE.LineBasicMaterial({ color: new THREE.Color(0x4a4238).convertSRGBToLinear(), transparent: true, opacity: 0.6, clippingPlanes: [cutPlane] });
       [edgeMat, edgeMatExt, edgeMatArch].forEach(function (m) {
-        m.onBeforeCompile = function (sh) { sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nmvPosition.xyz *= 0.997; gl_Position = projectionMatrix * mvPosition;'); };
+        m.onBeforeCompile = function (sh) { sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nmvPosition.xyz *= 1.0 - min(0.003, 0.04 / max(length(mvPosition.xyz), 0.001)); gl_Position = projectionMatrix * mvPosition;'); };
       });
       setTimeout(function () {
         /* Walls, exterior walls and architectural pieces are one set: a corner where a wall meets an
@@ -8482,7 +8490,7 @@
   /* --- the current view as a short string, and back --- */
   function r3(v) { return Math.round(v * 1000) / 1000; }
   function viewState() {
-    if (S.walk) return ['w', S.level, r3(W.pos.x), r3(W.pos.z), r3(W.floor), r3(W.yaw), r3(W.pitch)].join('_');
+    if (S.walk) return ['w', S.level, r3(W.pos.x), r3(W.pos.z), r3(W.floor), r3(W.yaw), r3(W.pitch)].concat(W.lift ? [r3(W.lift)] : []).join('_'); // lift only when raised: old links stay as they were
     return ['o', S.level, r3(goal.th), r3(goal.ph), r3(goal.r), r3(goal.t.x), r3(goal.t.y), r3(goal.t.z)].join('_');
   }
   function applyView(str) {
@@ -8494,7 +8502,8 @@
       if (!S.walk) setWalk(true);
       if (!S.walk) return false;
       applyLevel();
-      W.floor = n[3]; W.target = null; W.lift = 0; W.pos.set(n[1], n[3], n[2]); W.eye.set(n[1], n[3] + EYE, n[2]);
+      W.lift = Math.max(0.4 - EYE, Math.min(40, n[6] || 0)); W.crouch = false;
+      W.floor = n[3]; W.target = null; W.pos.set(n[1], n[3], n[2]); W.eye.set(n[1], n[3] + EYE + W.lift, n[2]);
       W.yaw = W.vy = n[4]; W.pitch = W.vp = n[5]; W.vel.set(0, 0, 0); lastRoom = null;
     } else {
       if (S.walk) setWalk(false);
