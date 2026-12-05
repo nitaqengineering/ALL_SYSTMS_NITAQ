@@ -400,3 +400,21 @@ considered modern ceiling that suits every villa.
   per line. Wall washers use the same cuts (all rooms, runs of 0.5 m or more).
 - Curtains hang under the band (track 22 cm lower), like a pelmet.
 - `buildWashers` never removes a dropped ceiling's own downlight (audit suspendedCeilings).
+
+## GPT review fixes (2026-12-05)
+
+A read-only review by GPT (Codex CLI) of the four commits above found three things, all checked and fixed:
+
+- **Band downlights lit nothing at night.** They were drawn but never added to the night-light candidates.
+  They now go into `bandLights`, and `nightLights()` draws from `spots` + `bandLights`.
+  In the 4067 living room at night, 5 of the 8 pooled lights now sit on band downlights.
+- **Band outside the villa.** In a 4006 first-floor bedroom, two band runs were on the outer face of the
+  wall under an overhang. Each run now needs `enclosedAt()`: walls within 20 m to both sides and ahead,
+  sampled 0.8 m in at 1.3 m height. 4006 went from 54 to 52 runs; the room's own band is unchanged.
+- **Skirting on covered terraces.** The inside-face test (`indoor()`) also rejects a face whose ground
+  0.3–0.9 m below the probe is paving. Skirting runs: 4006 went from 466 to 451 (outdoor seating, the
+  entrance porch), 4067 from 904 to 902.
+
+GPT also flagged that `buildCeilings()` raycasts every wall triangle, which could be slow on large
+models. This was not changed: the cost is acceptable on both test villas. If a heavy model stalls,
+batch the faces first or add a BVH.

@@ -2688,7 +2688,7 @@
   }
 
   // Ceiling fixtures and cove, built once after the model loads.
-  var ceilGroup = new THREE.Group(), spots = [], spotMesh = null, coveGroup = new THREE.Group();
+  var ceilGroup = new THREE.Group(), spots = [], bandLights = [], spotMesh = null, coveGroup = new THREE.Group();
   ceilGroup.add(coveGroup); scene.add(ceilGroup);
   /* Wall washers (the gallery look): along every solid wall that meets a ceiling, a downlight
      35 cm off the wall about every 1.3 m, each throwing its arc of light on the wall below: bright
@@ -4383,6 +4383,7 @@
         if (o.isMesh && o.material.side !== THREE.BackSide && !isGlass(o)) walkingSurfaces.push(o);
       });
     });
+    var paveSurf = []; if (meshGroups.pave) meshGroups.pave.traverse(function (o) { if (o.isMesh) paveSurf.push(o); });
     var rc = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), probe = new THREE.Vector3();
     rc.far = 0.15;
     skirtSupport = function (a, b, normal, y, t) {
@@ -4402,7 +4403,10 @@
       [0.25, 0.5, 0.75].forEach(function (t) {
         probe.lerpVectors(a, b, t).addScaledVector(normal, 0.3); probe.y = y + 0.3;
         rcu.set(probe, upv); rcu.near = 0; rcu.far = 6;
-        if (rcu.intersectObjects(covers, false).length) hitsAt++;
+        if (!rcu.intersectObjects(covers, false).length) return;
+        rcu.set(probe, down); rcu.near = 0; rcu.far = 0.6; var g = rcu.intersectObjects(walkingSurfaces, false)[0];
+        if (g && paveSurf.indexOf(g.object) >= 0) return; // paving under a balcony: a terrace, not a room
+        hitsAt++;
       });
       return hitsAt >= 2;
     }
@@ -4487,6 +4491,13 @@
     // a face's top edge is not where it meets the ceiling: each face is cut at every level's ceiling
     // height instead, and the cuts on one line are merged into runs.
     var cuts = {}, washSegs = [];
+    var encl = []; ['wall', 'ext', 'arch'].forEach(function (k) { if (meshGroups[k]) meshGroups[k].traverse(function (o) { if (o.isMesh && o.material.side !== THREE.BackSide) encl.push(o); }); });
+    var er = new THREE.Raycaster(), ed = new THREE.Vector3(), eo = new THREE.Vector3();
+    function enclosedAt(sg) { // a room on the band's side: walls to both sides and ahead (a porch or a terrace is open)
+      var L = D.levels[sg.li], y = L.elevation + (L._slabTop || 0) + 1.3, dx = sg.b.x - sg.a.x, dz = sg.b.z - sg.a.z;
+      eo.set((sg.a.x + sg.b.x) / 2 + sg.n.x * 0.8, y, (sg.a.z + sg.b.z) / 2 + sg.n.z * 0.8);
+      return [[dx, dz], [-dx, -dz], [sg.n.x, sg.n.z]].every(function (q) { er.set(eo, ed.set(q[0], 0, q[1]).normalize()); er.near = 0; er.far = 20; return er.intersectObjects(encl, false).length > 0; });
+    }
     function onPaving(x, fy, z) { cr.set(o.set(x, fy + 1.0, z), dnV); cr.near = 0; cr.far = 2; var g = cr.intersectObjects(grounds, false)[0]; return !!(g && paves.indexOf(g.object) >= 0); }
     [meshGroups.wall, meshGroups.ext].filter(Boolean).forEach(function (grp) {
       grp.traverse(function (mesh) {
@@ -4534,7 +4545,7 @@
         var pb = new THREE.Vector3(cut.n.x * cut.off + cut.dir.x * r[1], cut.y, cut.n.z * cut.off + cut.dir.z * r[1]);
         var sg = { a: pa, b: pb, n: cut.n.clone(), y: cut.y, li: cut.li };
         if (r[1] - r[0] >= 0.5) washSegs.push(sg);
-        if (cut.main) segs.push(sg);
+        if (cut.main && enclosedAt(sg)) segs.push(sg);
       });
     });
     // the grid stays out of a banded room's field (its light comes from the slot and the band spots)
@@ -4584,6 +4595,7 @@
       for (var k = 0; k < nsp; k++) {
         var t = (k + 0.5) / nsp - 0.5, px = mid.x + d.x * t * len + s.n.x * (WD - LIP) / 2, pz = mid.z + d.z * t * len + s.n.z * (WD - LIP) / 2;
         bandSpots.setMatrixAt(bi++, sm.makeTranslation(px, s.y - HD - 0.009, pz));
+        bandLights.push({ p: new THREE.Vector3(px, s.y - HD - 0.009, pz), level: s.li, band: true });
       }
     });
     [shelf, lip].forEach(function (m) { m.receiveShadow = true; m.castShadow = true; });
@@ -4594,14 +4606,14 @@
   for (var pi = 0; pi < 8; pi++) { var pl = new THREE.PointLight(0xFFD2A0, 0, 7, 2); pool.push(pl); scene.add(pl); }
   var lastPick = 0;
   function nightLights(now) {
-    var on = MESH && S.night && spots.length;
+    var on = MESH && S.night && (spots.length || bandLights.length);
     if (!on) { pool.forEach(function (l) { l.intensity = 0; }); return; }
     if (now - lastPick < 250) return;
     lastPick = now;
     var focus = S.walk ? W.eye : cam.t, li = S.level;
     var near = function (p, q) { return p.p.distanceToSquared(focus) - q.p.distanceToSquared(focus); };
     var ch = S.ceil === 'flat' ? [] : chandSpots.filter(function (s) { return s.level === li && s.p.distanceTo(focus) < 9; }).sort(near).slice(0, 2);
-    ch.concat(spots.filter(function (s) { return s.level === li; }).sort(near).slice(0, pool.length - ch.length))
+    ch.concat(spots.concat(bandLights).filter(function (s) { return s.level === li; }).sort(near).slice(0, pool.length - ch.length))
       .forEach(function (s, i) {
         pool[i].position.set(s.p.x, s.p.y - (s.chand ? 0 : 0.15), s.p.z);
         pool[i].intensity = (S.walk ? 1.6 : 0.9) * (s.chand ? 1.8 : 1); pool[i].distance = s.chand ? 9 : 8;
