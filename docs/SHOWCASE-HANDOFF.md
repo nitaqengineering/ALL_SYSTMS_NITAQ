@@ -700,3 +700,19 @@ User: water, green areas, outdoor seating areas and interlock had no material (t
   has a stand-in 2 mm behind it (`mirrorBacks`, metal 1, rough 0.06, lit by the environment).
 - `dressWetAndKitchen` also takes plain furniture glass (vanity families with a "Glass" material)
   when it lies on a wall (within 10 cm) of a wet room, 80 cm or more above the floor.
+
+## Material review (2026-12-06)
+
+The user asked for GPT to review every material for realism. Codex reviewed the material code
+with a contact sheet of 26 samples rendered by the viewer (slab + ball per material), and Gemini
+made two reference boards (stone/paint, wood/metal/fabric), kept outside git in the office folder
+`assets/images/material-ref-*.jpg`. Applied:
+- Ceilings: day self-light 0.58 -> 0.36 (they read as lit panels).
+- Floor marble: base #ECE8E2, veins '104,100,98' contrast 1.3 width 1.6, joints .34 / 1.3 px, warm tint #F1EDE7.
+- Wet areas: floor porcelain roughness 0.45, wall tiles 0.22 (were 0.32 / 0.14-0.18).
+- Upholstery: sofa greige #C4B9A8; boucle is its own palette kind ('boucle' -> pal.boucle #F3EEE6), apart from the linen.
+- Metals: champagne brass #B89C70, metalness 1, roughness 0.4 (was yellow #B08D57); bronze #3A2A1D.
+- Stone: speckle alpha .06-.20 (was .15-.50); calacatta top roughness 0.2; calacatta feature #DAD3C7.
+- Interlock scale 1.2 (scale is the span in metres: 1/1.2 drew 14 x 7 cm pavers).
+- Glass envMapIntensity 1.5 (was 2.2); TV and screens metalness 0; sheer emissive 0x1a1916, opacity 0.64; rug bumpScale 0.006.
+- Not changed: honey oak #5C2C10 (Codex and the reference read it as orange, but it is the user's own choice; ask before changing).

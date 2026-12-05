@@ -2075,7 +2075,7 @@
       // Neutral fill offsets warm bounced light on white gypsum during the day.
       // Leave room for the fixtures and their shadows to read at night.
       m.emissive.set(0xffffff);
-      m.emissiveIntensity = m.userData.revitCeiling && S.finish === 'revit' ? 0 : (S.night ? 0.05 : 0.58);
+      m.emissiveIntensity = m.userData.revitCeiling && S.finish === 'revit' ? 0 : (S.night ? 0.05 : 0.36); // was 0.58: read as a lit panel (material review with Codex and Gemini references, 2026-12-06)
     });
   }
   function addUV(g) {
@@ -2119,7 +2119,7 @@
   }
   // Four independently cut slabs at the existing texture size and 120 cm module.
   function floorMarble(c, n, r) {
-    drawFloorSlabs(c, n, r, '#E2DED8', 5, '88,87,92', 1.95, 2.3);
+    drawFloorSlabs(c, n, r, '#ECE8E2', 5, '104,100,98', 1.3, 1.6); // was #E2DED8, veins 1.95 / 2.3: busy and muddy (material review with Codex and Gemini references, 2026-12-06)
   }
   function drawFloorSlabs(c, n, r, base, count, veinColor, contrast, width) {
     var tile = n / 2;
@@ -2132,8 +2132,8 @@
       c.fillStyle = base;
       c.fillRect(0, 0, tile, tile);
       veins(c, tile, r, count, veinColor, contrast, width);
-      c.strokeStyle = 'rgba(115,110,105,.52)';
-      c.lineWidth = 1.8;
+      c.strokeStyle = 'rgba(115,110,105,.34)';
+      c.lineWidth = 1.3; // a 2-3 mm joint (was .52 / 1.8)
       c.strokeRect(0, 0, tile, tile);
       c.restore();
     }
@@ -2274,7 +2274,7 @@
             '    float f2 = dot(texture2D(extPl, vExtPos.zy / 7.0 + 0.37).rgb * tf.x + texture2D(extPl, vExtPos.xz / 7.0 + 0.37).rgb * tf.y + texture2D(extPl, vExtPos.xy / 7.0 + 0.37).rgb * tf.z, vec3(0.333));',
             '    diffuseColor.rgb *= clamp(1.0 + (f1 - extPlMean) * 3.0 + (f2 - extPlMean) * 2.0, 0.85, 1.08);',
             '  } }'].join('\n'))
-          .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.92, extPaint); roughnessFactor = mix(roughnessFactor, 0.14, extTile);');
+          .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.92, extPaint); roughnessFactor = mix(roughnessFactor, 0.22, extTile);');
       };
       mat.customProgramCacheKey = function () { return (prevKey ? prevKey.call(this) : '') + (paintFacade ? 'ext-paint' : 'ext-source'); };
       mat.extensions = { derivatives: true };
@@ -2287,12 +2287,12 @@
      2026-12-05 "lighter and more realistic"), warm white ceilings, skirting in the wall
      colour, honey oak doors and woodwork, brushed champagne brass for the metal. */
   var SCHEMES = [
-    { id: 'warm', tint: '#ECE7DF', zoneFloor: [porcelainSmall, 1.2], zoneWall: [ceramic, 1.2], rough: { floor: 0.27 }, ar: 'مودرن دافئ', en: 'Warm modern', floor: [floorMarble, 2.4], wall: '#EDE7DD', ceil: '#FAF7F2', sw: ['#F3F1EC', '#EDE7DD', '#B08D57'],
+    { id: 'warm', tint: '#F1EDE7', zoneFloor: [porcelainSmall, 1.2], zoneWall: [ceramic, 1.2], rough: { floor: 0.27 }, ar: 'مودرن دافئ', en: 'Warm modern', floor: [floorMarble, 2.4], wall: '#EDE7DD', ceil: '#FAF7F2', sw: ['#F3F1EC', '#EDE7DD', '#B08D57'],
       arD: 'أرضيات رخام أبيض دافئ بعروق رمادية 120×120 · دهان ليم ووش بيج رمادي (Greige) ووزرات بلون الحائط · أسقف بيضاء دافئة بشريط ساقط وإنارة مخفية · أبواب وخشب بلوط عسلي · معادن نحاس شامبين مطفي · الحمامات والمطبخ: بورسلين 60×60 وسيراميك جدران 30×60',
       enD: 'Warm white veined marble 120×120 · greige limewash, skirting in the wall colour · warm white ceilings with a dropped band and hidden light · honey oak doors and woodwork · brushed champagne brass · wet areas and kitchen: porcelain 60×60, ceramic wall tiles 30×60' }
   ];
   var texCache = {};
-  var ROUGH = { wall: 0.92, ceil: 0.95, floor: 0.6, zoneFloor: 0.32, zoneWall: 0.18 };
+  var ROUGH = { wall: 0.92, ceil: 0.95, floor: 0.6, zoneFloor: 0.45, zoneWall: 0.22 }; // matte porcelain, satin ceramic (were 0.32 / 0.18)
   // Wet areas: matte porcelain 60 x 60 on the floor, glossy ceramic 30 x 60 on the walls.
   function porcelainSmall(c, n, r) {
     drawFloorSlabs(c, n, r, '#CCC7BE', 3, '102,99,94', 1.45, 1.7);
@@ -2403,7 +2403,7 @@
   // Glass: nearly clear when seen straight on, more reflective toward grazing angles (Fresnel),
   // reflecting the sky environment; a faint green-blue body tint like float glass.
   var glassMat = MESH ? new THREE.MeshStandardMaterial({
-    color: 0x14201D, metalness: 0.0, roughness: 0.02, transparent: true, opacity: 1, envMapIntensity: 2.2, flatShading: true,
+    color: 0x14201D, metalness: 0.0, roughness: 0.02, transparent: true, opacity: 1, envMapIntensity: 1.5, flatShading: true,
     depthWrite: false, side: THREE.DoubleSide, clippingPlanes: [cutPlane] }) : null;
   if (glassMat) {
     glassMat.onBeforeCompile = function (sh) {
@@ -3567,7 +3567,7 @@
         if (!curtainMat) {
           // sheer ivory voile (user: a little see-through, a colour away from the walls): lets the daylight
           // through, slightly brighter than the limewash, casts no hard shadow
-          curtainMat = new THREE.MeshStandardMaterial({ color: 0xFBF9F4, emissive: 0x2a2824, roughness: 0.9, transparent: true, opacity: 0.72, depthWrite: false, side: THREE.DoubleSide, clippingPlanes: [cutPlane] });
+          curtainMat = new THREE.MeshStandardMaterial({ color: 0xFBF9F4, emissive: 0x1a1916, roughness: 0.9, transparent: true, opacity: 0.64, depthWrite: false, side: THREE.DoubleSide, clippingPlanes: [cutPlane] });
           trackMat = new THREE.MeshStandardMaterial({ color: 0xF2F0EC, roughness: 0.5, clippingPlanes: [cutPlane] });
         }
         var base = new THREE.Vector3(pl.n.x * pl.d, 0, pl.n.z * pl.d).addScaledVector(nrm, off), rot = Math.atan2(nrm.x, nrm.z);
@@ -5178,7 +5178,7 @@
         out.color.setHSL(0.22 + (hsl.h - 0.22) * 0.4, Math.min(hsl.s, 0.45), Math.min(Math.max(hsl.l * 0.8, 0.18), 0.36)); out.rough = 0.6; break;
       case 'stone': out.color.set('#CFC6B8'); out.rough = 0.4; out.tex = 'stone'; out.scale = 0.5; break;
       case 'black': out.color.set('#161616'); out.rough = 0.35; out.metal = 0.25; break;
-      case 'screen': out.color.set('#08090B'); out.rough = 0.06; out.metal = 0.3; break; // switched off: deep black glass with the room in it
+      case 'screen': out.color.set('#08090B'); out.rough = 0.06; out.metal = 0; break; // switched off: deep black glass with the room in it
       case 'metal': out.color.set('#B8BABC'); out.rough = 0.3; out.metal = 0.9; break;
       case 'porcelain': out.color.set('#F4F2EE'); out.rough = 0.3; break;
       case 'fabric': // linen / boucle in the same light family
@@ -5250,7 +5250,7 @@
   function speckle(c, n, r) { // honed travertine / terrazzo
     c.fillStyle = '#eeeae3'; c.fillRect(0, 0, n, n);
     for (var i = 0; i < 2600; i++) {
-      var g = 120 + r() * 100 | 0; c.fillStyle = 'rgba(' + g + ',' + (g - 8) + ',' + (g - 18) + ',' + (0.15 + r() * 0.35) + ')';
+      var g = 120 + r() * 100 | 0; c.fillStyle = 'rgba(' + g + ',' + (g - 8) + ',' + (g - 18) + ',' + (0.06 + r() * 0.14) + ')'; // was .15-.50: dotted
       c.beginPath(); c.arc(r() * n, r() * n, 0.8 + r() * 3, 0, Math.PI * 2); c.fill();
     }
     for (var k = 0; k < 18; k++) { c.fillStyle = 'rgba(170,160,145,.12)'; c.fillRect(0, r() * n, n, 2 + r() * 6); } // travertine banding
@@ -5422,7 +5422,7 @@
             '  zoneW = (zoneEnabled > 0.5 && abs(zn.y) < 0.5) ? max(step(0.5, zm.r), step(0.5, zm.g)) : 0.0;',
             '  vec4 zt = texture2D(zoneTile, vTriPos.zy / 2.4) * triW.x + texture2D(zoneTile, vTriPos.xz / 2.4) * triW.y + texture2D(zoneTile, vTriPos.xy / 2.4) * triW.z;',
             '  diffuseColor.rgb = mix(diffuseColor.rgb, sRGBToLinear(zt).rgb, zoneW); }'].join('\n') : ''].join('\n'));
-      if (zones) sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.14, zoneW);');
+      if (zones) sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.22, zoneW);');
       if (variation) sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>',
         '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + triRoughness * (1.0 - triT.g), 0.0, 1.0);');
       /* Relief and sheen (user, 2026-12-05: "more realism in the furniture and the materials", against
@@ -5470,7 +5470,7 @@
   var HONEY_OAK = { color: '#5C2C10', rough: 0.55, scale: 0.5 }; // deepened 2026-12-04 to read like the board renders (was #A67246)
   var PALETTES = {
     classic: { fabL: '#EFE8DC', fabM: '#CDBFA8', fabD: '#6B5A4A', accent: '#7A5C3A', metal: '#B8955A', rug: '#5F5245' },
-    warm: { fabL: '#EDE6D9', fabM: '#CDBDA3', fabD: '#6E5747', accent: '#B0674B', metal: '#B08D57', metalRough: 0.38, rug: '#8A7560', wood: true },
+    warm: { fabL: '#EDE6D9', fabM: '#C4B9A8', boucle: '#F3EEE6', fabD: '#6E5747', accent: '#B0674B', metal: '#B89C70', metalRough: 0.4, rug: '#8A7560', wood: true },
     calm: { fabL: '#E9E7E3', fabM: '#B9B6B0', fabD: '#55565A', accent: '#22324A', metal: '#B8BABC', rug: '#55524E' }
   };
   function paletteFor(p, pal) {
@@ -5479,6 +5479,7 @@
       case 'wood': return pal.wood ? null : { color: '#F3F2EF', rough: 0.2, plain: true }; // warm modern: the wood itself; otherwise white lacquer
       case 'chairFabric': return { color: pal.fabL };
       case 'fabric': return { color: l > 0.82 ? pal.fabL : pal.fabM };
+      case 'boucle': return { color: l > 0.7 ? (pal.boucle || pal.fabL) : pal.fabM }; // ivory loops, not the linen's colour
       case 'sofa': return { color: pal.fabM };
       case 'charcoal': return { color: pal.fabD };
       case 'accent': return { color: pal.accent };
@@ -5534,7 +5535,7 @@
     var p = {
       water: { kind: 'water', color: new THREE.Color('#4FA3AE'), rough: 0.03, metal: 0, tex: 'ripple', scale: 0.7 },
       grass: { kind: 'grass', color: new THREE.Color('#58763A'), rough: 0.95, metal: 0, tex: 'grass', scale: 0.55 },
-      interlock: { kind: 'interlock', color: new THREE.Color('#BDB09C'), rough: 0.88, metal: 0, tex: 'interlock', scale: 1 / 1.2 },
+      interlock: { kind: 'interlock', color: new THREE.Color('#BDB09C'), rough: 0.88, metal: 0, tex: 'interlock', scale: 1.2 }, // the span in metres (1 / 1.2 drew 14 x 7 cm pavers)
       paving: { kind: 'paving', color: new THREE.Color('#E6DED1'), rough: 0.55, metal: 0, tex: 'stone', scale: 0.5 }
     }[k];
     var m = makeMaterial(p, false);
@@ -6325,7 +6326,7 @@
     (style === 'majlis' ? rugPersian : rugModern)(c, W, H, rr);
     for (var i = 0; i < W * H / 22; i++) { c.fillStyle = rr() < 0.5 ? 'rgba(0,0,0,.05)' : 'rgba(255,255,255,.05)'; c.fillRect(rr() * W, rr() * H, 1.6, 1.6); } // wool pile
     var t = new THREE.CanvasTexture(cvs); t.encoding = THREE.sRGBEncoding; t.anisotropy = renderer.capabilities.getMaxAnisotropy();
-    return (rugMats[key] = new THREE.MeshStandardMaterial({ map: t, bumpMap: t, bumpScale: 0.025, roughness: 1, envMapIntensity: 0.3, clippingPlanes: [cutPlane] }));
+    return (rugMats[key] = new THREE.MeshStandardMaterial({ map: t, bumpMap: t, bumpScale: 0.006, roughness: 1, envMapIntensity: 0.3, clippingPlanes: [cutPlane] }));
   }
   function rugModern(c, W, H, r) { // plain hand-tufted wool with a quiet tonal border
     c.fillStyle = '#E4DDD1'; c.fillRect(0, 0, W, H);
@@ -6370,10 +6371,10 @@
   // all generated: no model downloads, a few hundred triangles each.
   function MX() {
     var b = M();
-    b.boucle = rmat('fabric', 0.86, '#E6DFD3', 0.97, 'boucle', 0.25);
+    b.boucle = rmat('boucle', 0.86, '#E6DFD3', 0.97, 'boucle', 0.25);
     b.travertine = rmat('stone', 0.8, '#D9CDB8', 0.6, 'travertine', 0.7);
     b.cream = rmat('top', 0.9, '#EDE7DC', 0.35);
-    b.tv = rmat('tv', 0.05, '#0C0D0F', 0.08, null, 1, 0.6);
+    b.tv = rmat('tv', 0.05, '#0C0D0F', 0.08, null, 1, 0);
     b.ceramic = rmat('ceramic', 0.85, '#E4DED3', 0.45);
     b.throwKnit = rmat('fabric', 0.55, '#9C8E7D', 0.97, 'boucle', 0.12);
     b.leaf = rmat('foliage', 0.3, '#FFFFFF', 0.7); // leaf colours come per instance
@@ -6386,12 +6387,12 @@
     b.pipe = rmat('accent', 0.4, '#7A5C3A', 0.9, 'fabric', 0.14); // majlis piping and cushions
     b.stone2 = rmat('ceramic2', 0.4, '#8C8274', 0.6); // darker stoneware
     b.candle = rmat('wax', 0.95, '#F6F2EA', 0.7);
-    b.brass = rmat('brassD', 0.5, '#B08D57', 0.35, null, 1, 0.9);
+    b.brass = rmat('brassD', 0.5, '#B89C70', 0.4, null, 1, 1);
     // dining: walnut, Calacatta, cognac leather, sage stoneware, lemons
     b.walnut = woodMaterial(true);
     b.walnutH = woodMaterial(false);
     b.woodDetail = woodMaterial(true);
-    b.calacatta = rmat('stoneTop', 0.93, '#FFFFFF', 0.1, 'calacatta', 1.8);
+    b.calacatta = rmat('stoneTop', 0.93, '#FFFFFF', 0.2, 'calacatta', 1.8);
     b.leather = rmat('leather', 0.4, '#FFFFFF', 0.42, 'leather', 0.45);
     b.sage = rmat('ceramic3', 0.55, '#8F9C84', 0.55);
     b.ink = rmat('ceramic4', 0.2, '#2F3236', 0.4);
@@ -8297,8 +8298,8 @@
       if (k === 'walnut') return (mats[k] = woodMaterial(false));
       // stairs: a warm taupe marble, honed, clearly darker than the hall floor (#EAE6DF): treads take
       // the full overhead light, so the tone has to be deep to read darker at all
-      var P = { marble: { kind: 'calacatta', color: new THREE.Color('#9C8D77'), rough: 0.34, metal: 0, tex: 'calacatta', scale: 1.3 },
-        bronze: { kind: 'bronze', color: new THREE.Color('#8E6F48'), rough: 0.32, metal: 0.9, tex: null, scale: 1 },
+      var P = { marble: { kind: 'calacatta', color: new THREE.Color('#DAD3C7'), rough: 0.3, metal: 0, tex: 'calacatta', scale: 1.3 },
+        bronze: { kind: 'bronze', color: new THREE.Color('#3A2A1D'), rough: 0.42, metal: 1, tex: null, scale: 1 }, // oil-rubbed bronze (was #8E6F48, as light as the brass)
         plaster: { kind: 'plaster', color: new THREE.Color('#ECE8E2'), rough: 0.92, metal: 0, tex: null, scale: 1.6 } }[k];
       mats[k] = makeMaterial(P, k === 'bronze');
       if (k === 'plaster') triplanar(mats[k], procFor('plaster'), 1.6, 1.6, 0, false, true);
