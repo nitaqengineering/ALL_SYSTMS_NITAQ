@@ -248,7 +248,8 @@ def walk(geo, grp, fb, route=None, kind=None):
                 continue
             for f in g.Faces:
                 try:
-                    m = f.Triangulate(0.35)
+                    # curved faces finer (round walls showed as strips), flat ones as before
+                    m = f.Triangulate(0.35 if isinstance(f, DB.PlanarFace) else 0.8)
                 except Exception:
                     m = None
                 if m is not None and m.NumTriangles:

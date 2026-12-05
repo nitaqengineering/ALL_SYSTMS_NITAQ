@@ -559,3 +559,24 @@ perimeter shadow gap with a warm glow on the top of the walls, minimal.
   segments 1.2 m apart, so the white ceiling burnt out. The pool is now `SpotLight`s aimed straight
   down (60° half-angle, 81° for a chandelier), the picks are kept at least 2.2 m apart, a track
   segment gives 0.6 of a downlight, and the wall wash is 0.55 at night (was 0.9).
+
+## Villa 116: curved walls, rugs, facades, no double click (2026-12-05)
+
+- **No double click**: the game-style pointer lock (double click while walking) and its hint are
+  gone; the mouse drags to look. The `pointerlockchange` handlers stay but never fire.
+- **Curved walls** ("the curved walls have a problem"): the arch/wall/ext buckets were drawn with
+  `flatShading`, so a round wall showed as strips. `smoothIndexed(g, COS_WALL)` keeps the index
+  (the cut and finish passes need it) and splits a vertex only where faces turn more than 30°, so
+  curves shade round and corners stay crisp; materials drop `flatShading` when the geometry has
+  normals. The exporter now triangulates non-planar faces at 0.8 (planar ones stay 0.35): a
+  re-export from the Revit button also smooths the silhouette.
+- **Rugs in irregular rooms** ("no big rug in irregular spaces; none is fine"):
+  `irregularForRug` skips a seating group's rug when more than 12% of the room's outline is off the
+  rug's square (curved or slanted walls) or the rug would run past the outline. `__walk.rugs()`
+  shows `odd` for the skipped ones (116: the 4.46 × 2.62 living rug).
+- **Facades** ("cartoonish, no edges or detail, shadows not real"): the sun stood square to one
+  facade (flat light, the next facade flat shade). `aimSun` now puts it 35° off the building's own
+  axis (`planAxis`), 36° up, on the side nearest the old aim, so faces take different light and
+  ledges cast across them. A shadowless `skyFill` from opposite the sun (0.55 outdoors, walk mode,
+  day only) separates the shaded faces. Facade faces that keep their Revit colour get a render
+  texture: the plaster map at 1.6 m and 7 m, deepened round its mean (`extPlMean`).

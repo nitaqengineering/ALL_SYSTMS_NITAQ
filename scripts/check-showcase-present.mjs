@@ -37,6 +37,13 @@ assert.ok(/DRESS_H = 2\.8/.test(js) && js.includes('function raiseWardrobes()') 
 assert.ok(/var finishedY = dress \? fy \+ DRESS_H/.test(js), 'dressing rooms get a dropped ceiling at 2.80');
 assert.ok(!/var WD = 0\.6, HD = 0\.22/.test(js) && !js.includes("cy -= 0.22"), 'the dropped band and its pelmet are gone');
 assert.ok(/new THREE\.SpotLight\(0xFFD2A0/.test(js) && js.includes('2.2 * 2.2'), 'night lights shine down and keep apart');
+// villa 116 (2026-12-05): no double-click pointer lock; curved walls smooth; no rug in an
+// irregular room; facades with a grazing sun, a sky fill and a render texture; finer curves on export
+assert.ok(!/dblclick|requestPointerLock|دبل كليك|double-click/.test(js), 'no double-click mouse look');
+assert.ok(js.includes('function smoothIndexed') && /SMOOTH_WALLS\[b\.grp\]\) g = smoothIndexed/.test(js), 'curved walls shade round');
+assert.ok(js.includes('function irregularForRug') && /taken \|\| odd\) return/.test(js), 'no big rug in an irregular room');
+assert.ok(js.includes('skyFill') && js.includes('35 * Math.PI / 180') && js.includes('extPlMean'), 'facades: grazing sun, sky fill, render texture');
+assert.ok(/Triangulate\(0\.35 if isinstance\(f, DB\.PlanarFace\) else 0\.8\)/.test(readFileSync('tools/revit/showcase_export_mesh.py', 'utf8')), 'curved faces exported finer');
 assert.ok(js.includes('ceilingTracks = tracks.length') && js.includes('function washTexture()'), 'linear tracks and the wall wash are built');
 // both languages carry every new string
 const block = (lang) => js.slice(js.indexOf(`    ${lang}: { k:`), js.indexOf(lang === 'ar' ? '    en: { k:' : '  var FLOOR'));
@@ -82,4 +89,4 @@ try {
   rmSync(dir, {recursive: true, force: true});
 }
 
-console.log('PASS showcase presentation: every viewer id exists in the page; no majlis seat under a TV, wardrobes to 2.80 m, the minimal ceiling; tour, shared view, measuring, notes and versions wired in both languages; Revit room types win, the office roomTypes and tour pass through the build; the pre-publish check stops empty, oversized and too-heavy villas and warns on unnamed ones');
+console.log('PASS showcase presentation: every viewer id exists in the page; no majlis seat under a TV, wardrobes to 2.80 m, the minimal ceiling; no double-click look, round curved walls, no rug in irregular rooms, facades in a grazing sun; tour, shared view, measuring, notes and versions wired in both languages; Revit room types win, the office roomTypes and tour pass through the build; the pre-publish check stops empty, oversized and too-heavy villas and warns on unnamed ones');

@@ -26,7 +26,7 @@
       built: 'المساحة المبنية م²', plot: 'مساحة الأرض م²', beds: 'غرف نوم', baths: 'حمامات',
       floors: 'طوابق', ft: 'قدم²', m: 'م²', cta: 'تواصل مع نطاق',
       hint: 'اسحب للدوران · العجلة للتقريب · اضغط على فراغ للتركيز',
-      walkHint: 'WASD للمشي · Shift للجري · C للانحناء · M للخريطة · دبل كليك للتحكم بالماوس زي الألعاب', steps: 'أصوات الخطوات', mapN: 'ش', lockOn: 'الماوس للنظر · Esc للخروج', inRoom: 'أنت في', share: 'مشاركة', hintT: 'اسحب للدوران · صباعين للتقريب والتحريك · اضغط مرتين للرجوع', walkHintT: 'الدائرة للمشي · اسحب للنظر حولك · صباعين للتقريب', blocked: 'الطريق مقفول من هنا', farTap: 'اقترب أكثر واضغط على الأرض', eyeH: 'ارتفاع النظر', lens: 'العدسة', pace: 'سرعة المشي', bob: 'حركة طبيعية للرأس', ao: 'ظلال واقعية (جودة عالية)', mUnit: 'م', mm: 'مم', ms: 'م/ث',
+      walkHint: 'WASD للمشي · Shift للجري · C للانحناء · M للخريطة', steps: 'أصوات الخطوات', mapN: 'ش', lockOn: 'الماوس للنظر · Esc للخروج', inRoom: 'أنت في', share: 'مشاركة', hintT: 'اسحب للدوران · صباعين للتقريب والتحريك · اضغط مرتين للرجوع', walkHintT: 'الدائرة للمشي · اسحب للنظر حولك · صباعين للتقريب', blocked: 'الطريق مقفول من هنا', farTap: 'اقترب أكثر واضغط على الأرض', eyeH: 'ارتفاع النظر', lens: 'العدسة', pace: 'سرعة المشي', bob: 'حركة طبيعية للرأس', ao: 'ظلال واقعية (جودة عالية)', mUnit: 'م', mm: 'مم', ms: 'م/ث',
       foot: 'المجسّم للتوضيح فقط. المساحات والأبعاد المعتمدة هي الواردة في المخططات الموقّعة.' },
     en: { k: 'Interactive viewing', sample: 'Sample model', night: 'Night', day: 'Day', lang: 'ع',
       rotate: 'Rotate', walk: 'Walk', doll: 'Dollhouse', plan: 'Floor plan', walls: 'Full walls', reset: 'Reset', furn: 'Furniture',
@@ -44,7 +44,7 @@
       built: 'Built-up m²', plot: 'Plot m²', beds: 'Bedrooms', baths: 'Bathrooms',
       floors: 'Floors', ft: 'ft²', m: 'm²', cta: 'Contact NITAQ',
       hint: 'Drag to rotate · scroll to zoom · click a space to focus',
-      walkHint: 'WASD to walk · Shift to run · C to crouch · M for the map · double-click for game-style mouse look', steps: 'Footsteps', mapN: 'N', lockOn: 'Mouse looks around · Esc to release', inRoom: 'You are in', share: 'Share', hintT: 'Drag to rotate · two fingers to zoom and move · double tap to reset', walkHintT: 'Circle to walk · drag to look · pinch to zoom', blocked: 'The way is blocked here', farTap: 'Move closer and tap the floor', eyeH: 'Eye height', lens: 'Lens', pace: 'Walking speed', bob: 'Natural head motion', ao: 'Realistic shadows (high quality)', mUnit: 'm', mm: 'mm', ms: 'm/s',
+      walkHint: 'WASD to walk · Shift to run · C to crouch · M for the map', steps: 'Footsteps', mapN: 'N', lockOn: 'Mouse looks around · Esc to release', inRoom: 'You are in', share: 'Share', hintT: 'Drag to rotate · two fingers to zoom and move · double tap to reset', walkHintT: 'Circle to walk · drag to look · pinch to zoom', blocked: 'The way is blocked here', farTap: 'Move closer and tap the floor', eyeH: 'Eye height', lens: 'Lens', pace: 'Walking speed', bob: 'Natural head motion', ao: 'Realistic shadows (high quality)', mUnit: 'm', mm: 'mm', ms: 'm/s',
       foot: 'Model is illustrative. Approved areas and dimensions are those on the signed drawings.' }
   };
   var FLOOR = { living: 0xC8A57A, dining: 0xC8A57A, majlis: 0xB9905F, bedroom: 0xD2B48C,
@@ -130,6 +130,10 @@
   // Its counterpart from the opposite side, nearly as strong and as warm: light bounced round a room
   // reaches every wall, so all the walls of a room read as one paint, only a touch apart.
   var fillLight = new THREE.DirectionalLight(0xFFF1E2, 0); fillLight.position.set(0.45, 0.8, -0.55); scene.add(fillLight);
+  // Outdoors, the sky opposite the sun: the facades in shade are lit by it, more from above and
+  // from the open side than from the ground, so each shaded face, ledge and return reads apart
+  // instead of one flat grey (user, 2026-12-05). No shadows; walk mode, daytime, outdoors only.
+  var skyFill = new THREE.DirectionalLight(0xCFDCF0, 0); skyFill.position.set(-0.5, 0.9, -0.4); scene.add(skyFill);
   var lamps = new THREE.Group(); lamps.visible = false; scene.add(lamps);
 
   var ground = new THREE.Mesh(new THREE.PlaneGeometry(SIZE * 8, SIZE * 8), new THREE.ShadowMaterial({ opacity: 0.16 }));
@@ -399,7 +403,7 @@
   }
   var HEMI_SKY = new THREE.Color(0xD9E5F2);
   function dayLight(dt, snap) {
-    if (S.night) { scene.fog.near = 25; scene.fog.far = 170; return; }
+    if (S.night) { scene.fog.near = 25; scene.fog.far = 170; skyFill.intensity = 0; return; }
     outT -= dt;
     if (outT <= 0 || snap) { outT = 0.25; outGoal = meshReady && openSkyAbove() ? 1 : 0; }
     outAmt = snap ? outGoal : outAmt + (outGoal - outAmt) * (1 - Math.exp(-dt * 1.8));
@@ -411,6 +415,7 @@
     sun.intensity = 1.1 + (2.5 - 1.1) * o;
     hemi.color.setRGB(1, 1, 1).lerp(HEMI_SKY, o); // neutral under a roof, sky blue only outdoors
     hemi.intensity = 0.14 + (0.24 - 0.14) * o;
+    skyFill.intensity = 0.55 * o;
     scene.fog.near = 70 - 15 * o; scene.fog.far = 300 - 60 * o;
   }
   var lastWalkL = null;
@@ -421,7 +426,7 @@
     if (MESH) {
       scene.environment = S.night ? ENV.night : ENV.day; paintSky();
       hemi.intensity = S.night ? (S.walk ? 0.13 : 0.08) : (S.walk ? 0.14 : 0.22);
-      keyLight.intensity = S.walk && !S.night ? 0.75 : 0; fillLight.intensity = keyLight.intensity * 0.85; sun.intensity = S.night ? 0.03 : (S.walk ? 2.5 : 1.35);
+      keyLight.intensity = S.walk && !S.night ? 0.75 : 0; skyFill.intensity = 0; fillLight.intensity = keyLight.intensity * 0.85; sun.intensity = S.night ? 0.03 : (S.walk ? 2.5 : 1.35);
       sun.color.set(S.walk && !S.night ? 0xFFE6C4 : 0xfff1dc); // warm afternoon sun against a blue sky fill
       if (S.walk && !S.night) { hemi.color.set(0xD9E5F2); hemi.groundColor.set(0xF2E6D6); } // sky above, light bouncing up from the floors
       else hemi.groundColor.set(0xcfc8bb);
@@ -1538,8 +1543,7 @@
     if (/^arrow/.test(k) || e.code === 'Space') e.preventDefault();
   });
   window.addEventListener('keyup', function (e) { W.keys[keyOf(e)] = false; W.keys.shift = e.shiftKey; });
-  // Game-style mouse look: double-click while walking locks the pointer; Esc frees it.
-  canvas.addEventListener('dblclick', function () { if (S.walk && canvas.requestPointerLock) canvas.requestPointerLock(); });
+  // No pointer lock on a double click (user, 2026-12-05): the mouse drags to look, that's all.
   document.addEventListener('pointerlockchange', function () {
     var on = document.pointerLockElement === canvas;
     if (!on) lockEnded = performance.now();
@@ -1833,6 +1837,7 @@
         }
         var glass = b.opacity < 1;
         if (b.grp === 'floor') addUV(g); // floor finishes are textures laid in plan
+        if (!glass && SMOOTH_WALLS[b.grp]) g = smoothIndexed(g, COS_WALL); // curved walls read round, corners stay sharp
         if ((keepChair || keepDesk) && !glass) {
           // Keep every exported face. The crease pass changes shading only.
           var chairGeo = creased(g.attributes.position.array, g.index.array);
@@ -1892,6 +1897,7 @@
           g = fp.main; smooth = true;
         }
         var m = new THREE.Mesh(g, glass ? glassMat : lookMaterial(b, smooth));
+        if (g.attributes.normal && m.material.flatShading) { m.material.flatShading = false; m.material.needsUpdate = true; }
         m.castShadow = !glass; m.receiveShadow = !glass; m.userData.bk = b; parent.add(m);
         var lk = lookOf(b); // ceramic outside wet rooms (wash-area basins): sanitary ware too
         if (b.grp === 'furn' && !glass && (b.fixture || (!MESH.fixtureCategories && lk &&
@@ -2079,7 +2085,7 @@
       });
     });
     var t = new THREE.CanvasTexture(cv); t.flipY = false; t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false;
-    zoneU = { zoneMask: { value: t }, zoneTile: { value: wallTile(S.finish) }, zonePaint: { value: new THREE.Color('#E8E0D2') }, zoneEnabled: { value: S.finish === 'revit' ? 0 : 1 }, extPl: { value: procFor('plaster') }, zoneLv: { value: new THREE.Vector4(lv[0], lv[1], lv[2], lv[3]) }, zoneB: { value: new THREE.Vector4(x0, z0, span, 0) } };
+    zoneU = { zoneMask: { value: t }, zoneTile: { value: wallTile(S.finish) }, zonePaint: { value: new THREE.Color('#E8E0D2') }, zoneEnabled: { value: S.finish === 'revit' ? 0 : 1 }, extPl: { value: procFor('plaster') }, extPlMean: { value: texMean(procFor('plaster')) }, zoneLv: { value: new THREE.Vector4(lv[0], lv[1], lv[2], lv[3]) }, zoneB: { value: new THREE.Vector4(x0, z0, span, 0) } };
     return zoneU;
   }
   // Basins outside wet rooms (wash areas by the dining room, guest wash niches): the plan within
@@ -2141,7 +2147,7 @@
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vExtPos;')
           .replace('#include <project_vertex>', '#include <project_vertex>\nvExtPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
         sh.fragmentShader = sh.fragmentShader.replace('#include <common>', ['#include <common>', 'varying vec3 vExtPos;',
-          'uniform sampler2D zoneMask; uniform sampler2D zoneTile; uniform sampler2D extPl; uniform vec4 zoneLv; uniform vec4 zoneB; uniform vec3 zonePaint; uniform float zoneEnabled;',
+          'uniform sampler2D zoneMask; uniform sampler2D zoneTile; uniform sampler2D extPl; uniform float extPlMean; uniform vec4 zoneLv; uniform vec4 zoneB; uniform vec3 zonePaint; uniform float zoneEnabled;',
           'float extPaint = 0.0; float extTile = 0.0;'].join('\n'))
           .replace('#include <color_fragment>', ['#include <color_fragment>',
             '{ vec3 zn = normalize(cross(dFdx(vExtPos), dFdy(vExtPos))); if (dot(zn, cameraPosition - vExtPos) < 0.0) zn = -zn;',
@@ -2159,6 +2165,15 @@
             '    vec4 zt = texture2D(zoneTile, vExtPos.zy / 2.4) * tn.x + texture2D(zoneTile, vExtPos.xz / 2.4) * tn.y + texture2D(zoneTile, vExtPos.xy / 2.4) * tn.z;',
             '    diffuseColor.rgb = mix(diffuseColor.rgb, zonePaint * sRGBToLinear(pl).rgb, extPaint);',
             '    diffuseColor.rgb = mix(diffuseColor.rgb, sRGBToLinear(zt).rgb, extTile);',
+            '  }',
+            // the facade itself (user, 2026-12-05: "cartoonish"): a render, not a flat colour. The
+            // plaster's mottling and brush marks, deepened, plus a broad cloudiness at 7 m, so a
+            // wall in full sun shows its surface the way real render does.
+            '  if (abs(zn.y) < 0.5 && extPaint < 0.5) {',
+            '    vec3 tf = pow(abs(zn), vec3(4.0)); tf /= (tf.x + tf.y + tf.z);',
+            '    float f1 = dot(texture2D(extPl, vExtPos.zy / 1.6).rgb * tf.x + texture2D(extPl, vExtPos.xz / 1.6).rgb * tf.y + texture2D(extPl, vExtPos.xy / 1.6).rgb * tf.z, vec3(0.333));',
+            '    float f2 = dot(texture2D(extPl, vExtPos.zy / 7.0 + 0.37).rgb * tf.x + texture2D(extPl, vExtPos.xz / 7.0 + 0.37).rgb * tf.y + texture2D(extPl, vExtPos.xy / 7.0 + 0.37).rgb * tf.z, vec3(0.333));',
+            '    diffuseColor.rgb *= clamp(1.0 + (f1 - extPlMean) * 3.0 + (f2 - extPlMean) * 2.0, 0.85, 1.08);',
             '  } }'].join('\n'))
           .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.92, extPaint); roughnessFactor = mix(roughnessFactor, 0.14, extTile);');
       };
@@ -2199,7 +2214,7 @@
         mat.color.set(v); mat.map = null;
         if (!mat.userData.surface && (wall || f.kind === 'ceil')) { // once: a quiet surface texture
           triplanar(mat, procFor(wall ? 'plaster' : 'gypsum'), 1.6, 1.6, 0, f.kind === 'wall');
-          mat.flatShading = true; mat.userData.surface = true; mat.needsUpdate = true;
+          mat.flatShading = !f.m.geometry.attributes.normal; mat.userData.surface = true; mat.needsUpdate = true;
           if (f.kind === 'ceil') { mat.userData.revitCeiling = true; ceilMats.push(mat); }
         }
       }
@@ -2387,9 +2402,17 @@
     if (gate) a = gate.side.axis === 'x' ? Math.atan2(gate.side.sign, 0) : Math.atan2(0, gate.side.sign);
     else { var v = exteriorStart(); a = Math.atan2(v.x - c.x, v.z - c.z); }
     a += 62 * Math.PI / 180;
-    var el = 40 * Math.PI / 180, R = SIZE * 1.5;
+    /* Facades (user, 2026-12-05: "cartoonish, no edges or detail, shadows not real"): a sun square to
+       one facade lit it flat and left the next one in plain shade. The sun now stands 35 degrees off
+       the building's own axis, on the side nearest the old aim: every facade face takes a different
+       share of light, and reveals, ledges and returns throw their shadows across the face. */
+    var ax = planAxis(), phi = Math.atan2(ax[0], -ax[1]), bestA = a, bestD = 9;
+    for (var k = 0; k < 4; k++) { var cand = phi + 35 * Math.PI / 180 + k * Math.PI / 2, dd = Math.abs(Math.atan2(Math.sin(cand - a), Math.cos(cand - a))); if (dd < bestD) { bestD = dd; bestA = cand; } }
+    a = bestA;
+    var el = 36 * Math.PI / 180, R = SIZE * 1.5;
     sun.position.set(Math.sin(a) * Math.cos(el) * R, Math.sin(el) * R, Math.cos(a) * Math.cos(el) * R);
     if (sunGlow) sunGlow.position.copy(sun.position).normalize().multiplyScalar(130);
+    skyFill.position.set(-Math.sin(a), 1.2, -Math.cos(a));
     dirtyShadow();
   }
   // Stone-and-sand ground drawn in code (no image file): fine grit, pebbles and broad patches,
@@ -5089,6 +5112,11 @@
       [-n, 0, n].forEach(function (ox) { [-n, 0, n].forEach(function (oy) { var g = c.createRadialGradient(gx + ox, gy + oy, 0, gx + ox, gy + oy, rad); g.addColorStop(0, r() < 0.5 ? 'rgba(50,28,16,.1)' : 'rgba(170,120,88,.08)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(0, 0, n, n); }); }); }
     for (var i = 0; i < 12000; i++) { c.fillStyle = r() < 0.5 ? 'rgba(40,20,10,.035)' : 'rgba(255,220,190,.025)'; c.beginPath(); c.arc(r() * n, r() * n, 0.5 + r() * 0.7, 0, 6.283); c.fill(); }
   }
+  function texMean(tx) { // the average brightness of a canvas texture, 0..1
+    var c = tx.image, x = c.getContext('2d'), d = x.getImageData(0, 0, c.width, c.height).data, s = 0;
+    for (var i = 0; i < d.length; i += 16) s += d[i] + d[i + 1] + d[i + 2];
+    return s / (d.length / 16) / 765;
+  }
   function procFor(kind) {
     if (!procTex[kind]) {
       var c = document.createElement('canvas'); c.width = c.height = 512;
@@ -5246,6 +5274,47 @@
     var rugGeo = null;
     if (rug.length >= 6) { rugGeo = new THREE.BufferGeometry(); rugGeo.setAttribute('position', g.attributes.position); rugGeo.setIndex(rug); }
     return { main: keep.length ? creased(p, keep) : null, rug: rugGeo, wet: wet.length ? creased(p, wet, COS_CHINA) : null, kitIndices: kit, kit: kit.length ? creased(p, kit) : null, ven: ven.length ? creased(p, ven) : null };
+  }
+  /* Curved walls (user, 2026-12-05: "the curved walls have a problem"): Revit's facets were drawn
+     flat-shaded, so a round wall showed as a row of flat strips. Walls keep their index (the cut and
+     finish passes rely on it); each vertex is split only where the faces meeting at it turn by more
+     than 30 degrees, so a curve shades round and a real corner stays crisp. */
+  var SMOOTH_WALLS = { wall: 1, ext: 1, arch: 1 }, COS_WALL = Math.cos(30 * Math.PI / 180);
+  function smoothIndexed(g, cosLim) {
+    var p = g.attributes.position.array, idx = g.index.array, F = idx.length / 3, nv = p.length / 3;
+    var fn = new Float32Array(F * 3), fa = new Float32Array(F);
+    for (var f = 0; f < F; f++) {
+      var a = idx[f * 3] * 3, b = idx[f * 3 + 1] * 3, c = idx[f * 3 + 2] * 3;
+      var ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
+      var nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.hypot(nx, ny, nz);
+      fa[f] = l; if (l) { fn[f * 3] = nx / l; fn[f * 3 + 1] = ny / l; fn[f * 3 + 2] = nz / l; }
+    }
+    var start = new Uint32Array(nv + 1), list = new Uint32Array(idx.length), i;
+    for (i = 0; i < idx.length; i++) start[idx[i] + 1]++;
+    for (i = 0; i < nv; i++) start[i + 1] += start[i];
+    var fill = start.slice(0, nv);
+    for (i = 0; i < idx.length; i++) list[fill[idx[i]]++] = i; // corner slots
+    var newIdx = new Uint32Array(idx.length), P = [], N = [], gx = [], gy = [], gz = [], gid = [];
+    for (var v = 0; v < nv; v++) {
+      gx.length = gy.length = gz.length = gid.length = 0;
+      for (var j = start[v]; j < start[v + 1]; j++) {
+        var cs = list[j], ff = (cs / 3) | 0, fx = fn[ff * 3], fy = fn[ff * 3 + 1], fz = fn[ff * 3 + 2], w = fa[ff], k = 0;
+        for (; k < gx.length; k++) {
+          var gl = Math.hypot(gx[k], gy[k], gz[k]) || 1;
+          if ((fx * gx[k] + fy * gy[k] + fz * gz[k]) / gl >= cosLim) break;
+        }
+        if (k === gx.length) { gx.push(0); gy.push(0); gz.push(0); gid.push(P.length / 3); P.push(p[v * 3], p[v * 3 + 1], p[v * 3 + 2]); N.push(fx, fy, fz); }
+        gx[k] += fx * w; gy[k] += fy * w; gz[k] += fz * w; newIdx[cs] = gid[k];
+      }
+      for (k = 0; k < gx.length; k++) { var L = Math.hypot(gx[k], gy[k], gz[k]); if (L) { var o = gid[k] * 3; N[o] = gx[k] / L; N[o + 1] = gy[k] / L; N[o + 2] = gz[k] / L; } }
+    }
+    var out = new THREE.BufferGeometry(), Pa = new p.constructor(P.length);
+    Pa.set(P);
+    out.setAttribute('position', new THREE.BufferAttribute(Pa, 3));
+    out.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(N), 3));
+    out.setIndex(new THREE.BufferAttribute(P.length / 3 > 65535 ? newIdx : new Uint16Array(newIdx), 1));
+    g.dispose();
+    return out;
   }
   function creased(p, idx, cosLim) {
     cosLim = cosLim || COS_CREASE;
@@ -5861,6 +5930,31 @@
   /* One rug per seating group (modules that touch): sized from the group, under the front of
      the seats and out over the side the seats face; skipped where a rug already lies. */
   var rugLog = [];
+  /* Irregular rooms (user, 2026-12-05: "no big rug in the irregular spaces; no rug is fine"): a
+     rectangle laid in a room with curved or slanted walls never sits right. No rug when the room
+     round the seats has a real share of its outline off the rug's square, or when the rug would run
+     past the room's outline. */
+  function irregularForRug(O, A, Cv, cu, cv, du, dv, base) {
+    var L = levelAt(base + 0.05);
+    if (!L) return false;
+    function plan(u, v) { return [O.x + A.x * u + Cv.x * v + CX, CY - (O.z + A.z * u + Cv.z * v)]; }
+    var c = plan(cu, cv), rm = allRooms(L).filter(function (r) { return r.poly && r.poly.length >= 3 && inPoly(c[0], c[1], r.poly); })[0];
+    if (!rm) return false;
+    var P = rm.poly, off = 0, per = 0, ang = Math.atan2(-A.z, A.x); // the rug's axis in plan (y down)
+    for (var i = 0; i < P.length; i++) {
+      var q = P[(i + 1) % P.length], dx = q[0] - P[i][0], dy = q[1] - P[i][1], l = Math.hypot(dx, dy);
+      if (l < 0.02) continue;
+      var d = Math.abs(((Math.atan2(dy, dx) - ang) % (Math.PI / 2) + Math.PI / 2) % (Math.PI / 2));
+      d = Math.min(d, Math.PI / 2 - d);
+      per += l; if (d > 6 * Math.PI / 180) off += l;
+    }
+    if (per && off / per > 0.12) return 'room:' + (off / per).toFixed(2);
+    for (var a = -1; a <= 1; a++) for (var b = -1; b <= 1; b++) {
+      var w = plan(cu + a * du / 2, cv + b * dv / 2);
+      if (!inPoly(w[0], w[1], P)) return 'edge';
+    }
+    return false;
+  }
   function groupRugs(recs, rugTaken) {
     var used = [];
     function gap(a, b) { return Math.max(a.wb[0] - b.wb[2], b.wb[0] - a.wb[2], a.wb[1] - b.wb[3], b.wb[1] - a.wb[3]); }
@@ -5891,8 +5985,9 @@
       placeArt(O, A, Cv, R, backs, r0.base, i);
       var du = Math.min(5, X.u1 - X.u0), dv = Math.min(5, X.v1 - X.v0), cu = (X.u0 + X.u1) / 2, cv = (X.v0 + X.v1) / 2;
       var taken = du >= 1.3 && dv >= 1.3 && rugTaken(O, A, Cv, cu, cv, du, dv, cl.some(function (rc) { return rc.plan; }) ? null : r0.base);
-      rugLog.push({ plan: r0.plan || null, du: +du.toFixed(2), dv: +dv.toFixed(2), taken: taken });
-      if (du < 1.3 || dv < 1.3 || taken) return; // a room furnished from the plan has had its Revit rugs taken out
+      var odd = du >= 1.3 && dv >= 1.3 && !taken && irregularForRug(O, A, Cv, cu, cv, du, dv, r0.base);
+      rugLog.push({ plan: r0.plan || null, du: +du.toFixed(2), dv: +dv.toFixed(2), taken: taken, odd: odd || null });
+      if (du < 1.3 || dv < 1.3 || taken || odd) return; // a room furnished from the plan has had its Revit rugs taken out
       var G = new THREE.Group(); G.matrixAutoUpdate = false; G.matrix.makeBasis(A, new THREE.Vector3(0, 1, 0), Cv).setPosition(O.x, r0.base, O.z);
       var rug = put(G, rboxGeo(du, 0.014, dv, 0.005), rugMat(style, du / dv), cu, 0.007, cv); rug.castShadow = false;
       realGroup.add(G);
