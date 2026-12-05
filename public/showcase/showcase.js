@@ -409,7 +409,10 @@
     outAmt = snap ? outGoal : outAmt + (outGoal - outAmt) * (1 - Math.exp(-dt * 1.8));
     var o = outAmt;
     renderer.toneMappingExposure = 0.72 + (0.5 - 0.72) * o;
-    keyLight.intensity = 0.52 + (0.12 - 0.52) * o; fillLight.intensity = keyLight.intensity * 0.85;
+    // the window light leads and the bounce from the far side is softer (0.62 of it, was 0.85): a
+    // cushion's top, front and side now read apart, as in the board renders (user, 2026-12-05: more
+    // realistic light), while two walls of a room stay close enough to read as one paint
+    keyLight.intensity = 0.56 + (0.12 - 0.56) * o; fillLight.intensity = keyLight.intensity * (0.62 + 0.23 * o);
     // Under a roof the sun only reaches a room through its windows and lights one wall far brighter
     // than the next (two paints, to the eye); indoors it is turned down so the even window light leads.
     sun.intensity = 1.1 + (2.5 - 1.1) * o;
@@ -728,7 +731,7 @@
   };
   function halfAOPass() {
     var sa = new THREE.SSAOPass(scene, camera, 2, 2);
-    sa.kernelRadius = 0.2; sa.minDistance = 0.0006; sa.maxDistance = 0.003; // ignore tiny depth steps: flat floors stay clean
+    sa.kernelRadius = 0.5; sa.minDistance = 0.00008; sa.maxDistance = 0.006; // depth over 160 m: 1.3 cm to 1 m; smaller steps are ignored, so flat floors stay clean
     sa.normalMaterial.flatShading = true; sa.normalMaterial.needsUpdate = true;
     var dt = new THREE.DepthTexture(); dt.type = renderer.capabilities.isWebGL2 ? THREE.UnsignedIntType : THREE.UnsignedShortType; // 16-bit depth blotches flat floors
     sa.normalRenderTarget.depthTexture = dt; sa.ssaoMaterial.uniforms.tDepth.value = dt; // depth from the normals pass: no beauty pass
@@ -738,6 +741,10 @@
     pass.render = function (r, writeBuffer, readBuffer) {
       var u = sa.ssaoMaterial.uniforms;
       u.cameraNear.value = camera.near; u.cameraFar.value = camera.far;
+      // SSAOPass copies these in its own render(), which this pass never calls: without them the shader
+      // ran on the library's defaults (an 8 m radius, 80 cm minimum step), so the option darkened
+      // little and only far away. Now the creases between cushions, under seats and round legs darken.
+      u.kernelRadius.value = sa.kernelRadius; u.minDistance.value = sa.minDistance; u.maxDistance.value = sa.maxDistance;
       u.cameraProjectionMatrix.value.copy(camera.projectionMatrix); u.cameraInverseProjectionMatrix.value.copy(camera.projectionMatrixInverse);
       sa.renderOverride(r, sa.normalMaterial, sa.normalRenderTarget, 0x7777ff, 1.0);
       sa.renderPass(r, sa.ssaoMaterial, sa.ssaoRenderTarget);
@@ -1535,7 +1542,7 @@
     out.ok = Object.keys(out).every(function (key) { return !out[key].bad || !out[key].bad.length; });
     return out;
   }
-  if (/[?&]debug(&|$)/.test(location.search)) window.__walk = { audit: audit, planSkipped: function () { return planSkipped; }, idless: function () { return idlessLog; }, idlessMap: function (i) { var m = idlessLog[i].map; if (!m) return null; var rows = []; for (var j = 0; j < m.nv; j += 3) { var s = ""; for (var k = 0; k < m.nu; k += 3) { var h = m.H[k * m.nv + j]; s += h > 0.9 ? "#" : h > 0.6 ? "B" : h > 0.3 ? "s" : h > 0.02 ? "." : " "; } rows.push(s); } return rows.join("|"); }, rugs: function () { return rugLog; }, planTry: function (pid) { var e = planSkippedF.filter(function (x) { return x.pid === pid; })[0]; if (!e) return "none"; try { var p = planLiving(e.F); return p ? { s: p.s, c: p.c, Ls: p.Ls, dF: p.dF } : null; } catch (err) { return String(err) + " " + err.stack; } }, planSkippedF: function () { return planSkippedF.map(function (e) { return { pid: e.pid, R: e.F.R, blocked: e.F.blocked.filter(function (b) { return !b.keep; }), kept: e.F.blocked.filter(function (b) { return b.keep; }).length, sides: e.F.sides.map(function (sd) { return { a0: sd.a0, a1: sd.a1, k: sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join("") }; }) }; }); }, planGeo: function () { return { under: underCut.size, fixed: planCuts && planCuts.fixed.length, geo: planLooseGeo.map(function (e) { return [e.g.attributes.position.count, e.removed, e.g.index === e.cut, !!e.orig]; }) }; }, plan: function () { return planRooms.map(function (p) { return { name: p.name, level: p.level, R: p.F.R, O: [p.F.O.x + CX, -p.F.O.z + CY], A: [p.F.A.x, -p.F.A.z], y: p.F.y, sides: p.F.sides.map(function (sd) { return sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join(""); }), loose: p.loose, blocked: p.F.blocked, bed: p.plan.s != null ? { s: p.plan.s, c: p.plan.c, W: p.plan.W, stands: p.plan.stands } : null, hidden: p.hidden.length }; }); }, dining: function () { return diningDbg; }, chairs: function () { return chairLog.map(function (c) { var e = c.G.matrix.elements, p = new THREE.Vector3(c.u, 0, c.v).applyMatrix4(c.G.matrix), d = new THREE.Vector3(c.fu, 0, c.fv).transformDirection(c.G.matrix); return { elem: c.G.userData.elem, kind: c.G.userData.kind, x: +p.x.toFixed(2), z: +p.z.toFixed(2), fx: +d.x.toFixed(2), fz: +d.z.toFixed(2) }; }); }, W: W, mask: function (x, z, li) { var Z = zoneUniforms(), cv = Z.zoneMask.value.image, N = cv.height, px = Math.floor((x - Z.zoneB.value.x) / Z.zoneB.value.z * N + li * N), pz = Math.floor((z - Z.zoneB.value.y) / Z.zoneB.value.z * N); var d = cv.getContext('2d').getImageData(px, pz, 1, 1).data; return [d[0], d[1], d[2]]; }, wash: function () { return washSpots; }, vanities: function () { return vanityLog; }, sanitary: function () { return sanitaryLog; }, sanitarySkip: function () { return sanitarySkip; }, kitchenFromLabel: function () { return kitchenFromLabel; }, kitchenFromEmpty: function () { return kitchenFromEmpty; }, washers: function () { return washCount; }, curtains: function () { return curtainLog; }, curtainProbe: function (px, py, lvl, ax, az) { return curtainProbe && curtainProbe(px, py, lvl, ax, az); }, roomInfo: function (px, py, lvl) { var L = D.levels.filter(function (l) { return l.id === lvl; })[0], rm = allRooms(L).filter(function (r) { return inPoly(px, py, r.poly); })[0], best = null, bd = 1e9; (L.notes || []).forEach(function (n) { var d = (n.x - px) * (n.x - px) + (n.y - py) * (n.y - py); if (d < bd) { bd = d; best = n; } }); return { room: rm ? rm.type + '/' + rm.name : null, label: best ? best.name + '/' + (best.nameAr || '') + ' @' + Math.sqrt(bd).toFixed(1) : null }; }, me: function (yaw) { if (yaw != null) { W.yaw = W.vy = yaw; } return { x: W.pos.x, z: W.pos.z, y: W.floor, yaw: W.yaw, eye: W.eye.y }; }, probeAt: function (eye, at, nx, ny) { camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); hit.setFromCamera(new THREE.Vector2(nx, ny), camera); hit.near = 0; hit.far = 80; var h = hit.intersectObjects(scene.children, true).filter(function (x) { return x.object.isMesh && x.object.visible; })[0]; if (!h) return null; var b = h.object.userData.bk, lk = b && lookOf(b), o = h.object, g = ''; while (o) { for (var k in meshGroups) if (meshGroups[k] === o) g = k; o = o.parent; } return { grp: g, look: lk ? lk.name : null, li: b ? b.look : null, rev: b ? b.color : null, col: h.object.material.color ? '#' + h.object.material.color.getHexString() : null, kind: h.object.material.userData && h.object.material.userData.kind, n: [h.face.normal.x, h.face.normal.y, h.face.normal.z].map(function (v) { return +v.toFixed(2); }), y: +h.point.y.toFixed(2), d: +h.distance.toFixed(2) }; }, stepAt: function (x, z, d) { return stepAt(x, z, d); }, wideAt: function (x, z, h, d) { return wideAt(x, z, h, d); }, unpack: function (b) { return unpackModel(b); }, blockedAt: blockedAt, floorAt: floorAt, solids: function () { return solids; }, doors: function () { return leafPivots; }, place: function (x, z) { return placeWalker(x, z); }, scene: scene, groups: meshGroups, cx: CX, cy: CY, orbit: function (x, y, h, r, th, ph) { goal.t.copy(P(x, y, h)); goal.r = r; goal.th = th; goal.ph = ph; }, frame: function (eye, at) { if (S.walk !== lastWalkL && meshReady) { lastWalkL = S.walk; applyNight(); } if (sky) sky.visible = S.walk; mirrorGroup.visible = S.walk; renderer.setSize(1200, 800, false); camera.aspect = 1.5; applyLens(); sizeAO(); renderer.shadowMap.needsUpdate = true; camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); if (sky) skyFollow(); if (S.walk && MESH) dayLight(0, true); if (useAO()) composer.render(); else renderer.render(scene, camera); var url = renderer.domElement.toDataURL('image/jpeg', 0.85); resize(); return url; }, loadSeconds: function () { return loadSeconds; }, present: function () { return { view: viewState(), apply: applyView, tour: tourStops, notes: notes, measure: mPts }; }, stairZoneDbg: function () { return stairZones.map(function (z) { return z.dbg; }); }, stairZones: function () { return stairZones.map(function (z) { return [z.min.x, z.min.y, z.min.z, z.max.x, z.max.y, z.max.z].map(function (v) { return +v.toFixed(2); }); }); }, stairSwaps: function () { return stairSwaps.length; }, dressZones: function () { return dressZoneList && dressZoneList.map(function (l) { return l.map(function (z) { return { name: z.name, poly: z.poly }; }); }); }, wardrobes: function () { return raisedWardrobes.map(function (w) { return { room: w.room, level: w.level, from: w.from, to: w.to, area: w.area }; }); }, interior: function () { return { suspended: suspendedCeilings, spots: spots, cove: coveGroup.children.map(function (c) { return c.count; }), finish: finishMeshes.map(function (f) { return f.kind; }) }; } };
+  if (/[?&]debug(&|$)/.test(location.search)) window.__walk = { audit: audit, planSkipped: function () { return planSkipped; }, idless: function () { return idlessLog; }, idlessMap: function (i) { var m = idlessLog[i].map; if (!m) return null; var rows = []; for (var j = 0; j < m.nv; j += 3) { var s = ""; for (var k = 0; k < m.nu; k += 3) { var h = m.H[k * m.nv + j]; s += h > 0.9 ? "#" : h > 0.6 ? "B" : h > 0.3 ? "s" : h > 0.02 ? "." : " "; } rows.push(s); } return rows.join("|"); }, rugs: function () { return rugLog; }, planTry: function (pid) { var e = planSkippedF.filter(function (x) { return x.pid === pid; })[0]; if (!e) return "none"; try { var p = planLiving(e.F); return p ? { s: p.s, c: p.c, Ls: p.Ls, dF: p.dF } : null; } catch (err) { return String(err) + " " + err.stack; } }, planSkippedF: function () { return planSkippedF.map(function (e) { return { pid: e.pid, R: e.F.R, blocked: e.F.blocked.filter(function (b) { return !b.keep; }), kept: e.F.blocked.filter(function (b) { return b.keep; }).length, sides: e.F.sides.map(function (sd) { return { a0: sd.a0, a1: sd.a1, k: sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join("") }; }) }; }); }, planGeo: function () { return { under: underCut.size, fixed: planCuts && planCuts.fixed.length, geo: planLooseGeo.map(function (e) { return [e.g.attributes.position.count, e.removed, e.g.index === e.cut, !!e.orig]; }) }; }, plan: function () { return planRooms.map(function (p) { return { name: p.name, level: p.level, R: p.F.R, O: [p.F.O.x + CX, -p.F.O.z + CY], A: [p.F.A.x, -p.F.A.z], y: p.F.y, sides: p.F.sides.map(function (sd) { return sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join(""); }), loose: p.loose, blocked: p.F.blocked, bed: p.plan.s != null ? { s: p.plan.s, c: p.plan.c, W: p.plan.W, stands: p.plan.stands } : null, hidden: p.hidden.length }; }); }, dining: function () { return diningDbg; }, chairs: function () { return chairLog.map(function (c) { var e = c.G.matrix.elements, p = new THREE.Vector3(c.u, 0, c.v).applyMatrix4(c.G.matrix), d = new THREE.Vector3(c.fu, 0, c.fv).transformDirection(c.G.matrix); return { elem: c.G.userData.elem, kind: c.G.userData.kind, x: +p.x.toFixed(2), z: +p.z.toFixed(2), fx: +d.x.toFixed(2), fz: +d.z.toFixed(2) }; }); }, W: W, mask: function (x, z, li) { var Z = zoneUniforms(), cv = Z.zoneMask.value.image, N = cv.height, px = Math.floor((x - Z.zoneB.value.x) / Z.zoneB.value.z * N + li * N), pz = Math.floor((z - Z.zoneB.value.y) / Z.zoneB.value.z * N); var d = cv.getContext('2d').getImageData(px, pz, 1, 1).data; return [d[0], d[1], d[2]]; }, wash: function () { return washSpots; }, vanities: function () { return vanityLog; }, sanitary: function () { return sanitaryLog; }, sanitarySkip: function () { return sanitarySkip; }, kitchenFromLabel: function () { return kitchenFromLabel; }, kitchenFromEmpty: function () { return kitchenFromEmpty; }, aoPass: function () { return aoHalf; }, contactMoved: function () { return contactMoved; }, washers: function () { return washCount; }, curtains: function () { return curtainLog; }, curtainProbe: function (px, py, lvl, ax, az) { return curtainProbe && curtainProbe(px, py, lvl, ax, az); }, roomInfo: function (px, py, lvl) { var L = D.levels.filter(function (l) { return l.id === lvl; })[0], rm = allRooms(L).filter(function (r) { return inPoly(px, py, r.poly); })[0], best = null, bd = 1e9; (L.notes || []).forEach(function (n) { var d = (n.x - px) * (n.x - px) + (n.y - py) * (n.y - py); if (d < bd) { bd = d; best = n; } }); return { room: rm ? rm.type + '/' + rm.name : null, label: best ? best.name + '/' + (best.nameAr || '') + ' @' + Math.sqrt(bd).toFixed(1) : null }; }, me: function (yaw) { if (yaw != null) { W.yaw = W.vy = yaw; } return { x: W.pos.x, z: W.pos.z, y: W.floor, yaw: W.yaw, eye: W.eye.y }; }, probeAt: function (eye, at, nx, ny) { camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); hit.setFromCamera(new THREE.Vector2(nx, ny), camera); hit.near = 0; hit.far = 80; var h = hit.intersectObjects(scene.children, true).filter(function (x) { return x.object.isMesh && x.object.visible; })[0]; if (!h) return null; var b = h.object.userData.bk, lk = b && lookOf(b), o = h.object, g = ''; while (o) { for (var k in meshGroups) if (meshGroups[k] === o) g = k; o = o.parent; } return { grp: g, look: lk ? lk.name : null, li: b ? b.look : null, rev: b ? b.color : null, col: h.object.material.color ? '#' + h.object.material.color.getHexString() : null, kind: h.object.material.userData && h.object.material.userData.kind, n: [h.face.normal.x, h.face.normal.y, h.face.normal.z].map(function (v) { return +v.toFixed(2); }), y: +h.point.y.toFixed(2), d: +h.distance.toFixed(2) }; }, stepAt: function (x, z, d) { return stepAt(x, z, d); }, wideAt: function (x, z, h, d) { return wideAt(x, z, h, d); }, unpack: function (b) { return unpackModel(b); }, blockedAt: blockedAt, floorAt: floorAt, solids: function () { return solids; }, doors: function () { return leafPivots; }, place: function (x, z) { return placeWalker(x, z); }, scene: scene, groups: meshGroups, cx: CX, cy: CY, orbit: function (x, y, h, r, th, ph) { goal.t.copy(P(x, y, h)); goal.r = r; goal.th = th; goal.ph = ph; }, frame: function (eye, at) { if (S.walk !== lastWalkL && meshReady) { lastWalkL = S.walk; applyNight(); } if (sky) sky.visible = S.walk; mirrorGroup.visible = S.walk; renderer.setSize(1200, 800, false); camera.aspect = 1.5; applyLens(); sizeAO(); renderer.shadowMap.needsUpdate = true; camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); if (sky) skyFollow(); if (S.walk && MESH) dayLight(0, true); if (useAO()) composer.render(); else renderer.render(scene, camera); var url = renderer.domElement.toDataURL('image/jpeg', 0.85); resize(); return url; }, loadSeconds: function () { return loadSeconds; }, present: function () { return { view: viewState(), apply: applyView, tour: tourStops, notes: notes, measure: mPts }; }, stairZoneDbg: function () { return stairZones.map(function (z) { return z.dbg; }); }, stairZones: function () { return stairZones.map(function (z) { return [z.min.x, z.min.y, z.min.z, z.max.x, z.max.y, z.max.z].map(function (v) { return +v.toFixed(2); }); }); }, stairSwaps: function () { return stairSwaps.length; }, dressZones: function () { return dressZoneList && dressZoneList.map(function (l) { return l.map(function (z) { return { name: z.name, poly: z.poly }; }); }); }, wardrobes: function () { return raisedWardrobes.map(function (w) { return { room: w.room, level: w.level, from: w.from, to: w.to, area: w.area }; }); }, interior: function () { return { suspended: suspendedCeilings, spots: spots, cove: coveGroup.children.map(function (c) { return c.count; }), finish: finishMeshes.map(function (f) { return f.kind; }) }; } };
   // Keys by their place on the keyboard (e.code), so WASD works on an Arabic layout too.
   var KEYCODE = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd', ArrowUp: 'arrowup', ArrowDown: 'arrowdown', ArrowLeft: 'arrowleft', ArrowRight: 'arrowright' };
   function keyOf(e) { return KEYCODE[e.code] || (e.key || '').toLowerCase(); }
@@ -3466,7 +3473,7 @@
   /* Contact shadows: soft dark patches on the floor under each piece of furniture (and under each
      chair of a dining set), sized from the piece's own footprint in its own frame. They give the
      grounding that screen-space AO gives, for one draw call and no per-frame cost. */
-  var contactTex = null;
+  var contactTex = null, contactMoved = [];
   function contactTexture() {
     if (contactTex) return contactTex;
     var n = 128, cv = document.createElement('canvas'); cv.width = cv.height = n; var c = cv.getContext('2d');
@@ -3506,6 +3513,16 @@
         items.push(new THREE.Matrix4().multiplyMatrices(G.matrixWorld, new THREE.Matrix4().compose(new THREE.Vector3((t.rect.u0 + t.rect.u1) / 2, 0.017, (t.rect.v0 + t.rect.v1) / 2), new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)), new THREE.Vector3((t.rect.u1 - t.rect.u0 + 0.3) / 0.6, (t.rect.v1 - t.rect.v0 + 0.3) / 0.6, 1)))); } }
     });
     if (!items.length) return;
+    /* each patch lies on the floor that is really under it (116's dining chairs had theirs 48 cm
+       under the floor: a chair's frame stands on the slab line, not on the finished floor) */
+    var floorsF = []; ['floor', 'pave'].forEach(function (k) { if (meshGroups[k]) meshGroups[k].traverse(function (o) { if (o.isMesh && !isGlass(o)) floorsF.push(o); }); });
+    var fr = new THREE.Raycaster(), fp = new THREE.Vector3(), fq = new THREE.Quaternion(), fs = new THREE.Vector3(), dn = new THREE.Vector3(0, -1, 0);
+    items.forEach(function (m) {
+      m.decompose(fp, fq, fs);
+      fr.set(new THREE.Vector3(fp.x, fp.y + 0.6, fp.z), dn); fr.near = 0; fr.far = 1.3;
+      var h = fr.intersectObjects(floorsF, false)[0];
+      if (h && h.point.y > fp.y - 0.15 && Math.abs(h.point.y + 0.012 - fp.y) > 0.02) { /* up onto the floor, or down at most 15 cm (a platform that is not floor keeps it) */ contactMoved.push([+fp.x.toFixed(2), +fp.y.toFixed(2), +fp.z.toFixed(2), +h.point.y.toFixed(2)]); fp.y = h.point.y + 0.012; m.compose(fp, fq, fs); }
+    });
     var mat = new THREE.MeshBasicMaterial({ color: 0x000000, map: contactTexture(), transparent: true, opacity: 0.62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, clippingPlanes: [cutPlane] });
     var im = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mat, items.length);
     items.forEach(function (m, i) { im.setMatrixAt(i, m); });
@@ -5092,12 +5109,22 @@
     var warp = [], weft = [], crown = [];
     for (var j = 0; j < 128; j++) { warp.push(r()); weft.push(r()); }
     for (var k = 0; k < pitch; k++) crown.push(Math.sin(Math.PI * (k + 0.5) / pitch));
+    /* linen slub (2026-12-05, against the board renders): yarns are uneven over a few millimetres,
+       so runs of 2-7 weft rows (and, fainter, warp columns) come out lighter or darker. These
+       streaks are what make a linen read as cloth from a couple of metres, where single threads
+       are far below a pixel. The runs wrap, so the tile still repeats cleanly. */
+    function runs(amp) {
+      var out = new Float32Array(128), i = 0;
+      while (i < 128) { var len = 2 + Math.floor(r() * 6), off = (r() - 0.5) * 2 * amp; for (var q = 0; q < len && i < 128; q++, i++) out[i] = off * Math.sin(Math.PI * (q + 0.5) / len); }
+      return out;
+    }
+    var rowRun = runs(6), colRun = runs(2);
     for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) {
       var u = Math.floor(x / pitch), v = Math.floor(y / pitch), vertical = (u + v) % 2 === 0;
       var thread = vertical ? crown[x % pitch] : crown[y % pitch];
       var yarn = vertical ? warp[u] : weft[v];
       var slub = Math.pow(yarn, 4) * 10 * (vertical ? crown[y % pitch] : crown[x % pitch]);
-      var tone = Math.round(229 + 18 * thread + slub + (r() - 0.5) * 4);
+      var tone = Math.round(226 + 18 * thread + slub + rowRun[v] + colRun[u] + (r() - 0.5) * 4);
       var i = (y * n + x) * 4;
       pixels[i] = tone + 2; pixels[i + 1] = tone; pixels[i + 2] = tone - 3; pixels[i + 3] = 255;
     }
@@ -5242,16 +5269,41 @@
       if (zones) sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.14, zoneW);');
       if (variation) sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>',
         '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + triRoughness * (1.0 - triT.g), 0.0, 1.0);');
+      /* Relief and sheen (user, 2026-12-05: "more realism in the furniture and the materials", against
+         the board renders): the texture's own light and dark are read as height, so the weave of a
+         linen, the loops of a boucle, the grain of oak and the pores of travertine catch the light
+         instead of reading as print on plastic. triBump is that height in metres for the texture's
+         full range, so it fades by itself with distance. Fabrics also get a soft sheen at grazing
+         angles, the bright edge a real cloth shows along a cushion's roll. */
+      var bump = mat.userData.triBump || 0, sheen = mat.userData.triSheen || 0;
+      if (bump || sheen) {
+        sh.uniforms.triBump = { value: bump }; sh.uniforms.triSheen = { value: sheen };
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float triBump; uniform float triSheen;')
+          .replace('#include <normal_fragment_maps>', ['#include <normal_fragment_maps>',
+            'if (triBump > 0.0) {',
+            '  float triH = dot(triT.rgb, vec3(0.3333));',
+            '  vec2 dHd = vec2(dFdx(triH), dFdy(triH)) * triBump;',
+            '  vec3 sX = dFdx(-vViewPosition), sY = dFdy(-vViewPosition);',
+            '  vec3 R1 = cross(sY, normal), R2 = cross(normal, sX);',
+            '  float fDet = dot(sX, R1) * (gl_FrontFacing ? 1.0 : -1.0);',
+            '  vec3 vGrad = sign(fDet) * (dHd.x * R1 + dHd.y * R2);',
+            '  normal = normalize(abs(fDet) * normal - vGrad);',
+            '}',
+            'if (triSheen > 0.0) { float triRim = 1.0 - abs(dot(normal, normalize(vViewPosition))); diffuseColor.rgb *= 1.0 + triSheen * triRim * triRim * triRim; }'].join('\n'));
+      }
     };
-    mat.customProgramCacheKey = function () { return 'triplanar' + (variation ? 'r' : '') + (zones ? 'z' : '') + (verticalPaint ? 'vpaint' : ''); };
+    mat.customProgramCacheKey = function () { return 'triplanar' + (variation ? 'r' : '') + (zones ? 'z' : '') + (verticalPaint ? 'vpaint' : '') + (mat.userData.triBump ? 'b' : '') + (mat.userData.triSheen ? 's' : ''); };
     mat.extensions = { derivatives: true };
     return mat;
   }
   var ROUGHNESS_VARIATION = { fabric: 0.24, boucle: 0.24, wood: 0.20, woodV: 0.20 };
+  // relief (metres over the texture's range) and grazing sheen per texture: see triplanar
+  var RELIEF = { fabric: [0.0035, 0.35], boucle: [0.006, 0.3], leather: [0.0015, 0.12], wood: [0.0006, 0], woodV: [0.0006, 0], travertine: [0.0012, 0], rug: [0.004, 0.25] };
   function makeMaterial(p, smooth) {
     var mat = new THREE.MeshStandardMaterial({ color: p.color, roughness: p.rough, metalness: p.metal, flatShading: !smooth,
       envMapIntensity: p.metal ? 1 : 0.7, side: THREE.FrontSide, clippingPlanes: [cutPlane], clipShadows: true });
     furnMats.push({ mat: mat, p: p });
+    var rl = p.tex && RELIEF[p.tex]; if (rl) { mat.userData.triBump = rl[0]; mat.userData.triSheen = rl[1]; }
     return p.tex ? triplanar(mat, procFor(p.tex), p.scale, p.scale, ROUGHNESS_VARIATION[p.tex]) : mat;
   }
   /* Interior palettes: with a finish scheme chosen, the furniture is dressed to match it rather
@@ -6449,6 +6501,20 @@
     chairAt(G, mt, (r.u0 + r.u1) / 2, (r.v0 + r.v1) / 2, r.v1 - r.v0, r.u1 - r.u0, best, 1, 0);
     return true;
   }
+  /* chairs of two sides that meet at a corner of the table must not run into each other (116:
+     the chair at each end crossed the first chair along the side, user 2026-12-05). The chairs
+     at the table's short ends step back from the table, 5 cm at a time and up to 30 cm, until
+     they are clear. Each chair: { u, v, w, fu, fv } in the table's frame. */
+  function clearCorners(list, rect) {
+    var endU = rect.u1 - rect.u0 > rect.v1 - rect.v0; // a table long along u: its short ends' chairs face along u
+    function half(c) { var tw = Math.min(Math.max(c.w, 0.39), 0.68) / 2 + 0.02, td = 0.3; return c.fu ? [td, tw] : [tw, td]; }
+    function hits(a, b) { var ha = half(a), hb = half(b); return Math.abs(a.u - b.u) < ha[0] + hb[0] && Math.abs(a.v - b.v) < ha[1] + hb[1]; }
+    list.forEach(function (c) {
+      if (endU ? !c.fu : !c.fv) return;
+      for (var s = 0; s < 6 && list.some(function (o) { return o !== c && (o.fu !== c.fu || o.fv !== c.fv) && hits(c, o); }); s++) { c.u -= c.fu * 0.05; c.v -= c.fv * 0.05; c.moved = (c.moved || 0) + 0.05; }
+    });
+    return list;
+  }
   function buildDiningSet(m, G, mt, count, dims, hasSourceChairs) {
     if (!Number.isInteger(count) || count < 2 || count > 24) return false;
     var hs = cellsWhere(m, function (h) { return h > 0.65 && h < 0.82; }).map(function (c) { return Math.round(c[2] * 50) / 50; });
@@ -6482,8 +6548,9 @@
       });
       spots.forEach(function (s) {
         var gap = 1.2; spots.forEach(function (o) { if (o !== s && o.fu === s.fu && o.fv === s.fv) gap = Math.min(gap, s.fu ? Math.abs(o.v - s.v) : Math.abs(o.u - s.u)); });
-        chairAt(G, mt, s.u, s.v, Math.min(0.54, gap - 0.08), 0.55, 0.84, s.fu, s.fv);
+        s.w = Math.min(0.54, gap - 0.08);
       });
+      clearCorners(spots, rect).forEach(function (s) { chairAt(G, mt, s.u, s.v, s.w, 0.55, 0.84, s.fu, s.fv); });
       diningDbg.push({ rect: rect, sourceChairs: spots.length });
       return true;
     }
@@ -6524,13 +6591,16 @@
     for (var extra = count - sides.length; extra > 0; extra--) { // the rest go where a chair has the most room
       var pick = null; sides.forEach(function (sp) { if (!pick || sp.len / (sp.n + 1) > pick.len / (pick.n + 1)) pick = sp; }); if (!pick) break; pick.n++;
     }
+    var placed = [];
     sides.forEach(function (sp) {
       var fu = [1, -1, 0, 0][sp.sd], fv = [0, 0, 1, -1][sp.sd], step = sp.len / sp.n;
       for (var k = 0; k < sp.n; k++) {
         var a = sp.lo + step * (k + 0.5), u = sp.sd < 2 ? sp.cross : a, v = sp.sd < 2 ? a : sp.cross;
-        chairAt(G, mt, u - fu * 0.05, v - fv * 0.05, Math.min(step, 0.58), 0.55, sp.cp.top, fu, fv);
+        placed.push({ u: u - fu * 0.05, v: v - fv * 0.05, w: Math.min(step, 0.58), top: sp.cp.top, fu: fu, fv: fv });
       }
     });
+    clearCorners(placed, rect);
+    placed.forEach(function (c) { chairAt(G, mt, c.u, c.v, c.w, 0.55, c.top, c.fu, c.fv); });
     // centrepiece: a travertine tray with three vases of different heights and two brass candlesticks
     var lu = rect.u1 - rect.u0 >= rect.v1 - rect.v0, trayL = Math.min(1.0, Math.max(rect.u1 - rect.u0, rect.v1 - rect.v0) * 0.4);
     put(G, rboxGeo(lu ? trayL : 0.32, 0.02, lu ? 0.32 : trayL, 0.006), mt.walnutH || mt.travertine, cu, topH + 0.01, cv);

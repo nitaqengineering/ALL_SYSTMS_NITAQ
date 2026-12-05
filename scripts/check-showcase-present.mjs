@@ -37,6 +37,13 @@ assert.ok(/DRESS_H = 2\.8/.test(js) && js.includes('function raiseWardrobes()') 
 assert.ok(/var finishedY = dress \? fy \+ DRESS_H/.test(js), 'dressing rooms get a dropped ceiling at 2.80');
 assert.ok(!/var WD = 0\.6, HD = 0\.22/.test(js) && !js.includes("cy -= 0.22"), 'the dropped band and its pelmet are gone');
 assert.ok(/new THREE\.SpotLight\(0xFFD2A0/.test(js) && js.includes('2.2 * 2.2'), 'night lights shine down and keep apart');
+// realism pass (2026-12-05): relief and sheen on soft goods and wood, linen slub, contact shadows on the floor, AO that works, chairs clear at the corners
+assert.ok(js.includes('var RELIEF = {') && js.includes("uniform float triBump; uniform float triSheen;") && js.includes('mat.userData.triBump = rl[0]'), 'fabric, boucle, leather, oak and travertine have relief and fabrics a grazing sheen');
+assert.ok(js.includes('var rowRun = runs(6), colRun = runs(2);'), 'linen slub streaks read from a couple of metres');
+assert.ok(js.includes('contactMoved.push(') && /h\.point\.y > fp\.y - 0\.15/.test(js), 'each contact shadow lies on the floor really under it (dining chairs had theirs 48 cm under the floor)');
+assert.ok(js.includes('u.kernelRadius.value = sa.kernelRadius; u.minDistance.value = sa.minDistance; u.maxDistance.value = sa.maxDistance;'), 'the AO option passes its radius and steps to the shader');
+assert.ok(js.includes('function clearCorners(') && (js.match(/clearCorners\(/g) || []).length >= 3, 'dining chairs at the ends step back until clear of the side chairs');
+assert.ok(/fillLight\.intensity = keyLight\.intensity \* \(0\.62 \+ 0\.23 \* o\)/.test(js), 'indoors the window light leads and the bounce is softer');
 // villa 116, second round (2026-12-05): walking, stair, pendant, curtains, skirting, pantry, basins, TV, wall stripes
 assert.ok(/BIG_STEP = 0\.55/.test(js) && js.includes('function wideAt(') && /stepAt\(nx, nz, dir\)/.test(js), 'a 45-55 cm step onto a wide landing is walkable (back corridor, under the stair, roof)');
 assert.ok(js.includes('function stairByShape(') && /if \(!hasStair\) stairByShape\(meshes\)/.test(js), 'a stair modelled as plain floors is found by its shape and dressed');
@@ -100,4 +107,4 @@ try {
   rmSync(dir, {recursive: true, force: true});
 }
 
-console.log('PASS showcase presentation: every viewer id exists in the page; 116 round two (walkable steps, stair by shape, pendant, court curtains, skirting at the floor, pantry cabinets, vanity basins, black TV, no wall stripes); no majlis seat under a TV, wardrobes to 2.80 m, the minimal ceiling; no double-click look, round curved walls, no rug in irregular rooms, facades in a grazing sun; tour, shared view, measuring, notes and versions wired in both languages; Revit room types win, the office roomTypes and tour pass through the build; the pre-publish check stops empty, oversized and too-heavy villas and warns on unnamed ones');
+console.log('PASS showcase presentation: every viewer id exists in the page; realism pass (relief and sheen, linen slub, grounded contact shadows, working AO, chairs clear at corners, softer bounce); 116 round two (walkable steps, stair by shape, pendant, court curtains, skirting at the floor, pantry cabinets, vanity basins, black TV, no wall stripes); no majlis seat under a TV, wardrobes to 2.80 m, the minimal ceiling; no double-click look, round curved walls, no rug in irregular rooms, facades in a grazing sun; tour, shared view, measuring, notes and versions wired in both languages; Revit room types win, the office roomTypes and tour pass through the build; the pre-publish check stops empty, oversized and too-heavy villas and warns on unnamed ones');

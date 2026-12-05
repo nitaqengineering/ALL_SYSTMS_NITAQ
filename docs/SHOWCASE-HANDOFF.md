@@ -610,3 +610,30 @@ perimeter shadow gap with a warm glow on the top of the walls, minimal.
   replaced the wall washers' arc texture, so each washer showed as a hard rectangle. Renamed
   `coveWashTexture`; the check counts one `washTexture`.
 - Audits clean on 116, 4006 and 4067.
+
+## Realism pass: furniture, materials, light (2026-12-05)
+
+User: "more realism for the furniture according to the references; realistic materials; realistic
+lighting". The references are the approved boards (`assets/images/*-board/` in the main repo).
+
+- **Relief and sheen** (`RELIEF`, in `triplanar`): every material with a generated texture reads
+  the texture's light and dark as height (`triBump`, metres over its range: fabric 3.5 mm, boucle
+  6 mm, rug 4 mm, leather 1.5 mm, travertine 1.2 mm, oak 0.6 mm), so it fades by itself with
+  distance; fabrics, boucle and rugs also brighten at grazing angles (`triSheen`), the edge a cloth
+  shows along a cushion's roll. One `normal_fragment_maps` hook, no extra textures.
+- **Linen slub** (`weave`): runs of 2-7 weft rows (and fainter warp columns) a shade lighter or
+  darker, so a linen reads as cloth from a couple of metres (single threads are sub-pixel there).
+- **Contact shadows** (`buildContactShadows`): every patch is laid on the floor really under it
+  (ray down to the floor/pave meshes; up any amount, down at most 15 cm). The dining chairs' patches
+  were 48 cm under the floor in all three villas (the chair frame stands on the slab line), so the
+  chairs looked as if floating. `__walk.contactMoved()`.
+- **AO option works** ("realistic shadows"): `halfAOPass` never copied the SSAO pass's radius and
+  depth steps into its shader (SSAOPass does that in its own `render`, which this pass replaces), so
+  it ran on an 8 m radius and an 80 cm minimum step. Now 0.5 m and 1.3 cm-1 m: creases between
+  cushions, under seats and round legs darken; flat floors stay clean. Still off by default
+  (smoothness first); `__walk.aoPass()`.
+- **Light**: indoors the window light (`keyLight`) leads at 0.56 and the bounce from the far side is
+  0.62 of it (was 0.85), so a cushion's top, front and side read apart.
+- **Dining chairs at the corners** (`clearCorners`): the chairs at the table's short ends step back
+  5 cm at a time (up to 30 cm) until clear of the side chairs (116: they crossed at each corner).
+- Audits clean on 116, 4006, 4067.
