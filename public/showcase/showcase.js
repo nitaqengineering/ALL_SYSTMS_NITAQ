@@ -3135,11 +3135,6 @@
      mode. */
   var mirrorGroup = new THREE.Group(), kitchenGroup = new THREE.Group();
   scene.add(mirrorGroup, kitchenGroup);
-  /* Where a mirror belongs: a wet room, near a bath / WC label, or within ~1.5 m of sanitary
-     ceramic (wash areas that Revit does not mark as wet rooms). */
-  function isMirrorMaterial(look) {
-    return !!look && /\b(?:mirror|specchio|miroir)s?\b|مرآة|مراية/.test((look.name || '').toLowerCase().replace(/[_-]+/g, ' '));
-  }
   var WET_MIRROR = { wet: 1 };
   /* Only the nearest mirror in front of the visitor renders its live reflection (see frame); the
      others were hidden, and the Revit glass behind them showed as a pale see-through panel (user,
@@ -3151,6 +3146,11 @@
     var sb = new THREE.Mesh(mir.geometry, mirrorBackMat);
     sb.position.copy(mir.position); sb.quaternion.copy(mir.quaternion); sb.translateZ(-0.002);
     mirrorBacks.add(sb);
+  }
+  /* Where a mirror belongs: a wet room, near a bath / WC label, or within ~1.5 m of sanitary
+     ceramic (wash areas that Revit does not mark as wet rooms). */
+  function isMirrorMaterial(look) {
+    return !!look && /\b(?:mirror|specchio|miroir)s?\b|مرآة|مراية/.test((look.name || '').toLowerCase().replace(/[_-]+/g, ' '));
   }
   function dressWetAndKitchen() { // exported mirror materials, and plain glass flat on a wall in a wet room, get a real reflection
     if (!THREE.Reflector) return;
