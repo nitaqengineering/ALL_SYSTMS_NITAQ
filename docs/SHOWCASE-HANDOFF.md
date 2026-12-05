@@ -580,3 +580,33 @@ perimeter shadow gap with a warm glow on the top of the walls, minimal.
   ledges cast across them. A shadowless `skyFill` from opposite the sun (0.55 outdoors, walk mode,
   day only) separates the shaded faces. Facade faces that keep their Revit colour get a render
   texture: the plaster map at 1.6 m and 7 m, deepened round its mean (`extPlMean`).
+
+## Villa 116, second round: 11 points from the user's walk (2026-12-05)
+
+- **Walking** ("the way is closed" in the back corridor, under the stair and on the roof): 116's
+  service corridor and the space under the stair are paving at 0.30, 45 cm under the 0.75 floor; the
+  roof has 52 cm drops. `BIG_STEP = 0.55` with `wideAt(x, z, h, dir)`: a step up to 55 cm is
+  taken when a wide landing is there (a ledge, not a wall); `MAX_DROP 0.6`. The parapet still blocks.
+- **Stair without material**: 116's stair is plain floors in "MARBLE-01" (no "stair" name).
+  `stairByShape` finds it by shape (25 cm grid of up-facing faces between storeys, ≥ 5 risers of
+  10-23 cm climbing ≥ 1 m), then splits the meshes in its zone: treads crema marble, soffits
+  plaster, rails walnut, balusters bronze. `__walk.stairZones()`.
+- **Dining pendant too low**: under a ceiling over 4.2 m it hangs at 2.40 m.
+- **Curtains on the glazed court**: glass whose far side has walls ahead (< 12 m) and is under 9 m
+  side to side is an enclosed court: no curtain. A label like outdoor/terrace/garden/sitting area
+  within 4 m beyond keeps the curtain (4006's living room to its outdoor seating).
+- **Skirting missing / a stub at a corner**: 116's walls run to the slab and a face whose foot
+  steps from 0.30 to 0.75 is cut in slanted triangles, so no triangle had a flat foot. Each face is
+  now cut at every floor height it passes (`yc = f + 0.02`); the stub was the next board's open end.
+- **Pantry = kitchen**: pantry/تحضير/بانتري rooms and labels are kitchens (a 2 m² minimum for a
+  labelled kitchen zone instead of 9). A kitchen or pantry with no counter casework in Revit gets a
+  run on its longest solid wall stretch (≥ 1 m), plus the facing wall when 2.2 m or more across;
+  pieces lying on the floor (116 upstairs: a 15 cm counter and sink) go inside it.
+  `__walk.kitchenFromEmpty()`.
+- **Basins**: a Revit vanity unit with its basin up to 1.30 m wide (116 first floor: 0.97) is
+  rebuilt like a basin and keeps its width (to 1.2 m).
+- **TV**: a look named TV/display/screen/monitor is black glass (`'screen'`).
+- **Stripes on the walls**: the cove's wash texture was a second `function washTexture`, which
+  replaced the wall washers' arc texture, so each washer showed as a hard rectangle. Renamed
+  `coveWashTexture`; the check counts one `washTexture`.
+- Audits clean on 116, 4006 and 4067.

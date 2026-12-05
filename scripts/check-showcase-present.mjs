@@ -37,6 +37,17 @@ assert.ok(/DRESS_H = 2\.8/.test(js) && js.includes('function raiseWardrobes()') 
 assert.ok(/var finishedY = dress \? fy \+ DRESS_H/.test(js), 'dressing rooms get a dropped ceiling at 2.80');
 assert.ok(!/var WD = 0\.6, HD = 0\.22/.test(js) && !js.includes("cy -= 0.22"), 'the dropped band and its pelmet are gone');
 assert.ok(/new THREE\.SpotLight\(0xFFD2A0/.test(js) && js.includes('2.2 * 2.2'), 'night lights shine down and keep apart');
+// villa 116, second round (2026-12-05): walking, stair, pendant, curtains, skirting, pantry, basins, TV, wall stripes
+assert.ok(/BIG_STEP = 0\.55/.test(js) && js.includes('function wideAt(') && /stepAt\(nx, nz, dir\)/.test(js), 'a 45-55 cm step onto a wide landing is walkable (back corridor, under the stair, roof)');
+assert.ok(js.includes('function stairByShape(') && /if \(!hasStair\) stairByShape\(meshes\)/.test(js), 'a stair modelled as plain floors is found by its shape and dressed');
+assert.ok(/k === 'dining' \? \(H > 4\.2 \? 2\.4/.test(js), 'the dining pendant hangs at 2.40 m under a high ceiling');
+assert.ok(js.includes("inner = { type: 'enclosed court' }") && js.includes("why.push('outdoor label')"), 'no curtains on glass into an enclosed court; an outdoor seating area keeps them');
+assert.ok(/var yc = f \+ 0\.02, pts = \[\]/.test(js), 'skirting from the face cut at the floor height, for walls that run down to the slab');
+assert.ok(/pantry\|مطبخ\|بانتري\|تحضير/.test(js) && js.includes('kitchenFromEmpty.push(') && /type === 'kitchen' \? 2 : 9/.test(js), 'a pantry gets kitchen cabinets, even with no casework in Revit');
+assert.ok(/W < 1\.3 && Dp < 0\.65/.test(js), 'a Revit vanity unit up to 1.30 m is rebuilt like a basin');
+assert.ok(/return 'screen'/.test(js) && /case 'screen'/.test(js), 'a TV screen is black glass');
+assert.equal((js.match(/function washTexture\(/g) || []).length, 1, 'one washTexture: a second one turned the wall washers into hard stripes');
+assert.ok(js.includes('function coveWashTexture('), 'the cove wash has its own texture');
 // villa 116 (2026-12-05): no double-click pointer lock; curved walls smooth; no rug in an
 // irregular room; facades with a grazing sun, a sky fill and a render texture; finer curves on export
 assert.ok(!/dblclick|requestPointerLock|دبل كليك|double-click/.test(js), 'no double-click mouse look');
@@ -89,4 +100,4 @@ try {
   rmSync(dir, {recursive: true, force: true});
 }
 
-console.log('PASS showcase presentation: every viewer id exists in the page; no majlis seat under a TV, wardrobes to 2.80 m, the minimal ceiling; no double-click look, round curved walls, no rug in irregular rooms, facades in a grazing sun; tour, shared view, measuring, notes and versions wired in both languages; Revit room types win, the office roomTypes and tour pass through the build; the pre-publish check stops empty, oversized and too-heavy villas and warns on unnamed ones');
+console.log('PASS showcase presentation: every viewer id exists in the page; 116 round two (walkable steps, stair by shape, pendant, court curtains, skirting at the floor, pantry cabinets, vanity basins, black TV, no wall stripes); no majlis seat under a TV, wardrobes to 2.80 m, the minimal ceiling; no double-click look, round curved walls, no rug in irregular rooms, facades in a grazing sun; tour, shared view, measuring, notes and versions wired in both languages; Revit room types win, the office roomTypes and tour pass through the build; the pre-publish check stops empty, oversized and too-heavy villas and warns on unnamed ones');
