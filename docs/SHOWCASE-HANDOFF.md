@@ -341,3 +341,18 @@ User request: studied curtains on the windows, inside the villa only, in the mai
   - Two pleated warm-linen panels (`0xD9CEBD`), each about 27% of the window width (0.45–1.6 m), stacked at each side. About 12 cm of each stack sits on the wall past the glass; the middle stays open.
   - They hang 15 cm in front of the glass, from the finished ceiling (raycast) to the floor, under a slim white ceiling track 20 cm longer than the window on each side.
 - **Counts**: 21 windows in 4067, 18 in 4006. `__walk.curtains()` logs every window, with a reason for each skip.
+
+### Curtains, second pass (2026-12-05)
+
+User: some rooms and some hall glass had none; make them a little see-through, in a colour away from the walls.
+
+- **Fabric**: sheer ivory voile `0xFBF9F4`, opacity 0.72, no shadow casting, `depthWrite` off, `renderOrder` 3. It reads brighter than the beige limewash and lets the daylight through.
+- **Main room** (`curtainRoom`): a Revit room of a main type first. Otherwise the nearest text label, which now understands dining, hall/صالة, reception/استقبال, guest/ضيوف and office. Labels for outdoor areas and entrances (`CUR_OUT`: outdoor, terrace, balcony, garden, roof, entrance, تراس، مدخل…) never count, so "Outdoor Sitting Area" is no longer a room.
+- **Indoor side**: a main room 0.6 or 1.2 m in, with something overhead (ceiling, slab or roof: `covered`). The floor check only rejects a void below; a bed or sofa top no longer counts as "no floor".
+- **Both sides read as main rooms** (a covered terrace beside a label): the side that is more inside wins. Score: Revit room +2, ceiling +1, walls round and ahead +1. A tie is skipped.
+- **Not windows**:
+  - Glass that belongs to furniture (`meshGroups.furn` / `realGroup`), e.g. glass-fronted wardrobes. These were the "windows" behind shelving in 4006.
+  - Glass whose far side is any Revit room (a dressing room or bath), or roofed and walled: interior screens.
+- **Sizes**: at least 60 cm wide and 1 m tall, starting up to 1.6 m above the floor. High-sill bedroom windows (1.2–1.55 m) now get their floor-to-ceiling drape.
+- **Counts**: 4006: 20, 4067: 22.
+- **Debug**: `__walk.curtains()` (each skip has a reason; `why` holds per-side tests), `__walk.roomInfo(px, py, levelId)`, `__walk.curtainProbe(px, py, levelId, ax, ay)`.
