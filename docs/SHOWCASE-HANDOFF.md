@@ -387,7 +387,7 @@ User: four styles were too many and none looked real; keep warm modern, push it,
 considered modern ceiling that suits every villa.
 - `SCHEMES` holds only `warm`; the finish and ceiling pickers are hidden (`#fins`, `#ceils`), the
   descriptions stay. Defaults: `finish: 'warm'`, `ceil: 'cove'`, `doorWood: 'oak'` (the door picker
-  stays). Walls #E2D9CB limewash, ceilings #FAF7F2, floor marble tint #ECE7DF honed to 0.27.
+  stays). Walls #EDE7DD limewash (was #E2D9CB, lightened 2026-12-05 with a 0.4 mm plaster relief, `triBump`), ceilings #FAF7F2, floor marble tint #ECE7DF honed to 0.27.
 - Furniture palette `warm`: real wood (no white lacquer), brushed champagne brass #B08D57 instead
   of matte black (pendants read as brass now), rug #8A7560.
 - Skirting (`skirtMat`) takes the wall colour 4% darker, satin.

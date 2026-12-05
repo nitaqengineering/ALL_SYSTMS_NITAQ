@@ -52,6 +52,7 @@ assert.ok(js.includes('if (narrow < 1.0) { kitchenSkipped.push('), 'a "pantry" l
 assert.ok(js.includes("KeyQ: 'q', KeyE: 'e'") && js.includes('var rise = (W.keys.q ? 1 : 0) - (W.keys.e ? 1 : 0);'), 'Q and E raise and lower the eye while walking, as in Lumion');
 assert.ok(js.includes('yc < y0 + 1.5)) { cy = yc; off = dd; }') && js.includes('addScaledVector(nrm, off)'), 'a curtain at a window set in a thick wall hangs from the room ceiling, past the reveal');
 assert.ok(js.includes('canon[idx[i]]') && js.includes('var joint = edgeQueue.filter(') && js.includes('creaseEdges(jg, 30, true)') && js.includes('mvPosition.xyz *= 0.997'), 'curves smooth across Revit strips; facade edges drawn across elements, dark and in front of their faces');
+assert.ok(js.includes("wall: '#EDE7DD'") && js.includes('if (wall) mat.userData.triBump = 0.0004;'), 'walls: light warm limewash with a faint plaster relief');
 // villa 116, second round (2026-12-05): walking, stair, pendant, curtains, skirting, pantry, basins, TV, wall stripes
 assert.ok(/BIG_STEP = 0\.55/.test(js) && js.includes('function wideAt(') && /stepAt\(nx, nz, dir\)/.test(js), 'a 45-55 cm step onto a wide landing is walkable (back corridor, under the stair, roof)');
 assert.ok(js.includes('function stairByShape(') && /if \(!hasStair\) stairByShape\(meshes\)/.test(js), 'a stair modelled as plain floors is found by its shape and dressed');

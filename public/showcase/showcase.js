@@ -2175,7 +2175,7 @@
       });
     });
     var t = new THREE.CanvasTexture(cv); t.flipY = false; t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false;
-    zoneU = { zoneMask: { value: t }, zoneTile: { value: wallTile(S.finish) }, zonePaint: { value: new THREE.Color('#E8E0D2') }, zoneEnabled: { value: S.finish === 'revit' ? 0 : 1 }, extPl: { value: procFor('plaster') }, extPlMean: { value: texMean(procFor('plaster')) }, zoneLv: { value: new THREE.Vector4(lv[0], lv[1], lv[2], lv[3]) }, zoneB: { value: new THREE.Vector4(x0, z0, span, 0) } };
+    zoneU = { zoneMask: { value: t }, zoneTile: { value: wallTile(S.finish) }, zonePaint: { value: new THREE.Color('#EDE7DD') }, zoneEnabled: { value: S.finish === 'revit' ? 0 : 1 }, extPl: { value: procFor('plaster') }, extPlMean: { value: texMean(procFor('plaster')) }, zoneLv: { value: new THREE.Vector4(lv[0], lv[1], lv[2], lv[3]) }, zoneB: { value: new THREE.Vector4(x0, z0, span, 0) } };
     return zoneU;
   }
   // Basins outside wet rooms (wash areas by the dining room, guest wash niches): the plan within
@@ -2274,10 +2274,11 @@
   }
   /* One finish (user, 2026-12-05: four styles were too many and none looked real; keep warm
      modern and push it as far as it goes). Warm white veined marble floors, a greige limewash on
-     the walls (#E2D9CB, close to the board renders), warm white ceilings, skirting in the wall
+     the walls (#EDE7DD: lighter than the first #E2D9CB, which read grey and muddy indoors, user
+     2026-12-05 "lighter and more realistic"), warm white ceilings, skirting in the wall
      colour, honey oak doors and woodwork, brushed champagne brass for the metal. */
   var SCHEMES = [
-    { id: 'warm', tint: '#ECE7DF', zoneFloor: [porcelainSmall, 1.2], zoneWall: [ceramic, 1.2], rough: { floor: 0.27 }, ar: 'مودرن دافئ', en: 'Warm modern', floor: [floorMarble, 2.4], wall: '#E2D9CB', ceil: '#FAF7F2', sw: ['#F3F1EC', '#E2D9CB', '#B08D57'],
+    { id: 'warm', tint: '#ECE7DF', zoneFloor: [porcelainSmall, 1.2], zoneWall: [ceramic, 1.2], rough: { floor: 0.27 }, ar: 'مودرن دافئ', en: 'Warm modern', floor: [floorMarble, 2.4], wall: '#EDE7DD', ceil: '#FAF7F2', sw: ['#F3F1EC', '#EDE7DD', '#B08D57'],
       arD: 'أرضيات رخام أبيض دافئ بعروق رمادية 120×120 · دهان ليم ووش بيج رمادي (Greige) ووزرات بلون الحائط · أسقف بيضاء دافئة بشريط ساقط وإنارة مخفية · أبواب وخشب بلوط عسلي · معادن نحاس شامبين مطفي · الحمامات والمطبخ: بورسلين 60×60 وسيراميك جدران 30×60',
       enD: 'Warm white veined marble 120×120 · greige limewash, skirting in the wall colour · warm white ceilings with a dropped band and hidden light · honey oak doors and woodwork · brushed champagne brass · wet areas and kitchen: porcelain 60×60, ceramic wall tiles 30×60' }
   ];
@@ -2303,6 +2304,10 @@
       else if (typeof v === 'string') {
         mat.color.set(v); mat.map = null;
         if (!mat.userData.surface && (wall || f.kind === 'ceil')) { // once: a quiet surface texture
+          // walls: the limewash's own clouds and brush marks read as a faint relief (0.4 mm over the
+          // texture's range), so light along a wall picks out a hand-finished plaster instead of a flat
+          // print; it fades with distance by itself (see triplanar). Ceilings stay smooth gypsum.
+          if (wall) mat.userData.triBump = 0.0004;
           triplanar(mat, procFor(wall ? 'plaster' : 'gypsum'), 1.6, 1.6, 0, f.kind === 'wall');
           mat.flatShading = !f.m.geometry.attributes.normal; mat.userData.surface = true; mat.needsUpdate = true;
           if (f.kind === 'ceil') { mat.userData.revitCeiling = true; ceilMats.push(mat); }
