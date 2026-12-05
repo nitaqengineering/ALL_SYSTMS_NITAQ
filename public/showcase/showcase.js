@@ -1512,7 +1512,7 @@
     out.ok = Object.keys(out).every(function (key) { return !out[key].bad || !out[key].bad.length; });
     return out;
   }
-  if (/[?&]debug(&|$)/.test(location.search)) window.__walk = { audit: audit, planSkipped: function () { return planSkipped; }, idless: function () { return idlessLog; }, idlessMap: function (i) { var m = idlessLog[i].map; if (!m) return null; var rows = []; for (var j = 0; j < m.nv; j += 3) { var s = ""; for (var k = 0; k < m.nu; k += 3) { var h = m.H[k * m.nv + j]; s += h > 0.9 ? "#" : h > 0.6 ? "B" : h > 0.3 ? "s" : h > 0.02 ? "." : " "; } rows.push(s); } return rows.join("|"); }, rugs: function () { return rugLog; }, planTry: function (pid) { var e = planSkippedF.filter(function (x) { return x.pid === pid; })[0]; if (!e) return "none"; try { var p = planLiving(e.F); return p ? { s: p.s, c: p.c, Ls: p.Ls, dF: p.dF } : null; } catch (err) { return String(err) + " " + err.stack; } }, planSkippedF: function () { return planSkippedF.map(function (e) { return { pid: e.pid, R: e.F.R, blocked: e.F.blocked.filter(function (b) { return !b.keep; }), kept: e.F.blocked.filter(function (b) { return b.keep; }).length, sides: e.F.sides.map(function (sd) { return { a0: sd.a0, a1: sd.a1, k: sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join("") }; }) }; }); }, planGeo: function () { return { under: underCut.size, fixed: planCuts && planCuts.fixed.length, geo: planLooseGeo.map(function (e) { return [e.g.attributes.position.count, e.removed, e.g.index === e.cut, !!e.orig]; }) }; }, plan: function () { return planRooms.map(function (p) { return { name: p.name, level: p.level, R: p.F.R, O: [p.F.O.x + CX, -p.F.O.z + CY], A: [p.F.A.x, -p.F.A.z], y: p.F.y, sides: p.F.sides.map(function (sd) { return sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join(""); }), loose: p.loose, blocked: p.F.blocked, bed: p.plan.s != null ? { s: p.plan.s, c: p.plan.c, W: p.plan.W, stands: p.plan.stands } : null, hidden: p.hidden.length }; }); }, dining: function () { return diningDbg; }, chairs: function () { return chairLog.map(function (c) { var e = c.G.matrix.elements, p = new THREE.Vector3(c.u, 0, c.v).applyMatrix4(c.G.matrix), d = new THREE.Vector3(c.fu, 0, c.fv).transformDirection(c.G.matrix); return { elem: c.G.userData.elem, kind: c.G.userData.kind, x: +p.x.toFixed(2), z: +p.z.toFixed(2), fx: +d.x.toFixed(2), fz: +d.z.toFixed(2) }; }); }, W: W, mask: function (x, z, li) { var Z = zoneUniforms(), cv = Z.zoneMask.value.image, N = cv.height, px = Math.floor((x - Z.zoneB.value.x) / Z.zoneB.value.z * N + li * N), pz = Math.floor((z - Z.zoneB.value.y) / Z.zoneB.value.z * N); var d = cv.getContext('2d').getImageData(px, pz, 1, 1).data; return [d[0], d[1], d[2]]; }, wash: function () { return washSpots; }, vanities: function () { return vanityLog; }, sanitary: function () { return sanitaryLog; }, sanitarySkip: function () { return sanitarySkip; }, kitchenFromLabel: function () { return kitchenFromLabel; }, washers: function () { return washCount; }, me: function (yaw) { if (yaw != null) { W.yaw = W.vy = yaw; } return { x: W.pos.x, z: W.pos.z, y: W.floor, yaw: W.yaw, eye: W.eye.y }; }, probeAt: function (eye, at, nx, ny) { camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); hit.setFromCamera(new THREE.Vector2(nx, ny), camera); hit.near = 0; hit.far = 80; var h = hit.intersectObjects(scene.children, true).filter(function (x) { return x.object.isMesh && x.object.visible; })[0]; if (!h) return null; var b = h.object.userData.bk, lk = b && lookOf(b), o = h.object, g = ''; while (o) { for (var k in meshGroups) if (meshGroups[k] === o) g = k; o = o.parent; } return { grp: g, look: lk ? lk.name : null, li: b ? b.look : null, rev: b ? b.color : null, col: h.object.material.color ? '#' + h.object.material.color.getHexString() : null, kind: h.object.material.userData && h.object.material.userData.kind, n: [h.face.normal.x, h.face.normal.y, h.face.normal.z].map(function (v) { return +v.toFixed(2); }), y: +h.point.y.toFixed(2), d: +h.distance.toFixed(2) }; }, stepAt: function (x, z) { return stepAt(x, z); }, unpack: function (b) { return unpackModel(b); }, blockedAt: blockedAt, floorAt: floorAt, solids: function () { return solids; }, doors: function () { return leafPivots; }, place: function (x, z) { return placeWalker(x, z); }, scene: scene, groups: meshGroups, cx: CX, cy: CY, orbit: function (x, y, h, r, th, ph) { goal.t.copy(P(x, y, h)); goal.r = r; goal.th = th; goal.ph = ph; }, frame: function (eye, at) { if (S.walk !== lastWalkL && meshReady) { lastWalkL = S.walk; applyNight(); } if (sky) sky.visible = S.walk; mirrorGroup.visible = S.walk; renderer.setSize(1200, 800, false); camera.aspect = 1.5; applyLens(); sizeAO(); renderer.shadowMap.needsUpdate = true; camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); if (sky) skyFollow(); if (S.walk && MESH) dayLight(0, true); if (useAO()) composer.render(); else renderer.render(scene, camera); var url = renderer.domElement.toDataURL('image/jpeg', 0.85); resize(); return url; }, interior: function () { return { spots: spots, cove: coveGroup.children.map(function (c) { return c.count; }), finish: finishMeshes.map(function (f) { return f.kind; }) }; } };
+  if (/[?&]debug(&|$)/.test(location.search)) window.__walk = { audit: audit, planSkipped: function () { return planSkipped; }, idless: function () { return idlessLog; }, idlessMap: function (i) { var m = idlessLog[i].map; if (!m) return null; var rows = []; for (var j = 0; j < m.nv; j += 3) { var s = ""; for (var k = 0; k < m.nu; k += 3) { var h = m.H[k * m.nv + j]; s += h > 0.9 ? "#" : h > 0.6 ? "B" : h > 0.3 ? "s" : h > 0.02 ? "." : " "; } rows.push(s); } return rows.join("|"); }, rugs: function () { return rugLog; }, planTry: function (pid) { var e = planSkippedF.filter(function (x) { return x.pid === pid; })[0]; if (!e) return "none"; try { var p = planLiving(e.F); return p ? { s: p.s, c: p.c, Ls: p.Ls, dF: p.dF } : null; } catch (err) { return String(err) + " " + err.stack; } }, planSkippedF: function () { return planSkippedF.map(function (e) { return { pid: e.pid, R: e.F.R, blocked: e.F.blocked.filter(function (b) { return !b.keep; }), kept: e.F.blocked.filter(function (b) { return b.keep; }).length, sides: e.F.sides.map(function (sd) { return { a0: sd.a0, a1: sd.a1, k: sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join("") }; }) }; }); }, planGeo: function () { return { under: underCut.size, fixed: planCuts && planCuts.fixed.length, geo: planLooseGeo.map(function (e) { return [e.g.attributes.position.count, e.removed, e.g.index === e.cut, !!e.orig]; }) }; }, plan: function () { return planRooms.map(function (p) { return { name: p.name, level: p.level, R: p.F.R, O: [p.F.O.x + CX, -p.F.O.z + CY], A: [p.F.A.x, -p.F.A.z], y: p.F.y, sides: p.F.sides.map(function (sd) { return sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join(""); }), loose: p.loose, blocked: p.F.blocked, bed: p.plan.s != null ? { s: p.plan.s, c: p.plan.c, W: p.plan.W, stands: p.plan.stands } : null, hidden: p.hidden.length }; }); }, dining: function () { return diningDbg; }, chairs: function () { return chairLog.map(function (c) { var e = c.G.matrix.elements, p = new THREE.Vector3(c.u, 0, c.v).applyMatrix4(c.G.matrix), d = new THREE.Vector3(c.fu, 0, c.fv).transformDirection(c.G.matrix); return { elem: c.G.userData.elem, kind: c.G.userData.kind, x: +p.x.toFixed(2), z: +p.z.toFixed(2), fx: +d.x.toFixed(2), fz: +d.z.toFixed(2) }; }); }, W: W, mask: function (x, z, li) { var Z = zoneUniforms(), cv = Z.zoneMask.value.image, N = cv.height, px = Math.floor((x - Z.zoneB.value.x) / Z.zoneB.value.z * N + li * N), pz = Math.floor((z - Z.zoneB.value.y) / Z.zoneB.value.z * N); var d = cv.getContext('2d').getImageData(px, pz, 1, 1).data; return [d[0], d[1], d[2]]; }, wash: function () { return washSpots; }, vanities: function () { return vanityLog; }, sanitary: function () { return sanitaryLog; }, sanitarySkip: function () { return sanitarySkip; }, kitchenFromLabel: function () { return kitchenFromLabel; }, washers: function () { return washCount; }, curtains: function () { return curtainLog; }, me: function (yaw) { if (yaw != null) { W.yaw = W.vy = yaw; } return { x: W.pos.x, z: W.pos.z, y: W.floor, yaw: W.yaw, eye: W.eye.y }; }, probeAt: function (eye, at, nx, ny) { camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); hit.setFromCamera(new THREE.Vector2(nx, ny), camera); hit.near = 0; hit.far = 80; var h = hit.intersectObjects(scene.children, true).filter(function (x) { return x.object.isMesh && x.object.visible; })[0]; if (!h) return null; var b = h.object.userData.bk, lk = b && lookOf(b), o = h.object, g = ''; while (o) { for (var k in meshGroups) if (meshGroups[k] === o) g = k; o = o.parent; } return { grp: g, look: lk ? lk.name : null, li: b ? b.look : null, rev: b ? b.color : null, col: h.object.material.color ? '#' + h.object.material.color.getHexString() : null, kind: h.object.material.userData && h.object.material.userData.kind, n: [h.face.normal.x, h.face.normal.y, h.face.normal.z].map(function (v) { return +v.toFixed(2); }), y: +h.point.y.toFixed(2), d: +h.distance.toFixed(2) }; }, stepAt: function (x, z) { return stepAt(x, z); }, unpack: function (b) { return unpackModel(b); }, blockedAt: blockedAt, floorAt: floorAt, solids: function () { return solids; }, doors: function () { return leafPivots; }, place: function (x, z) { return placeWalker(x, z); }, scene: scene, groups: meshGroups, cx: CX, cy: CY, orbit: function (x, y, h, r, th, ph) { goal.t.copy(P(x, y, h)); goal.r = r; goal.th = th; goal.ph = ph; }, frame: function (eye, at) { if (S.walk !== lastWalkL && meshReady) { lastWalkL = S.walk; applyNight(); } if (sky) sky.visible = S.walk; mirrorGroup.visible = S.walk; renderer.setSize(1200, 800, false); camera.aspect = 1.5; applyLens(); sizeAO(); renderer.shadowMap.needsUpdate = true; camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); if (sky) skyFollow(); if (S.walk && MESH) dayLight(0, true); if (useAO()) composer.render(); else renderer.render(scene, camera); var url = renderer.domElement.toDataURL('image/jpeg', 0.85); resize(); return url; }, interior: function () { return { spots: spots, cove: coveGroup.children.map(function (c) { return c.count; }), finish: finishMeshes.map(function (f) { return f.kind; }) }; } };
   // Keys by their place on the keyboard (e.code), so WASD works on an Arabic layout too.
   var KEYCODE = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd', ArrowUp: 'arrowup', ArrowDown: 'arrowdown', ArrowLeft: 'arrowleft', ArrowRight: 'arrowright' };
   function keyOf(e) { return KEYCODE[e.code] || (e.key || '').toLowerCase(); }
@@ -3101,20 +3101,33 @@
       });
     });
   }
-  /* Curtains: every glazed opening at least 1.5 m tall in a living room, majlis, dining room or
-     bedroom gets a pair of pleated linen drapes stacked at its sides, hung from just above the
-     glass to the floor, 20 cm in front of the glass on the room side. */
-  var curtainMat = null, pleatCache = {};
+  /* Curtains (user, 2026-12-05): inside the villa only, in the main rooms (living, family, majlis,
+     dining, bedrooms, office); never in baths, kitchens, service rooms or the entrance halls, which
+     are none of those types. Every window at least 1.5 m tall that starts low gets a pair of pleated
+     linen drapes from the floor to the ceiling, drawn back to each side so they cover about a quarter
+     of the glass each and the middle stays open, hung 15 cm in front of the glass from a slim ceiling
+     track that runs past the window. Glass with a main room on both sides is an interior screen and
+     gets none; the room side must have a ceiling over it (the outside has none). */
+  var curtainMat = null, trackMat = null, pleatCache = {}, curtainGroup = new THREE.Group(), curtainLog = [];
+  scene.add(curtainGroup);
   function pleatGeo(w, h) {
     var key = w.toFixed(2) + '|' + h.toFixed(2); if (pleatCache[key]) return pleatCache[key];
-    var g = new THREE.PlaneGeometry(w, h, Math.max(16, Math.round(w / 0.02)), 2), p = g.attributes.position, folds = Math.max(3, Math.round(w / 0.11));
-    for (var i = 0; i < p.count; i++) { var x = p.getX(i), t = (x / w + 0.5) * folds * Math.PI * 2; p.setZ(i, 0.03 * Math.sin(t) + 0.008 * Math.sin(t * 2.3)); }
+    var g = new THREE.PlaneGeometry(w, h, Math.max(24, Math.round(w / 0.015)), Math.max(2, Math.round(h / 0.5))), p = g.attributes.position, folds = Math.max(4, Math.round(w / 0.085));
+    for (var i = 0; i < p.count; i++) {
+      var x = p.getX(i), y = p.getY(i), u = x / w + 0.5, ph = u * folds * Math.PI * 2;
+      // deep regular pleats (ripple-fold), a slightly irregular second wave, and a hem that flares a little
+      var amp = 0.035 + 0.012 * Math.max(0, -y / h);
+      p.setZ(i, amp * Math.sin(ph) + 0.007 * Math.sin(ph * 2.3 + 1.1) + 0.004 * Math.sin(y * 3.1 + u * 5));
+    }
     g.computeVertexNormals(); return (pleatCache[key] = g);
   }
   function buildCurtains() {
     var ROOMS = { living: 1, majlis: 1, bedroom: 1, dining: 1 }, planes = {}, va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), n = new THREE.Vector3();
+    var ceils = []; if (meshGroups.ceil) meshGroups.ceil.traverse(function (o) { if (o.isMesh && o.material.side !== THREE.BackSide) ceils.push(o); });
+    var rc = new THREE.Raycaster(), up = new THREE.Vector3(0, 1, 0);
+    function ceilAt(x, y, z) { rc.set(new THREE.Vector3(x, y, z), up); rc.near = 0; rc.far = 9; var h = rc.intersectObjects(ceils, false)[0]; return h ? h.point.y : null; }
     scene.traverse(function (o) {
-      if (!o.isMesh || o.material !== glassMat || !isMirrorMaterial(o.userData.bk && lookOf(o.userData.bk))) return;
+      if (!o.isMesh || o.material !== glassMat || isMirrorMaterial(o.userData.bk && lookOf(o.userData.bk))) return; // window glass, not mirrors
       o.updateMatrixWorld(true);
       var g = o.geometry, pos = g.attributes.position, idx = g.index ? g.index.array : null, cnt = idx ? idx.length : pos.count;
       for (var t = 0; t < cnt; t += 3) {
@@ -3123,13 +3136,13 @@
         if (Math.abs(n.y) > 0.1) continue;
         n.y = 0; n.normalize(); if (n.x < -1e-6 || (Math.abs(n.x) < 1e-6 && n.z < 0)) n.negate();
         var ymin = Math.min(va.y, vb.y, vc.y), L = levelAt(ymin + 0.1), li = D.levels.indexOf(L);
-        var d = n.x * va.x + n.z * va.z, key = li + '|' + Math.round(Math.atan2(n.z, n.x) * 50) + '|' + Math.round(d * 10);
+        var d = n.x * va.x + n.z * va.z, key = li + '|' + Math.round(Math.atan2(n.z, n.x) * 50) + '|' + Math.round(d * 5); // both faces of a pane (20 cm) are one plane
         var pl = planes[key] || (planes[key] = { n: n.clone(), d: d, L: L, iv: [] });
         var ts = [va, vb, vc].map(function (v) { return -pl.n.z * v.x + pl.n.x * v.z; });
         pl.iv.push([Math.min.apply(null, ts), Math.max.apply(null, ts), ymin, Math.max(va.y, vb.y, vc.y)]);
       }
     });
-    var made = 0;
+    var made = 0, done = [];
     Object.keys(planes).forEach(function (k) {
       var pl = planes[k], fy = pl.L.elevation + (pl.L._slabTop || 0), wins = [];
       pl.iv.sort(function (a, b) { return a[0] - b[0]; }).forEach(function (q) { // panes 25 cm apart or less are one window
@@ -3137,17 +3150,30 @@
         if (w && q[0] <= w[1] + 0.25) { w[1] = Math.max(w[1], q[1]); w[2] = Math.min(w[2], q[2]); w[3] = Math.max(w[3], q[3]); } else wins.push(q.slice());
       });
       wins.forEach(function (w) {
-        var wd = w[1] - w[0], ht = w[3] - w[2]; if (wd < 0.5 || ht < 1.5 || w[2] - fy > 1.2) return;
+        var wd = w[1] - w[0], ht = w[3] - w[2]; if (wd < 0.8 || ht < 1.5 || w[2] - fy > 1.2) return; // slots under 80 cm stay bare
         var tm = (w[0] + w[1]) / 2, c = new THREE.Vector3(pl.n.x * pl.d - pl.n.z * tm, fy + 1, pl.n.z * pl.d + pl.n.x * tm), nrm = pl.n.clone();
-        var fr = ROOMS[roomTypeAt(c.x + nrm.x * 0.6, fy + 0.3, c.z + nrm.z * 0.6)], bk = ROOMS[roomTypeAt(c.x - nrm.x * 0.6, fy + 0.3, c.z - nrm.z * 0.6)];
-        if (!fr && !bk) return; if (!fr) nrm.negate();
-        if (!curtainMat) curtainMat = new THREE.MeshStandardMaterial({ color: 0xEDE7DD, roughness: 0.92, side: THREE.DoubleSide, clippingPlanes: [cutPlane] });
-        var top = Math.min(w[3] + 0.15, fy + 7), H = top - fy - 0.01, pw = Math.min(0.6, Math.max(0.35, wd * 0.22)), tan = new THREE.Vector3(-pl.n.z, 0, pl.n.x);
+        if (done.some(function (q) { return q.L === pl.L && q.c.distanceTo(c) < 0.3; })) return; // the same window seen from its other face
+        function side(sg) { var x = c.x + nrm.x * 0.6 * sg, z = c.z + nrm.z * 0.6 * sg, ty = roomTypeAt(x, fy + 0.3, z); if (!ROOMS[ty] || ceilAt(x, fy + 1.5, z) == null) return ''; var fh = solids.length ? floorAt(x, z, fy + 0.6) : fy; return fh != null && Math.abs(fh - fy) < 0.35 ? ty : ''; } // a floor to stand on (not a double-height void)
+        var fr = side(1), bk = side(-1);
+        if (!fr === !bk) { curtainLog.push({ level: pl.L.id, at: [+(c.x + CX).toFixed(2), +(-c.z + CY).toFixed(2)], w: +wd.toFixed(2), skip: fr ? 'room on both sides' : 'not a main room' }); return; }
+        if (!fr) nrm.negate();
+        done.push({ L: pl.L, c: c });
+        var cy = ceilAt(c.x + nrm.x * 0.15, fy + 1.5, c.z + nrm.z * 0.15); if (cy == null) cy = w[3] + 0.15;
+        var H = cy - fy - 0.025, tan = new THREE.Vector3(-pl.n.z, 0, pl.n.x);
+        var pw = Math.min(1.6, Math.max(0.45, wd * 0.27)); // each panel: about a quarter of the window, gathered
+        if (!curtainMat) {
+          curtainMat = new THREE.MeshStandardMaterial({ color: 0xD9CEBD, roughness: 0.95, side: THREE.DoubleSide, clippingPlanes: [cutPlane] }); // warm undyed linen
+          trackMat = new THREE.MeshStandardMaterial({ color: 0xF2F0EC, roughness: 0.5, clippingPlanes: [cutPlane] });
+        }
+        var base = new THREE.Vector3(pl.n.x * pl.d, 0, pl.n.z * pl.d).addScaledVector(nrm, 0.15), rot = Math.atan2(nrm.x, nrm.z);
         [[w[0], 1], [w[1], -1]].forEach(function (e) {
-          var tc = e[0] + e[1] * (0.14 - pw / 2), at = new THREE.Vector3(pl.n.x * pl.d, 0, pl.n.z * pl.d).addScaledVector(tan, tc).addScaledVector(nrm, 0.2);
-          var m = new THREE.Mesh(pleatGeo(pw, H), curtainMat); m.position.set(at.x, fy + 0.01 + H / 2, at.z); m.rotation.y = Math.atan2(nrm.x, nrm.z);
-          m.castShadow = true; m.receiveShadow = true; realGroup.add(m); made++;
+          var tc = e[0] + e[1] * (pw / 2 - 0.12), at = base.clone().addScaledVector(tan, tc); // 12 cm of each stack past the glass, on the wall
+          var m = new THREE.Mesh(pleatGeo(pw, H), curtainMat); m.position.set(at.x, fy + 0.005 + H / 2, at.z); m.rotation.y = rot;
+          m.castShadow = true; m.receiveShadow = true; curtainGroup.add(m); made++;
         });
+        var tl = wd + 0.4, tr = new THREE.Mesh(new THREE.BoxGeometry(tl, 0.025, 0.06), trackMat), tc2 = base.clone().addScaledVector(tan, tm);
+        tr.position.set(tc2.x, cy - 0.0125, tc2.z); tr.rotation.y = rot; curtainGroup.add(tr);
+        curtainLog.push({ level: pl.L.id, at: [+(c.x + CX).toFixed(2), +(-c.z + CY).toFixed(2)], w: +wd.toFixed(2), h: +H.toFixed(2), room: fr || bk });
       });
     });
     return made;
@@ -7031,6 +7057,7 @@
     });
     groupRugs(seatRecs, rugTaken);
     buildChandeliers();
+    buildCurtains();
     dressWetAndKitchen();
     buildFalseCeilings();
     buildKitchen();

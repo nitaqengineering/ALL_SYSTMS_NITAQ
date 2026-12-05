@@ -326,3 +326,18 @@ User request: get closer to a reference video (a gallery-like villa at night wit
 
 - **Coffee table**: in villa 4006 upper living, Revit has an id-less slab on two supports, 1.24 x 0.40 m at 80 cm, standing in the middle of the seating. `caseKind` read it as a console, so it stood as tall as a counter between the sofas. Now a console with no wall behind it in a living room or majlis is built as a coffee table at 42 cm, keeping its Revit footprint and place. `__walk.idless()` logs it as `table (free console)`.
 - **Map walls** (`wallCut`, called by `renderPlan`): Revit walls come as open shells with no bottom faces, so the top-down plan render showed no walls (the poché cap is also hidden while walking). The side faces of the `wall` and `ext` groups are cut at plan height into segments. The band between each segment and its facing parallel segment, 4-45 cm away, is filled navy `#101725`, and every face keeps a thin line. Doors and windows stay open. This feeds both the minimap and the full map (M).
+
+## Curtains back, floor to ceiling, half open (2026-12-05)
+
+User request: studied curtains on the windows, inside the villa only, in the main rooms; none in baths, kitchens or main entrances. Floor to ceiling, partly open, never covering the whole window.
+
+- `buildCurtains()` existed but was no longer called (removed in 660b34e), and its glass filter was inverted (it kept only mirrors). It is now rebuilt and called after `buildChandeliers()`. Meshes go in their own `curtainGroup`, not `realGroup`, so the furniture audits don't see them.
+- **Which windows**:
+  - Window glass, not mirrors; at least 80 cm wide and 1.5 m tall, starting within 1.2 m of the floor.
+  - Exactly one side must be a main room (`living` / `majlis` / `dining` / `bedroom`, so office and family count). That side needs a ceiling over it and a floor within 35 cm of the level (no double-height void).
+  - Glass with a main room on both sides is an interior screen and gets none.
+  - Baths (`wet`), kitchens, service rooms and unlabelled halls or entrances are not main rooms, so they get none.
+- **The drape**:
+  - Two pleated warm-linen panels (`0xD9CEBD`), each about 27% of the window width (0.45–1.6 m), stacked at each side. About 12 cm of each stack sits on the wall past the glass; the middle stays open.
+  - They hang 15 cm in front of the glass, from the finished ceiling (raycast) to the floor, under a slim white ceiling track 20 cm longer than the window on each side.
+- **Counts**: 21 windows in 4067, 18 in 4006. `__walk.curtains()` logs every window, with a reason for each skip.
