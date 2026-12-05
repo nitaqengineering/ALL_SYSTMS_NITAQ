@@ -356,3 +356,14 @@ User: some rooms and some hall glass had none; make them a little see-through, i
 - **Sizes**: at least 60 cm wide and 1 m tall, starting up to 1.6 m above the floor. High-sill bedroom windows (1.2–1.55 m) now get their floor-to-ceiling drape.
 - **Counts**: 4006: 20, 4067: 22.
 - **Debug**: `__walk.curtains()` (each skip has a reason; `why` holds per-side tests), `__walk.roomInfo(px, py, levelId)`, `__walk.curtainProbe(px, py, levelId, ax, ay)`.
+
+## Door frames square to the wall; skirting on exterior walls' inside faces (2026-12-05)
+
+- Door frames were skewed about 3.5° (hinge-to-leaf-centre is off the wall line by half a leaf
+  thickness), so one jamb and casing sank into the wall and the other floated. `dressDoors()` now
+  takes the wall direction from the leaf's principal horizontal axis (PCA of its vertices).
+- Openings wider than 3.2 m (a vehicle gate in 4067's boundary wall) get no casing: it spanned
+  the garden.
+- `buildSkirting()` also walks the `ext` group (inside faces of exterior walls had none). An ext
+  face only gets a skirting when it stands on a floor and has a ceiling or a floor over it within
+  6 m at 0.3 m out (2 of 3 samples), so facades stay bare. Runs: 4006 105 → 177; 4067 301.

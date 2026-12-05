@@ -4371,9 +4371,25 @@
       rc.set(probe, down);
       return rc.intersectObjects(walkingSurfaces, false).length > 0;
     };
+    // the inside faces of exterior walls get a skirting too (they live in the 'ext' group): only
+    // where the face stands on an indoor floor and has a ceiling or the next floor over it, so the
+    // facade and the terraces stay bare
+    var covers = [];
+    ['ceil', 'floor', 'arch'].forEach(function (k) { if (meshGroups[k]) meshGroups[k].traverse(function (o) { if (o.isMesh && !isGlass(o)) covers.push(o); }); });
+    var rcu = new THREE.Raycaster(), upv = new THREE.Vector3(0, 1, 0);
+    function indoor(a, b, normal, y) {
+      var hitsAt = 0;
+      [0.25, 0.5, 0.75].forEach(function (t) {
+        probe.lerpVectors(a, b, t).addScaledVector(normal, 0.3); probe.y = y + 0.3;
+        rcu.set(probe, upv); rcu.near = 0; rcu.far = 6;
+        if (rcu.intersectObjects(covers, false).length) hitsAt++;
+      });
+      return hitsAt >= 2;
+    }
     var e = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
-    meshGroups.wall.traverse(function (mesh) {
-      if (!mesh.isMesh || mesh.material.side === THREE.BackSide) return;
+    [meshGroups.wall, meshGroups.ext].forEach(function (grp) { if (grp) grp.traverse(function (mesh) {
+      if (!mesh.isMesh || mesh.material.side === THREE.BackSide || isGlass(mesh)) return;
+      var outer = grp === meshGroups.ext;
       var g = mesh.geometry, idx = g.index ? g.index.array : null, pos = g.attributes.position, cnt = idx ? idx.length : pos.count;
       for (var t = 0; t < cnt; t += 3) {
         var vs = [0, 1, 2].map(function (i) { return new THREE.Vector3().fromBufferAttribute(pos, idx ? idx[t + i] : t + i).applyMatrix4(mesh.matrixWorld); });
@@ -4382,6 +4398,7 @@
         var ymin = Math.min(vs[0].y, vs[1].y, vs[2].y), low = vs.filter(function (v) { return v.y - ymin < 0.004; });
         if (low.length !== 2 || low[0].distanceTo(low[1]) < 0.25) continue;
         if (!floors.some(function (f) { return Math.abs(ymin - f) < 0.04; })) continue;
+        if (outer && !indoor(low[0], low[1], n, ymin)) continue;
         var spans = supportedSkirtSpans(low[0].distanceTo(low[1]), function (t) {
           return skirtSupport(low[0], low[1], n, ymin, t);
         });
@@ -4391,7 +4408,7 @@
           if (a.distanceTo(b) >= 0.12) segs.push({ a: a, b: b, n: n.clone(), y: ymin });
         });
       }
-    });
+    }); });
     if (!segs.length) return;
     var mat = new THREE.MeshStandardMaterial({ color: 0xF4F2EE, roughness: 0.45, clippingPlanes: [cutPlane] });
     var inst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat, segs.length), M4 = new THREE.Matrix4(), S4 = new THREE.Matrix4(), R4 = new THREE.Matrix4(), mid = new THREE.Vector3(), d = new THREE.Vector3();
@@ -7540,6 +7557,18 @@
       var box = new THREE.Box3().setFromObject(lf.inner); if (box.isEmpty()) return;
       var H = P(lf.x, lf.y), c = box.getCenter(new THREE.Vector3()), u = new THREE.Vector3(c.x - H.x, 0, c.z - H.z);
       var half = u.length(); if (half < 0.15) return; u.normalize();
+      // The leaf's centre sits half a thickness off the hinge line, so hinge-to-centre is a few
+      // degrees off the wall: the frame came out skewed, half buried in the wall and half floating.
+      // The leaf's own long horizontal axis (principal axis of its vertices) is the wall's direction.
+      var sxx = 0, sxz = 0, szz = 0, mx = 0, mz = 0, nv = 0, vv = new THREE.Vector3();
+      lf.inner.updateMatrixWorld(true);
+      lf.inner.traverse(function (o) { if (!o.isMesh) return; var p = o.geometry.attributes.position; for (var i = 0; i < p.count; i++) { vv.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); mx += vv.x; mz += vv.z; sxx += vv.x * vv.x; sxz += vv.x * vv.z; szz += vv.z * vv.z; nv++; } });
+      if (nv > 3) {
+        mx /= nv; mz /= nv; sxx = sxx / nv - mx * mx; sxz = sxz / nv - mx * mz; szz = szz / nv - mz * mz;
+        var ang = 0.5 * Math.atan2(2 * sxz, sxx - szz), pa = new THREE.Vector3(Math.cos(ang), 0, Math.sin(ang));
+        if (pa.dot(u) < 0) pa.negate();
+        if (pa.dot(u) > 0.97) { half = Math.abs((c.x - H.x) * pa.x + (c.z - H.z) * pa.z); u.copy(pa); }
+      }
       var n = new THREE.Vector3().crossVectors(u, up), size = box.getSize(new THREE.Vector3());
       var thick = Math.max(0.03, Math.min(0.07, Math.abs(size.x * n.x) + Math.abs(size.z * n.z)));
       // the leaf's real edges along u (the hinge axis can sit a few cm inside the frame rebate)
@@ -7565,6 +7594,7 @@
       var pts = []; leaves.forEach(function (lf) { var g = lf.geom; pts.push(g.H.clone().addScaledVector(g.u, g.t0), g.H.clone().addScaledVector(g.u, g.t1)); });
       var o = pts[0], ts = pts.map(function (p) { return (p.x - o.x) * u.x + (p.z - o.z) * u.z; });
       var tA = Math.min.apply(null, ts), tB = Math.max.apply(null, ts), A = o.clone().addScaledVector(u, tA), W = tB - tA;
+      if (W > 3.2) return; // a vehicle gate in the boundary wall, not a room door: no casing (it spanned the garden)
       var base = Math.min.apply(null, leaves.map(function (lf) { return lf.geom.base; })), h = Math.max.apply(null, leaves.map(function (lf) { return lf.geom.h; }));
       // wall faces: cast both ways from inside the jamb, just beyond the opening
       var probe = A.clone().addScaledVector(u, -0.05); probe.y = base + h * 0.5;
