@@ -87,7 +87,7 @@ const woodSettings = viewer.match(/  var HONEY_OAK = .*?;/)[0];
 const woodMaterial = new Function('rmat', woodSettings + source('woodMaterial', 'M') +
   '\nreturn woodMaterial;')((kind, lightness, color, roughness, texture, scale) => ({kind, color, roughness, texture, scale}));
 const oakBoards = woodMaterial(false), oakFrames = woodMaterial(true);
-assert.deepEqual(oakBoards, {kind: 'honeyOak', color: '#5C2C10', roughness: 0.55, texture: 'wood', scale: 0.5});
+assert.deepEqual(oakBoards, {kind: 'honeyOak', color: '#8C5C30', roughness: 0.42, texture: 'wood', scale: 0.5});
 assert.deepEqual(oakFrames, {...oakBoards, texture: 'woodV'});
 
 const dir = await mkdtemp(join(tmpdir(), 'nitaq-furniture-check-'));

@@ -716,3 +716,19 @@ made two reference boards (stone/paint, wood/metal/fabric), kept outside git in 
 - Interlock scale 1.2 (scale is the span in metres: 1/1.2 drew 14 x 7 cm pavers).
 - Glass envMapIntensity 1.5 (was 2.2); TV and screens metalness 0; sheer emissive 0x1a1916, opacity 0.64; rug bumpScale 0.006.
 - Not changed: honey oak #5C2C10 (Codex and the reference read it as orange, but it is the user's own choice; ask before changing).
+
+## Doors and honey oak (2026-12-06)
+
+User: make the door material consistent with the project, and have GPT study it. Codex studied six
+door renders against the Gemini boards; Gemini made a reference hallway (office folder
+`assets/images/door-ref-honey-oak-hallway.jpg`, with `sheet-doors-before.jpg` / `sheet-doors-after2.jpg`).
+- Cause: r128 reads a THREE.Color hex as linear, so HONEY_OAK '#5C2C10' was (0.36, 0.17, 0.06):
+  mahogany in shade, orange in the sun; the grain generator drew 70% dark strokes up to 2.5 px
+  (printed stripes); the 70 mm casing read as a heavy dark frame.
+- Now HONEY_OAK = '#8C5C30', roughness 0.42 (shared by doors, frames, furniture, wardrobes).
+  Grain: base #F2F0EB, amplitude 0.4-2.4, strokes '145,138,126' / white at .02-.07, width 0.4-1.3.
+  ROUGHNESS_VARIATION wood/woodV 0.08, RELIEF wood/woodV 0.0003.
+- Doors: envMapIntensity 0.8, triBump from RELIEF.woodV, grain span 0.5 x 2.0 m; casing 45 mm.
+- Hardware: M().metal champagne brass #B89C70, metalness 1, roughness 0.4; opaque metal parts of a
+  leaf (the glazed double door's strips) use the same brass.
+- Darker alternative if the client wants it: '#60452C' with everything else the same.

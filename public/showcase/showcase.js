@@ -5197,12 +5197,12 @@
   }
   // Generated textures: light, near-neutral, so the proposed colour tints them.
   function grain(c, n, r) {
-    c.fillStyle = '#f3ece2'; c.fillRect(0, 0, n, n);
+    c.fillStyle = '#F2F0EB'; c.fillRect(0, 0, n, n);
     var turn = 2 * Math.PI / n;
     for (var i = 0; i < 260; i++) {
-      var y = r() * n, phase = r() * Math.PI * 2, a = 0.8 + r() * 4, light = r() < 0.3;
-      c.strokeStyle = 'rgba(' + (light ? '255,251,245,' : '105,76,51,') + (0.03 + r() * 0.11) + ')';
-      c.lineWidth = 0.55 + r() * 2;
+      var y = r() * n, phase = r() * Math.PI * 2, a = 0.4 + r() * 2, light = r() < 0.3;
+      c.strokeStyle = 'rgba(' + (light ? '255,255,255,' : '145,138,126,') + (0.02 + r() * 0.05) + ')';
+      c.lineWidth = 0.4 + r() * 0.9;
       [-n, 0, n].forEach(function (offset) {
         c.beginPath();
         for (var x = 0; x <= n; x += 8) {
@@ -5452,9 +5452,9 @@
     mat.extensions = { derivatives: true };
     return mat;
   }
-  var ROUGHNESS_VARIATION = { fabric: 0.24, boucle: 0.24, wood: 0.20, woodV: 0.20 };
+  var ROUGHNESS_VARIATION = { fabric: 0.24, boucle: 0.24, wood: 0.08, woodV: 0.08 }; // oiled oak: an even satin (was 0.20)
   // relief (metres over the texture's range) and grazing sheen per texture: see triplanar
-  var RELIEF = { fabric: [0.0035, 0.35], boucle: [0.006, 0.3], leather: [0.0015, 0.12], wood: [0.0006, 0], woodV: [0.0006, 0], travertine: [0.0012, 0], rug: [0.004, 0.25], grass: [0.004, 0], interlock: [0.0025, 0], ripple: [0.012, 0] }; // water: a faint texture (no spots on the surface), the swells carried by the relief
+  var RELIEF = { fabric: [0.0035, 0.35], boucle: [0.006, 0.3], leather: [0.0015, 0.12], wood: [0.0003, 0], woodV: [0.0003, 0], travertine: [0.0012, 0], rug: [0.004, 0.25], grass: [0.004, 0], interlock: [0.0025, 0], ripple: [0.012, 0] }; // water: a faint texture (no spots on the surface), the swells carried by the relief
   function makeMaterial(p, smooth) {
     var mat = new THREE.MeshStandardMaterial({ color: p.color, roughness: p.rough, metalness: p.metal, flatShading: !smooth,
       envMapIntensity: p.metal ? 1 : 0.7, side: THREE.FrontSide, clippingPlanes: [cutPlane], clipShadows: true });
@@ -5467,7 +5467,7 @@
      original lightness choosing between light/dark variants, so bedding stays lighter than a
      headboard and cushions stay darker than a sofa. 'revit' keeps the per-piece proposal. */
   var furnMats = [];
-  var HONEY_OAK = { color: '#5C2C10', rough: 0.55, scale: 0.5 }; // deepened 2026-12-04 to read like the board renders (was #A67246)
+  var HONEY_OAK = { color: '#8C5C30', rough: 0.42, scale: 0.5 }; // golden honey oak, satin oil (user 2026-12-06: doors to match the project; Codex door study + Gemini reference). Was #5C2C10: mahogany in shade, orange in the sun (r128 reads the hex as linear); before that #A67246
   var PALETTES = {
     classic: { fabL: '#EFE8DC', fabM: '#CDBFA8', fabD: '#6B5A4A', accent: '#7A5C3A', metal: '#B8955A', rug: '#5F5245' },
     warm: { fabL: '#EDE6D9', fabM: '#C4B9A8', boucle: '#F3EEE6', fabD: '#6E5747', accent: '#B0674B', metal: '#B89C70', metalRough: 0.4, rug: '#8A7560', wood: true },
@@ -5505,6 +5505,7 @@
     if (b.grp === 'door' || b.grp === 'leaf') {
       if (nameKind(look) !== 'metal') return doorWoodMat();
       if (wood) return woodMaterial(true); // Wood-grain cladding on a metal gate.
+      if (b.grp === 'leaf' && b.opacity >= 1) return M().metal; // strips and trims on a leaf: the brass of the handles
     }
     if (wood && ((b.grp === 'furn' && !b.fixture && !b.sourceCategory) || b.grp === 'arch')) return woodMaterial(b.grp === 'arch');
     var od = outdoorMaterial(b, look); if (od) return od;
@@ -5779,7 +5780,7 @@
       body: rmat('fabric', 0.7, '#CDBFA8', 0.95, 'fabric', 0.16), cushion: rmat('fabric', 0.9, '#EFE8DC', 0.95, 'fabric', 0.16),
       accent: rmat('accent', 0.4, '#7A5C3A', 0.85, 'fabric', 0.16), plinth: rmat('charcoal', 0.15, '#2B2B2D', 0.6),
       wood: woodMaterial(true),
-      metal: rmat('metal', 0.5, '#B8955A', 0.3, null, 1, 0.9), linen: rmat('linen', 0.95, '#F3F0EA', 0.95, 'fabric', 0.12),
+      metal: rmat('metal', 0.5, '#B89C70', 0.4, null, 1, 1), linen: rmat('linen', 0.95, '#F3F0EA', 0.95, 'fabric', 0.12),
       top: rmat('top', 0.9, '#F1EEE8', 0.15, 'marble', 0.9), shade: rmat('linen', 0.95, '#EFE7D8', 0.9, 'fabric', 0.1)
     };
   }
@@ -8241,9 +8242,10 @@
   scene.add(doorDetail);
   function doorWoodMat() {
     if (!doorMat) {
-      doorMat = new THREE.MeshStandardMaterial({ color: HONEY_OAK.color, roughness: HONEY_OAK.rough, flatShading: true, envMapIntensity: 0.7,
+      doorMat = new THREE.MeshStandardMaterial({ color: HONEY_OAK.color, roughness: HONEY_OAK.rough, flatShading: true, envMapIntensity: 0.8,
         side: THREE.FrontSide, clippingPlanes: [cutPlane], clipShadows: true });
-      triplanar(doorMat, procFor('woodV'), HONEY_OAK.scale, HONEY_OAK.scale, ROUGHNESS_VARIATION.woodV);
+      doorMat.userData.triBump = RELIEF.woodV[0]; // the grain catches the light like the furniture's
+      triplanar(doorMat, procFor('woodV'), HONEY_OAK.scale, 2.0, ROUGHNESS_VARIATION.woodV); // a long straight grain along the leaf
     }
     return doorMat;
   }
@@ -8525,7 +8527,7 @@
         var m = new THREE.Mesh(rboxGeo(gw, gh, gd, 0.004), wood), at = mid.clone().addScaledVector(u, cu).addScaledVector(n, cn);
         m.position.set(at.x, y, at.z); m.rotation.y = Math.atan2(-u.z, u.x); m.castShadow = m.receiveShadow = true; doorDetail.add(m);
       }
-      var lin = 0.025, cas = 0.07, cd = 0.018;
+      var lin = 0.025, cas = 0.045, cd = 0.018; // 45 mm casing (was 70 mm: a heavy dark frame on the pale walls)
       // jamb and head linings sit inside the opening, covering the wall reveals
       piece(lin, h, T + 0.004, lin / 2, base + h / 2, 0); piece(lin, h, T + 0.004, W - lin / 2, base + h / 2, 0);
       piece(W, lin, T + 0.004, W / 2, base + h - lin / 2, 0);
