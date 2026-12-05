@@ -1,0 +1,14 @@
+NITAQ — اقتراب من المدخل
+FLOW / VEO FRAMES-TO-VIDEO — one continuous 5-second architectural shot.
+
+INPUTS — Image 1 = exact START frame and sole architectural evidence. No Image 2 is supplied. Keep the entire travel within source-supported visible space; if a requested endpoint exposes undocumented geometry, request a matching END frame before generation.
+
+CAMERA CONTRACT — PUSH IN — physically translate the camera forward a short distance toward the existing clearly visible main entrance, along the existing visible clear approach. Keep camera height, heading and focal length stable; create genuine foreground/background parallax. Do not simulate the move using optical or digital zoom. Stop before any door, glazing, furniture, planting or obstruction; never enter the building.
+
+PACING — in luxurious slow motion. Keep the move restrained and readable. One uninterrupted shot, no cuts, montage, whip motion, abrupt speed change or camera shake. The requested duration must be supported by the selected model; do not silently speed up a longer path to fit.
+
+DESIGN AND APPEARANCE LOCK — keep building massing, floor count, footprint, openings, mullions, railings, paving, furniture, planting and object identities consistent through time. Keep all architecture stationary; only the camera moves. Preserve source material colors, joints, texture scale, illumination, weather, sun direction and fixture states. Reflections and occlusion may evolve naturally with viewpoint, without invented scenery, interiors or relighting. No material swimming, bending edges, facade morphing, disappearing vegetation or flicker. Preserve existing readable logos and annotations; no new text or watermark.
+
+EVIDENCE LIMIT — a single image does not document hidden surfaces. Do not invent behind a wall, roof, tree or door; request matching references if required. A tiny safe move is preferable to an unsupported reveal, but do not silently substitute another movement.
+
+OUTPUT — retain the source aspect ratio and complete initial framing; no forced 16:9 crop. Silent output; no music, voice, ambience or sound effects.

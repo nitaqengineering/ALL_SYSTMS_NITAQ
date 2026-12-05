@@ -1,0 +1,8 @@
+{
+  "kind": "deterministic educational 3D projection",
+  "aiGenerated": false,
+  "durationSeconds": 4,
+  "fps": 24,
+  "audio": false,
+  "sourceScript": "build-camera-examples.cjs"
+}
