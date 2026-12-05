@@ -184,6 +184,27 @@ aside{overflow:auto;border-inline-start:1px solid var(--line);padding:24px;displ
 .walking .stage canvas.map{border-radius:50%;border:3px solid var(--navy);background:transparent}
 .walking .stage canvas.map.big{display:block!important;position:fixed;left:50%!important;top:50%!important;right:auto!important;bottom:auto!important;width:min(86vmin,720px)!important;height:min(86vmin,720px)!important;transform:translate(-50%,-50%);border-radius:16px;z-index:40;box-shadow:0 0 0 100vmax rgba(16,23,37,.55),0 18px 48px rgba(16,23,37,.45)}
 .locked .stage{cursor:none}
+.tour{position:absolute;bottom:84px;left:50%;transform:translateX(-50%);width:min(440px,calc(100% - 28px));background:rgba(16,23,37,.94);color:#fff;border:1px solid rgba(201,162,93,.45);border-radius:14px;padding:12px 16px 14px;z-index:6;box-shadow:0 12px 32px rgba(16,23,37,.35)}
+.tour-top{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--gold);letter-spacing:.08em}
+.tour-x{font-size:20px;line-height:1;color:#C9CED8;padding:2px 6px}
+.tour h3{font-size:17px;font-weight:500;margin:4px 0 4px}
+.tour p{font-size:13px;line-height:1.6;color:#D5D9E0;min-height:1.6em}
+.tour-act{display:flex;gap:8px;margin-top:10px;justify-content:flex-end}
+.tour-act .chip{min-height:40px}
+.tour-go{background:var(--gold);color:var(--navy);font-weight:600;border-color:var(--gold)}
+.touring .hint,.touring .walkctl{display:none!important}
+.tooling .stage canvas#cv{cursor:crosshair}
+.pin{position:absolute;transform:translate(-50%,-100%);min-width:24px;height:24px;padding:0 6px;border-radius:12px 12px 12px 2px;background:var(--gold);color:var(--navy);font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(16,23,37,.35)}
+.pin.done{background:#8C95A3;color:#fff}
+.lbl.measure{background:var(--navy);color:var(--gold);font-weight:600;font-size:13px}
+.lbl.measure small{display:block;color:#C9CED8;font-weight:400}
+.notes li{position:relative;flex-wrap:wrap}
+.notes .reply{flex-basis:100%;font-size:12px;color:var(--gold);margin-top:4px}
+.notes .del{position:absolute;inset-inline-end:-4px;top:2px;color:var(--steel);font-size:16px;padding:2px 6px}
+.note-send{margin-top:8px;width:100%;min-height:40px;background:var(--gold);color:var(--navy);font-weight:600;border-color:var(--gold)}
+.ver-sel{width:100%;min-height:40px;background:var(--navy2);color:inherit;border:1px solid #687182;border-radius:8px;padding:5px 10px;font:inherit}
+#noteDialog textarea,#noteDialog input{width:100%;margin:8px 0;background:var(--navy2);color:inherit;border:1px solid #687182;border-radius:8px;padding:8px 10px;font:inherit}
+@media(max-width:860px){.tour{bottom:76px}}
 </style>
 </head>
 <body>
@@ -202,6 +223,7 @@ aside{overflow:auto;border-inline-start:1px solid var(--line);padding:24px;displ
     <section class="stage" id="stage">
       <canvas id="cv"></canvas>
       <div class="labels" id="labels"></div>
+      <div class="labels marks" id="marks"></div>
       <div class="loading" id="loading" hidden></div>
       <div class="here" id="here" hidden></div>
       <div class="toast" id="toast" hidden></div>
@@ -221,6 +243,12 @@ aside{overflow:auto;border-inline-start:1px solid var(--line);padding:24px;displ
         <span class="badge" id="tSample" hidden></span>
       </div>
       <div class="hint" id="hint"></div>
+      <div class="tour" id="tour" hidden>
+        <div class="tour-top"><span id="tourStep"></span><button class="tour-x" id="tourClose">&times;</button></div>
+        <h3 id="tourTitle"></h3>
+        <p id="tourText"></p>
+        <div class="tour-act"><button class="chip" id="tourPrev"></button><button class="chip" id="tourPlay"></button><button class="chip tour-go" id="tourNext"></button></div>
+      </div>
       <div class="dock">
         <button class="btn" id="bRotate"></button>
         <button class="btn" id="bWalk"></button>
@@ -230,6 +258,9 @@ aside{overflow:auto;border-inline-start:1px solid var(--line);padding:24px;displ
         <button class="btn" id="bFurn" hidden></button>
         <button class="btn" id="bReset"></button>
         <button class="btn" id="bExterior" hidden></button>
+        <button class="btn" id="bTour"></button>
+        <button class="btn" id="bMeasure"></button>
+        <button class="btn" id="bNote"></button>
         <button class="btn" id="bMore" aria-label="more">&#8943;</button>
         <div class="levels" id="levels"></div>
       </div>
@@ -251,6 +282,16 @@ aside{overflow:auto;border-inline-start:1px solid var(--line);padding:24px;displ
         <div class="fins" id="ceils"></div>
         <p class="foot" id="ceilNote"></p>
       </div>
+      <div id="notesSec">
+        <div class="sec-k" id="kNotes"></div>
+        <ul class="rooms notes" id="notes"></ul>
+        <p class="foot" id="noteEmpty"></p>
+        <button class="chip note-send" id="noteSend" hidden></button>
+      </div>
+      <div id="verSec" hidden>
+        <div class="sec-k" id="kVer"></div>
+        <select id="verSel" class="ver-sel"></select>
+      </div>
       <div id="scenesSec" hidden>
         <div class="sec-k" id="kScenes"></div>
         <ul class="rooms" id="scenes"></ul>
@@ -265,6 +306,16 @@ aside{overflow:auto;border-inline-start:1px solid var(--line);padding:24px;displ
     </aside>
   </main>
 </div>
+<dialog id="noteDialog" class="photo-dialog" aria-labelledby="noteTitle">
+  <h2 id="noteTitle"></h2>
+  <p class="foot" id="noteRoom"></p>
+  <textarea id="noteText" rows="4" maxlength="1000"></textarea>
+  <input id="noteWho" maxlength="80" autocomplete="name">
+  <div class="photo-actions">
+    <button class="chip photo-primary" type="button" id="noteSave"></button>
+    <button class="chip" type="button" id="noteCancel"></button>
+  </div>
+</dialog>
 <dialog id="photoDialog" class="photo-dialog" aria-labelledby="photoTitle">
   <h2 id="photoTitle"></h2>
   <label for="photoSize" id="photoSizeLabel"></label>
@@ -302,7 +353,7 @@ aside{overflow:auto;border-inline-start:1px solid var(--line);padding:24px;displ
   var p = (q.get('p') || 'sample-villa').toLowerCase();
   if (!/^[a-z0-9-]{1,60}$/.test(p)) p = 'sample-villa';
   // Change with showcase.js so released pages request the matching viewer.
-  var viewerSrc = 'showcase.js?v=ab57ac6f5a908ac7';
+  var viewerSrc = 'showcase.js?v=495283f43ba4e4e9';
   function load(src, next) { var s = document.createElement('script'); s.src = src; s.onload = s.onerror = next; document.body.appendChild(s); }
   function fail(msg) {
     document.getElementById('app').classList.add('failed');

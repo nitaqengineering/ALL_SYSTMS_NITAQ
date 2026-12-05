@@ -11,7 +11,7 @@ import {readFileSync} from 'node:fs';
 
 const BASE = 'https://showcase-test.supabase.co', KEY = 'service-test-key', NEWKEY = 'sb_secret_test0000';
 const SITE_ORIGIN = 'https://nitaqengineering.github.io';
-const db = {villas: new Map(), links: new Map(), publishers: new Map()}, files = new Map();
+const db = {villas: new Map(), links: new Map(), publishers: new Map(), versions: [], notes: []}, files = new Map();
 
 // Minimal fake of the Supabase HTTP APIs the two sides use; rejects anything without the service key.
 async function fakeSupabase(url, init = {}) {
@@ -47,6 +47,32 @@ async function fakeSupabase(url, init = {}) {
       rows.forEach((x) => Object.assign(x, body)); return out(200, rows);
     }
   }
+  if (p === '/rest/v1/showcase_versions') {
+    const match = (x) => x.villa_slug === eq('villa_slug') && (u.searchParams.get('files_kept') !== 'is.true' || x.files_kept)
+      && (!u.searchParams.get('version') || (u.searchParams.get('version').startsWith('in.(') ? u.searchParams.get('version').slice(4, -1).split(',').map(Number).includes(x.version) : u.searchParams.get('version').startsWith('lt.') ? x.version < +u.searchParams.get('version').slice(3) : false))
+      && (!u.searchParams.get('data_file') || x.data_file === eq('data_file'));
+    if (method === 'POST') {
+      if (!db.villas.has(body.villa_slug)) return out(409, {error: 'fk'});
+      const at = db.versions.findIndex((x) => x.villa_slug === body.villa_slug && x.version === body.version);
+      const row = {note: '', created_by: '', created_at: new Date(Date.now() + db.versions.length).toISOString(), files_kept: true, ...body};
+      if (at >= 0) db.versions[at] = {...db.versions[at], ...body}; else db.versions.push(row);
+      return out(201);
+    }
+    const rows = db.versions.filter(match).sort((a, b) => (u.searchParams.get('order') || '').endsWith('.desc') ? b.version - a.version : a.version - b.version);
+    if (method === 'GET') return out(200, rows);
+    if (method === 'PATCH') { rows.forEach((x) => Object.assign(x, body)); return out(200, rows); }
+  }
+  if (p === '/rest/v1/showcase_notes') {
+    if (method === 'POST') {
+      if (!db.villas.has(body.villa_slug)) return out(409, {error: 'fk'});
+      if (db.notes.some((x) => x.id === body.id)) return out(201, []); // ignore-duplicates
+      const row = {status: 'new', reply: '', created_at: new Date().toISOString(), updated_at: new Date().toISOString(), ...body};
+      db.notes.push(row); return out(201, [row]);
+    }
+    const rows = db.notes.filter((x) => x.villa_slug === eq('villa_slug') && (!eq('id') || x.id === eq('id')));
+    if (method === 'GET') return out(200, rows);
+    if (method === 'PATCH') { rows.forEach((x) => Object.assign(x, body)); return out(200, rows); }
+  }
   if (p.startsWith('/storage/v1/object/upload/sign/villas/') && method === 'POST') {
     const path = p.slice('/storage/v1/object/upload/sign/villas/'.length);
     return out(200, {url: `/object/upload/sign/villas/${path}?token=up-${path}`});
@@ -56,7 +82,7 @@ async function fakeSupabase(url, init = {}) {
       if (!db.villas.has(body.villa_slug)) return out(409, {error: 'fk'});
       db.links.set(body.token, {opens: 0, active: true, last_opened_at: null, ...body}); return out(201);
     }
-    if (method === 'GET') return out(200, [...db.links.values()].filter((l) => (!eq('villa_slug') || l.villa_slug === eq('villa_slug'))
+    if (method === 'GET') return out(200, [...db.links.values()].filter((l) => (!eq('token') || l.token === eq('token')) && (!eq('villa_slug') || l.villa_slug === eq('villa_slug'))
       && (!eq('label') || l.label === eq('label')) && (u.searchParams.get('active') !== 'is.true' || l.active)));
     if (method === 'PATCH') {
       const l = db.links.get(decodeURIComponent(eq('token')));
@@ -131,7 +157,8 @@ await assert.rejects(setActive(env, 'villa-4067-notatoken12', false, fakeSupabas
 // Origins, methods, preflight, missing configuration.
 assert.equal((await open(link.token, 'https://evil.example')).status, 403);
 assert.equal((await open(link.token, '')).status, 200, 'no Origin header (direct open) is allowed');
-assert.equal((await open(link.token, SITE_ORIGIN, 'POST')).status, 405);
+assert.equal((await open(link.token, SITE_ORIGIN, 'POST')).status, 400, 'a POST is a note; without one it is refused');
+assert.equal((await open(link.token, SITE_ORIGIN, 'PUT')).status, 405);
 assert.equal((await open(link.token, SITE_ORIGIN, 'OPTIONS')).status, 204);
 assert.equal((await handle(new Request(`${BASE}/functions/v1/showcase?v=${link.token}`), {}, fakeSupabase)).status, 503);
 
@@ -161,14 +188,50 @@ assert.equal(body.data.project.name, 'Villa E1');
 assert.match(body.data.mesh.file, /villa-7001\/model-1\.bin\?token=/);
 assert.equal(db.villas.get('villa-7001').updated_by, 'Omar');
 
-// Updating the same villa: same office link, new version, the old files are removed.
-up = await upload(cfg, 'villa-7001', '', villa('E2'), pubFetch);
+// Updating the same villa: same office link, new version, the previous version is kept.
+up = await upload(cfg, 'villa-7001', '', villa('E2'), pubFetch, 'Kitchen moved');
 assert.equal(up.version, 2);
 assert.equal(up.link, officeLink, 'the villa keeps its link');
 body = await (await open(officeToken)).json();
 assert.equal(body.data.project.name, 'Villa E2');
 assert.ok(files.has('villa-7001/model-2.bin') && files.has('villa-7001/data-2.json'));
-assert.ok(!files.has('villa-7001/model-1.bin') && !files.has('villa-7001/data-1.json'));
+assert.ok(files.has('villa-7001/model-1.bin') && files.has('villa-7001/data-1.json'), 'the previous version stays switchable');
+assert.deepEqual(body.data.versions.map((v) => [v.version, v.note]), [[1, ''], [2, 'Kitchen moved']]);
+// The owner link can open the previous version (before/after at one camera); an unknown one gives the latest.
+body = await (await handle(new Request(`${BASE}/functions/v1/showcase?v=${officeToken}&ver=1`, {headers: {origin: SITE_ORIGIN}}), fnEnv, fakeSupabase)).json();
+assert.equal(body.data.project.name, 'Villa E1'); assert.equal(body.data.version, 1);
+body = await (await handle(new Request(`${BASE}/functions/v1/showcase?v=${officeToken}&ver=99`, {headers: {origin: SITE_ORIGIN}}), fnEnv, fakeSupabase)).json();
+assert.equal(body.data.version, 2);
+// Only the last KEEP versions keep their files.
+for (let i = 3; i <= 12; i++) up = await upload(cfg, 'villa-7001', '', villa('E' + i), pubFetch);
+assert.ok(!files.has('villa-7001/model-1.bin') && !files.has('villa-7001/model-2.bin') && files.has('villa-7001/model-3.bin') && files.has('villa-7001/model-12.bin'));
+assert.equal(db.versions.filter((v) => v.villa_slug === 'villa-7001' && v.files_kept).length, 10);
+assert.equal(db.versions.filter((v) => v.villa_slug === 'villa-7001').length, 12, 'the history stays');
+
+// Client notes: pinned through the owner link, read back, answered by the office.
+const noteReq = (token, method, payload) => handle(new Request(`${BASE}/functions/v1/showcase?v=${token}${method === 'GET' ? '&notes=1' : ''}`,
+  {method, headers: {origin: SITE_ORIGIN, 'Content-Type': 'application/json'}, ...(payload ? {body: JSON.stringify(payload)} : {})}), fnEnv, fakeSupabase);
+const note = {id: 'nabc123', text: 'Darker curtain here', author: 'Owner', at: [1.2, 1.5, -3.4], level: 1, room: 'Living', view: 'w_1_1.781_8.405_0.75_3.403_0.05', version: 12};
+let nr = await noteReq(officeToken, 'POST', {op: 'note', note});
+assert.equal(nr.status, 200);
+assert.equal((await nr.json()).note.status, 'new');
+assert.equal((await noteReq(officeToken, 'POST', {op: 'note', note})).status, 200, 'sending the same note twice is harmless');
+let listed = (await (await noteReq(officeToken, 'GET')).json()).notes;
+assert.equal(listed.length, 1); assert.equal(listed[0].text, 'Darker curtain here'); assert.ok(!('villa_slug' in listed[0]) && !('link_label' in listed[0]));
+assert.equal((await noteReq(officeToken, 'POST', {op: 'note', note: {...note, id: 'bad id'}})).status, 400);
+assert.equal((await noteReq(officeToken, 'POST', {op: 'note', note: {...note, id: 'nxyz999', text: ''}})).status, 400);
+assert.equal((await noteReq(officeToken, 'POST', {op: 'note', note: {...note, id: 'nxyz998', view: 'javascript:alert(1)'}})).status, 400);
+assert.equal((await noteReq('villa-7001-zzzzzzzzzzzz', 'POST', {op: 'note', note: {...note, id: 'nxyz997'}})).status, 404, 'unknown links cannot write');
+const officeOp = (payload) => handlePublish(new Request(PUB, {method: 'POST', headers: {'x-nitaq-key': omar, 'Content-Type': 'application/json'}, body: JSON.stringify(payload)}), fnEnv, fakeSupabase);
+const seenNotes = (await (await officeOp({op: 'notes', slug: 'villa-7001'})).json()).notes;
+assert.equal(seenNotes[0].link_label, 'office');
+const answered = await (await officeOp({op: 'reply', slug: 'villa-7001', id: 'nabc123', reply: 'Done in v13', status: 'done'})).json();
+assert.equal(answered.note.status, 'done'); assert.equal(answered.note.reply, 'Done in v13');
+listed = (await (await noteReq(officeToken, 'GET')).json()).notes;
+assert.equal(listed[0].reply, 'Done in v13');
+assert.equal((await officeOp({op: 'reply', slug: 'villa-7001', id: 'nabc123', status: 'gone'})).status, 400);
+assert.equal((await officeOp({op: 'reply', slug: 'villa-7001', id: 'nnope00'})).status, 404);
+assert.equal((await (await officeOp({op: 'versions', slug: 'villa-7001'})).json()).versions[0].version, 12);
 assert.equal([...db.links.values()].filter((l) => l.villa_slug === 'villa-7001').length, 1);
 
 // Further owner links and the list, through the function.
@@ -181,7 +244,7 @@ assert.equal((await (await call(omar, {op: 'links', slug: 'villa-7001'})).json()
 // Refusals: bad or switched-off key, stale version, bad input, wrong method, unknown villa.
 assert.equal((await call('nsk_' + 'a'.repeat(32), {op: 'begin', slug: 'villa-7001'})).status, 401);
 assert.equal((await call('not-a-key', {op: 'begin', slug: 'villa-7001'})).status, 401);
-assert.equal((await call(omar, {op: 'commit', slug: 'villa-7001', version: 2, modelFile: 'model-2.bin', dataFile: 'data-2.json'})).status, 409);
+assert.equal((await call(omar, {op: 'commit', slug: 'villa-7001', version: 12, modelFile: 'model-12.bin', dataFile: 'data-12.json'})).status, 409);
 assert.equal((await call(omar, {op: 'begin', slug: '../x'})).status, 400);
 assert.equal((await call(omar, {op: 'commit', slug: 'villa-7001', version: 9, modelFile: '../a.bin', dataFile: 'd.json'})).status, 400);
 assert.equal((await call(omar, null, 'GET')).status, 405);
@@ -223,4 +286,4 @@ assert.equal((await listLinks({SHOWCASE_URL: BASE, SHOWCASE_SERVICE_KEY: NEWKEY}
   assert.ok(out.equals(raw), 'unpacked model is byte-identical');
 }
 
-console.log('PASS showcase cloud: models travel packed and unpack byte-identical; owner links open the latest upload on the same URL; switched-off/unknown links 404 alike; links bound to one villa; opens counted; no-store; origin-restricted; engineers publish with their own revocable key (hash only stored), uploads keep the villa link, old files removed, stale/bad requests refused');
+console.log('PASS showcase cloud: models travel packed and unpack byte-identical; owner links open the latest upload on the same URL; switched-off/unknown links 404 alike; links bound to one villa; opens counted; no-store; origin-restricted; engineers publish with their own revocable key (hash only stored), uploads keep the villa link and the last 10 versions (switchable at one camera), client notes pinned through the owner link and answered by the office, stale/bad requests refused');

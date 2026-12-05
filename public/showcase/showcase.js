@@ -16,6 +16,12 @@
       photoClose: 'إغلاق', photoBusy: 'جاري تجهيز الرندر…', photoPreview: 'معاينة الصورة المصدّرة',
       photoError: 'تعذّر تجهيز الصورة. جرّب دقة HD لو كنت مختار 4K.',
       loading: 'جاري تحميل المجسّم…',
+      tour: 'جولة', prev: 'السابق', next: 'التالي', tourEnd: 'إنهاء الجولة', play: 'تشغيل تلقائي', pause: 'إيقاف', close: 'إغلاق', tourNone: 'لا توجد محطات للجولة في هذا المشروع',
+      measure: 'قياس', measureHint: 'اضغط على نقطتين للقياس', horiz: 'أفقي', vert: 'رأسي',
+      note: 'ملاحظة', noteHint: 'اضغط على المكان اللي عايز تعلّق عليه', noteNew: 'ملاحظة جديدة', notePh: 'اكتب ملاحظتك هنا…', noteWho: 'اسمك (اختياري)',
+      save: 'حفظ', cancel: 'إلغاء', delete: 'حذف', notes: 'ملاحظاتك', noteSend: 'إرسال الملاحظات لنطاق', noteEmpty: 'اضغط "ملاحظة" ثم المكان في المجسّم لإضافة ملاحظة.',
+      noteSaved: 'اتحفظت الملاحظة', noteLocal: 'اتحفظت على الجهاز ده، وهتتبعت لما النت يرجع', noNotes: 'مفيش ملاحظات مفتوحة', noteDone: 'تم', noteReplied: 'رد المكتب', office: 'نطاق',
+      versions: 'نسخ التصميم', shareText: 'شوف المنظر ده', copied: 'اتنسخ رابط المنظر', glLost: 'كارت الشاشة وقف العرض.', reload: 'إعادة تحميل',
       facts: 'بيانات المشروع', rooms: 'الفراغات', scenes: 'مشاهد جاهزة', finishes: 'اقتراح الخامات', doorWood: 'خشب الأبواب', realFurn: 'فرش واقعي بنفس توزيع الموديل', ceiling: 'تصميم السقف والإضاءة', scene: 'مشهد', outside: 'خارجي', exterior: 'خارج الفيلا', near: 'قرب', total: 'مجموع الفراغات',
       built: 'المساحة المبنية م²', plot: 'مساحة الأرض م²', beds: 'غرف نوم', baths: 'حمامات',
       floors: 'طوابق', ft: 'قدم²', m: 'م²', cta: 'تواصل مع نطاق',
@@ -28,6 +34,12 @@
       photoClose: 'Close', photoBusy: 'Rendering image…', photoPreview: 'Exported image preview',
       photoError: 'Couldn’t render the image. Try HD if you selected 4K.',
       loading: 'Loading model…',
+      tour: 'Tour', prev: 'Back', next: 'Next', tourEnd: 'End tour', play: 'Autoplay', pause: 'Pause', close: 'Close', tourNone: 'No tour stops in this project',
+      measure: 'Measure', measureHint: 'Tap two points to measure', horiz: 'level', vert: 'height',
+      note: 'Note', noteHint: 'Tap the spot you want to comment on', noteNew: 'New note', notePh: 'Write your note…', noteWho: 'Your name (optional)',
+      save: 'Save', cancel: 'Cancel', delete: 'Delete', notes: 'Your notes', noteSend: 'Send notes to NITAQ', noteEmpty: 'Tap "Note", then a spot in the model, to add a note.',
+      noteSaved: 'Note saved', noteLocal: 'Saved on this device; it will be sent when you are back online', noNotes: 'No open notes', noteDone: 'Done', noteReplied: 'Office replied', office: 'NITAQ',
+      versions: 'Design versions', shareText: 'Have a look at this view', copied: 'View link copied', glLost: 'The graphics card stopped the viewer.', reload: 'Reload',
       facts: 'Project facts', rooms: 'Spaces', scenes: 'Ready views', finishes: 'Finish options', doorWood: 'Door wood', realFurn: 'Realistic furniture in the model layout', ceiling: 'Ceiling and lighting', scene: 'View', outside: 'Outside', exterior: 'Outside the villa', near: 'near', total: 'Spaces total',
       built: 'Built-up m²', plot: 'Plot m²', beds: 'Bedrooms', baths: 'Bathrooms',
       floors: 'Floors', ft: 'ft²', m: 'm²', cta: 'Contact NITAQ',
@@ -494,7 +506,7 @@
       d.className = 'lbl note'; d.textContent = nm(n); lb.appendChild(d);
       return { el: d, x: n.x, y: n.y };
     });
-    syncDock(); paint(); renderWalkCtl();
+    syncDock(); paint(); renderWalkCtl(); presentUI();
   }
   function mode(plan) {
     if (S.walk) setWalk(false);
@@ -508,12 +520,7 @@
   $('bWalk').onclick = function () { if (S.walk) mode(false); else setWalk(true); };
   $('bWalls').onclick = function () { S.full = !S.full; applyLevel(); syncDock(); };
   $('bFurn').onclick = function () { S.furn = !S.furn; applyLevel(); syncDock(); };
-  // Share this villa's link: the phone's own share sheet, else WhatsApp.
-  $('btnShare').onclick = function () {
-    var url = location.href.replace(/[?&]debug/, ''), title = nm(D.project) + ' · NITAQ';
-    if (navigator.share) navigator.share({ title: title, url: url }).catch(function () { /* closed */ });
-    else window.open('https://wa.me/?text=' + encodeURIComponent(title + ' ' + url), '_blank', 'noopener');
-  };
+  // Share: see "presentation tools" below (the link opens on the same view).
   $('btnNight').onclick = function () { S.night = !S.night; applyNight(); renderUI(); };
   $('btnLang').onclick = function () { S.lang = S.lang === 'ar' ? 'en' : 'ar'; renderUI(); };
 
@@ -1512,7 +1519,7 @@
     out.ok = Object.keys(out).every(function (key) { return !out[key].bad || !out[key].bad.length; });
     return out;
   }
-  if (/[?&]debug(&|$)/.test(location.search)) window.__walk = { audit: audit, planSkipped: function () { return planSkipped; }, idless: function () { return idlessLog; }, idlessMap: function (i) { var m = idlessLog[i].map; if (!m) return null; var rows = []; for (var j = 0; j < m.nv; j += 3) { var s = ""; for (var k = 0; k < m.nu; k += 3) { var h = m.H[k * m.nv + j]; s += h > 0.9 ? "#" : h > 0.6 ? "B" : h > 0.3 ? "s" : h > 0.02 ? "." : " "; } rows.push(s); } return rows.join("|"); }, rugs: function () { return rugLog; }, planTry: function (pid) { var e = planSkippedF.filter(function (x) { return x.pid === pid; })[0]; if (!e) return "none"; try { var p = planLiving(e.F); return p ? { s: p.s, c: p.c, Ls: p.Ls, dF: p.dF } : null; } catch (err) { return String(err) + " " + err.stack; } }, planSkippedF: function () { return planSkippedF.map(function (e) { return { pid: e.pid, R: e.F.R, blocked: e.F.blocked.filter(function (b) { return !b.keep; }), kept: e.F.blocked.filter(function (b) { return b.keep; }).length, sides: e.F.sides.map(function (sd) { return { a0: sd.a0, a1: sd.a1, k: sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join("") }; }) }; }); }, planGeo: function () { return { under: underCut.size, fixed: planCuts && planCuts.fixed.length, geo: planLooseGeo.map(function (e) { return [e.g.attributes.position.count, e.removed, e.g.index === e.cut, !!e.orig]; }) }; }, plan: function () { return planRooms.map(function (p) { return { name: p.name, level: p.level, R: p.F.R, O: [p.F.O.x + CX, -p.F.O.z + CY], A: [p.F.A.x, -p.F.A.z], y: p.F.y, sides: p.F.sides.map(function (sd) { return sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join(""); }), loose: p.loose, blocked: p.F.blocked, bed: p.plan.s != null ? { s: p.plan.s, c: p.plan.c, W: p.plan.W, stands: p.plan.stands } : null, hidden: p.hidden.length }; }); }, dining: function () { return diningDbg; }, chairs: function () { return chairLog.map(function (c) { var e = c.G.matrix.elements, p = new THREE.Vector3(c.u, 0, c.v).applyMatrix4(c.G.matrix), d = new THREE.Vector3(c.fu, 0, c.fv).transformDirection(c.G.matrix); return { elem: c.G.userData.elem, kind: c.G.userData.kind, x: +p.x.toFixed(2), z: +p.z.toFixed(2), fx: +d.x.toFixed(2), fz: +d.z.toFixed(2) }; }); }, W: W, mask: function (x, z, li) { var Z = zoneUniforms(), cv = Z.zoneMask.value.image, N = cv.height, px = Math.floor((x - Z.zoneB.value.x) / Z.zoneB.value.z * N + li * N), pz = Math.floor((z - Z.zoneB.value.y) / Z.zoneB.value.z * N); var d = cv.getContext('2d').getImageData(px, pz, 1, 1).data; return [d[0], d[1], d[2]]; }, wash: function () { return washSpots; }, vanities: function () { return vanityLog; }, sanitary: function () { return sanitaryLog; }, sanitarySkip: function () { return sanitarySkip; }, kitchenFromLabel: function () { return kitchenFromLabel; }, washers: function () { return washCount; }, curtains: function () { return curtainLog; }, curtainProbe: function (px, py, lvl, ax, az) { return curtainProbe && curtainProbe(px, py, lvl, ax, az); }, roomInfo: function (px, py, lvl) { var L = D.levels.filter(function (l) { return l.id === lvl; })[0], rm = allRooms(L).filter(function (r) { return inPoly(px, py, r.poly); })[0], best = null, bd = 1e9; (L.notes || []).forEach(function (n) { var d = (n.x - px) * (n.x - px) + (n.y - py) * (n.y - py); if (d < bd) { bd = d; best = n; } }); return { room: rm ? rm.type + '/' + rm.name : null, label: best ? best.name + '/' + (best.nameAr || '') + ' @' + Math.sqrt(bd).toFixed(1) : null }; }, me: function (yaw) { if (yaw != null) { W.yaw = W.vy = yaw; } return { x: W.pos.x, z: W.pos.z, y: W.floor, yaw: W.yaw, eye: W.eye.y }; }, probeAt: function (eye, at, nx, ny) { camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); hit.setFromCamera(new THREE.Vector2(nx, ny), camera); hit.near = 0; hit.far = 80; var h = hit.intersectObjects(scene.children, true).filter(function (x) { return x.object.isMesh && x.object.visible; })[0]; if (!h) return null; var b = h.object.userData.bk, lk = b && lookOf(b), o = h.object, g = ''; while (o) { for (var k in meshGroups) if (meshGroups[k] === o) g = k; o = o.parent; } return { grp: g, look: lk ? lk.name : null, li: b ? b.look : null, rev: b ? b.color : null, col: h.object.material.color ? '#' + h.object.material.color.getHexString() : null, kind: h.object.material.userData && h.object.material.userData.kind, n: [h.face.normal.x, h.face.normal.y, h.face.normal.z].map(function (v) { return +v.toFixed(2); }), y: +h.point.y.toFixed(2), d: +h.distance.toFixed(2) }; }, stepAt: function (x, z) { return stepAt(x, z); }, unpack: function (b) { return unpackModel(b); }, blockedAt: blockedAt, floorAt: floorAt, solids: function () { return solids; }, doors: function () { return leafPivots; }, place: function (x, z) { return placeWalker(x, z); }, scene: scene, groups: meshGroups, cx: CX, cy: CY, orbit: function (x, y, h, r, th, ph) { goal.t.copy(P(x, y, h)); goal.r = r; goal.th = th; goal.ph = ph; }, frame: function (eye, at) { if (S.walk !== lastWalkL && meshReady) { lastWalkL = S.walk; applyNight(); } if (sky) sky.visible = S.walk; mirrorGroup.visible = S.walk; renderer.setSize(1200, 800, false); camera.aspect = 1.5; applyLens(); sizeAO(); renderer.shadowMap.needsUpdate = true; camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); if (sky) skyFollow(); if (S.walk && MESH) dayLight(0, true); if (useAO()) composer.render(); else renderer.render(scene, camera); var url = renderer.domElement.toDataURL('image/jpeg', 0.85); resize(); return url; }, interior: function () { return { suspended: suspendedCeilings, spots: spots, cove: coveGroup.children.map(function (c) { return c.count; }), finish: finishMeshes.map(function (f) { return f.kind; }) }; } };
+  if (/[?&]debug(&|$)/.test(location.search)) window.__walk = { audit: audit, planSkipped: function () { return planSkipped; }, idless: function () { return idlessLog; }, idlessMap: function (i) { var m = idlessLog[i].map; if (!m) return null; var rows = []; for (var j = 0; j < m.nv; j += 3) { var s = ""; for (var k = 0; k < m.nu; k += 3) { var h = m.H[k * m.nv + j]; s += h > 0.9 ? "#" : h > 0.6 ? "B" : h > 0.3 ? "s" : h > 0.02 ? "." : " "; } rows.push(s); } return rows.join("|"); }, rugs: function () { return rugLog; }, planTry: function (pid) { var e = planSkippedF.filter(function (x) { return x.pid === pid; })[0]; if (!e) return "none"; try { var p = planLiving(e.F); return p ? { s: p.s, c: p.c, Ls: p.Ls, dF: p.dF } : null; } catch (err) { return String(err) + " " + err.stack; } }, planSkippedF: function () { return planSkippedF.map(function (e) { return { pid: e.pid, R: e.F.R, blocked: e.F.blocked.filter(function (b) { return !b.keep; }), kept: e.F.blocked.filter(function (b) { return b.keep; }).length, sides: e.F.sides.map(function (sd) { return { a0: sd.a0, a1: sd.a1, k: sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join("") }; }) }; }); }, planGeo: function () { return { under: underCut.size, fixed: planCuts && planCuts.fixed.length, geo: planLooseGeo.map(function (e) { return [e.g.attributes.position.count, e.removed, e.g.index === e.cut, !!e.orig]; }) }; }, plan: function () { return planRooms.map(function (p) { return { name: p.name, level: p.level, R: p.F.R, O: [p.F.O.x + CX, -p.F.O.z + CY], A: [p.F.A.x, -p.F.A.z], y: p.F.y, sides: p.F.sides.map(function (sd) { return sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join(""); }), loose: p.loose, blocked: p.F.blocked, bed: p.plan.s != null ? { s: p.plan.s, c: p.plan.c, W: p.plan.W, stands: p.plan.stands } : null, hidden: p.hidden.length }; }); }, dining: function () { return diningDbg; }, chairs: function () { return chairLog.map(function (c) { var e = c.G.matrix.elements, p = new THREE.Vector3(c.u, 0, c.v).applyMatrix4(c.G.matrix), d = new THREE.Vector3(c.fu, 0, c.fv).transformDirection(c.G.matrix); return { elem: c.G.userData.elem, kind: c.G.userData.kind, x: +p.x.toFixed(2), z: +p.z.toFixed(2), fx: +d.x.toFixed(2), fz: +d.z.toFixed(2) }; }); }, W: W, mask: function (x, z, li) { var Z = zoneUniforms(), cv = Z.zoneMask.value.image, N = cv.height, px = Math.floor((x - Z.zoneB.value.x) / Z.zoneB.value.z * N + li * N), pz = Math.floor((z - Z.zoneB.value.y) / Z.zoneB.value.z * N); var d = cv.getContext('2d').getImageData(px, pz, 1, 1).data; return [d[0], d[1], d[2]]; }, wash: function () { return washSpots; }, vanities: function () { return vanityLog; }, sanitary: function () { return sanitaryLog; }, sanitarySkip: function () { return sanitarySkip; }, kitchenFromLabel: function () { return kitchenFromLabel; }, washers: function () { return washCount; }, curtains: function () { return curtainLog; }, curtainProbe: function (px, py, lvl, ax, az) { return curtainProbe && curtainProbe(px, py, lvl, ax, az); }, roomInfo: function (px, py, lvl) { var L = D.levels.filter(function (l) { return l.id === lvl; })[0], rm = allRooms(L).filter(function (r) { return inPoly(px, py, r.poly); })[0], best = null, bd = 1e9; (L.notes || []).forEach(function (n) { var d = (n.x - px) * (n.x - px) + (n.y - py) * (n.y - py); if (d < bd) { bd = d; best = n; } }); return { room: rm ? rm.type + '/' + rm.name : null, label: best ? best.name + '/' + (best.nameAr || '') + ' @' + Math.sqrt(bd).toFixed(1) : null }; }, me: function (yaw) { if (yaw != null) { W.yaw = W.vy = yaw; } return { x: W.pos.x, z: W.pos.z, y: W.floor, yaw: W.yaw, eye: W.eye.y }; }, probeAt: function (eye, at, nx, ny) { camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); hit.setFromCamera(new THREE.Vector2(nx, ny), camera); hit.near = 0; hit.far = 80; var h = hit.intersectObjects(scene.children, true).filter(function (x) { return x.object.isMesh && x.object.visible; })[0]; if (!h) return null; var b = h.object.userData.bk, lk = b && lookOf(b), o = h.object, g = ''; while (o) { for (var k in meshGroups) if (meshGroups[k] === o) g = k; o = o.parent; } return { grp: g, look: lk ? lk.name : null, li: b ? b.look : null, rev: b ? b.color : null, col: h.object.material.color ? '#' + h.object.material.color.getHexString() : null, kind: h.object.material.userData && h.object.material.userData.kind, n: [h.face.normal.x, h.face.normal.y, h.face.normal.z].map(function (v) { return +v.toFixed(2); }), y: +h.point.y.toFixed(2), d: +h.distance.toFixed(2) }; }, stepAt: function (x, z) { return stepAt(x, z); }, unpack: function (b) { return unpackModel(b); }, blockedAt: blockedAt, floorAt: floorAt, solids: function () { return solids; }, doors: function () { return leafPivots; }, place: function (x, z) { return placeWalker(x, z); }, scene: scene, groups: meshGroups, cx: CX, cy: CY, orbit: function (x, y, h, r, th, ph) { goal.t.copy(P(x, y, h)); goal.r = r; goal.th = th; goal.ph = ph; }, frame: function (eye, at) { if (S.walk !== lastWalkL && meshReady) { lastWalkL = S.walk; applyNight(); } if (sky) sky.visible = S.walk; mirrorGroup.visible = S.walk; renderer.setSize(1200, 800, false); camera.aspect = 1.5; applyLens(); sizeAO(); renderer.shadowMap.needsUpdate = true; camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); if (sky) skyFollow(); if (S.walk && MESH) dayLight(0, true); if (useAO()) composer.render(); else renderer.render(scene, camera); var url = renderer.domElement.toDataURL('image/jpeg', 0.85); resize(); return url; }, loadSeconds: function () { return loadSeconds; }, present: function () { return { view: viewState(), apply: applyView, tour: tourStops, notes: notes, measure: mPts }; }, interior: function () { return { suspended: suspendedCeilings, spots: spots, cove: coveGroup.children.map(function (c) { return c.count; }), finish: finishMeshes.map(function (f) { return f.kind; }) }; } };
   // Keys by their place on the keyboard (e.code), so WASD works on an Arabic layout too.
   var KEYCODE = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd', ArrowUp: 'arrowup', ArrowDown: 'arrowdown', ArrowLeft: 'arrowleft', ArrowRight: 'arrowright' };
   function keyOf(e) { return KEYCODE[e.code] || (e.key || '').toLowerCase(); }
@@ -1785,10 +1792,13 @@
       return out.buffer;
     });
   }
+  var loadSeconds = 0;
   function loadMesh() {
     var note = $('loading'); note.hidden = false; note.textContent = T('loading');
     var MB = S.lang === 'ar' ? ' م.ب' : ' MB';
-    fetchModel(MESH.file, function (p, got) {
+    (function tryFetch(url, progress, left) { // two retries before giving up
+      return fetchModel(url, progress).catch(function (e) { if (left <= 0) throw e; return new Promise(function (r) { setTimeout(r, 1500); }).then(function () { return tryFetch(url, progress, left - 1); }); });
+    })(MESH.file, function (p, got) {
       note.textContent = T('loading') + ' ' + (p ? Math.round(p * 100) + '%' : (got / 1048576).toFixed(1) + MB);
       note.style.backgroundImage = p ? 'linear-gradient(90deg,rgba(201,162,93,.55) ' + (p * 100) + '%,transparent ' + (p * 100) + '%)' : '';
     }).then(function (buf) {
@@ -1900,7 +1910,7 @@
       maskWashAreas();
       dressStairs();
       dressDoors();
-      meshReady = true; mapLevel = -1; renderUI(); applyFinish(); dirtyShadow(); loadFurniturePilot();
+      meshReady = true; mapLevel = -1; loadSeconds = +(performance.now() / 1000).toFixed(1); renderUI(); applyFinish(); dirtyShadow(); loadFurniturePilot();
       if (firstSpin && !S.walk) { S.auto = true; syncDock(); } // a slow turn on first open
       [meshGroups.leaf, doorDetail].forEach(function (g) { if (g) g.traverse(function (o) { if (o.isMesh) o.castShadow = false; }); }); // doors swing: no shadows to redraw
       // Outline edges (like Revit's "shaded with edges"), built after the first frame is on screen.
@@ -1909,7 +1919,10 @@
         edgeQueue.forEach(function (e) { var eg = creaseEdges(e.g, 30); if (eg) e.grp.add(new THREE.LineSegments(eg, edgeMat)); });
         edgeQueue = [];
       }, 50);
-    }).catch(function (err) { console.error('showcase model:', err); note.hidden = false; note.textContent = 'تعذّر تحميل المجسّم'; }); // never swallow the cause
+    }, 2).catch(function (err) { // never swallow the cause
+      console.error('showcase model:', err); note.hidden = false; note.style.backgroundImage = ''; note.textContent = (S.lang === 'ar' ? 'تعذّر تحميل المجسّم' : 'The model could not load') + ' ';
+      var b = document.createElement('button'); b.className = 'chip'; b.textContent = T('reload'); b.onclick = function () { location.reload(); }; note.appendChild(b);
+    });
   }
   /* ---------- doors ----------
      Each leaf turns about its hinge (the centre of the door's plan swing arc in Revit) by the
@@ -7736,6 +7749,370 @@
     });
     applyDoorWood();
   }
+
+  /* ---------- presentation tools (2026-12-05, from the GPT review of what the office lacks) ----------
+     Guided tour, a share link that opens on the same view, a measuring tool, walking straight to a
+     room, client notes pinned in the model, and switching between published versions at the same
+     camera. Everything works on a local file (?p=) with notes kept in this browser; on an owner link
+     (?v=) notes and versions go through the "showcase" edge function. */
+  var Q = new URLSearchParams(location.search), LINK = (Q.get('v') || '').toLowerCase();
+  var SLUG = (LINK || Q.get('p') || 'villa').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 80);
+  var API = (window.NITAQ_SHOWCASE_API || '').replace(/\/+$/, '');
+  var CLOUD = !!(LINK && API);
+  var OFFICE_WA = '971545246000';
+  var presentReady = false, tool = null; // tool: null | 'measure' | 'note'
+  function visible(o) { while (o) { if (!o.visible) return false; o = o.parent; } return true; }
+  var pickRc = new THREE.Raycaster(), ndc = new THREE.Vector2();
+  function surfaceAt(e) { // the first visible, uncut surface under the pointer
+    var r = canvas.getBoundingClientRect();
+    ndc.set((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    pickRc.setFromCamera(ndc, camera); pickRc.near = 0; pickRc.far = 300;
+    var hs = pickRc.intersectObjects(scene.children, true);
+    for (var i = 0; i < hs.length; i++) {
+      var o = hs[i].object, m = o.material;
+      if (!o.isMesh || o.userData.presentAid || !visible(o)) continue;
+      if (m && m.transparent && m.opacity < 0.35) continue; // glass and sheer curtains
+      if (m && m.side === THREE.BackSide) continue;
+      if (!S.walk && cutPlane.distanceToPoint(hs[i].point) < -0.01) continue; // above the section cut
+      return hs[i];
+    }
+    return null;
+  }
+  function levelOfY(y) { var li = 0; D.levels.forEach(function (L, i) { if (L.elevation <= y + 0.3) li = i; }); return li; }
+  function roomNameAt(p) {
+    var li = levelOfY(p.y), L = D.levels[li], x = p.x + CX, y = -p.z + CY;
+    var n = nameAt(L, x, y); if (n) return n;
+    var best = null, bd = 36;
+    (L.notes || []).forEach(function (q) { var d = (q.x - x) * (q.x - x) + (q.y - y) * (q.y - y); if (d < bd) { bd = d; best = q; } });
+    return best ? nm(best) : nm(L);
+  }
+
+  /* --- the current view as a short string, and back --- */
+  function r3(v) { return Math.round(v * 1000) / 1000; }
+  function viewState() {
+    if (S.walk) return ['w', S.level, r3(W.pos.x), r3(W.pos.z), r3(W.floor), r3(W.yaw), r3(W.pitch)].join('_');
+    return ['o', S.level, r3(goal.th), r3(goal.ph), r3(goal.r), r3(goal.t.x), r3(goal.t.y), r3(goal.t.z)].join('_');
+  }
+  function applyView(str) {
+    var a = String(str || '').split('_'), k = a.shift(), n = a.map(Number);
+    if (!/^[wo]$/.test(k) || n.some(isNaN)) return false;
+    var li = Math.max(0, Math.min(D.levels.length - 1, n[0] | 0));
+    if (li !== S.level) { S.level = li; S.sel = null; renderUI(); }
+    if (k === 'w') {
+      if (!S.walk) setWalk(true);
+      if (!S.walk) return false;
+      applyLevel();
+      W.floor = n[3]; W.target = null; W.pos.set(n[1], n[3], n[2]); W.eye.set(n[1], n[3] + EYE, n[2]);
+      W.yaw = W.vy = n[4]; W.pitch = W.vp = n[5]; W.vel.set(0, 0, 0); lastRoom = null;
+    } else {
+      if (S.walk) setWalk(false);
+      S.auto = false; goal.th = n[1]; goal.ph = n[2]; goal.r = n[3]; goal.t.set(n[4], n[5], n[6]); syncDock();
+    }
+    return true;
+  }
+  function viewUrl(view) {
+    var u = new URL(location.href);
+    u.searchParams.delete('debug'); u.searchParams.set('at', view || viewState());
+    if (S.night) u.searchParams.set('night', '1'); else u.searchParams.delete('night');
+    if (S.lang === 'en') u.searchParams.set('lang', 'en'); else u.searchParams.delete('lang');
+    return u.toString();
+  }
+  // Opening a shared view: language and night at once, the camera when the model is in.
+  if (Q.get('lang') === 'en') S.lang = 'en';
+  if (Q.get('night') === '1') S.night = true;
+  function whenModel(fn) {
+    (function wait() { if (!MESH || (meshReady && meshGroups.arch)) fn(); else setTimeout(wait, 300); })();
+  }
+  if (Q.get('at')) whenModel(function () { setTimeout(function () { applyView(Q.get('at')); }, 200); });
+  $('btnShare').onclick = function () {
+    var url = viewUrl(), title = nm(D.project) + ' · NITAQ';
+    if (navigator.share) navigator.share({ title: title, text: T('shareText'), url: url }).catch(function () { /* closed */ });
+    else if (navigator.clipboard) navigator.clipboard.writeText(url).then(function () { say(T('copied')); }, function () { window.open('https://wa.me/?text=' + encodeURIComponent(title + ' ' + url), '_blank', 'noopener'); });
+    else window.open('https://wa.me/?text=' + encodeURIComponent(title + ' ' + url), '_blank', 'noopener');
+  };
+
+  /* --- walk straight into a room (rooms list, tour) --- */
+  function walkToRoom(r, li) { walkToSpot(r._c[0], r._c[1], li); }
+  function walkToSpot(px, py, li) {
+    if (MESH && !meshGroups.arch) return;
+    if (li != null && li !== S.level) { S.level = li; S.sel = null; renderUI(); }
+    if (!S.walk) setWalk(true);
+    if (!S.walk) return;
+    applyLevel();
+    var p = P(px, py);
+    if (!placeWalker(p.x, p.z)) return;
+    W.yaw = W.vy = openView(); W.pitch = W.vp = 0.05; W.vel.set(0, 0, 0); lastRoom = null;
+  }
+
+  /* --- guided tour ---
+     D.tour (optional, from the export or edited by the office): [{ view: <index in D.views> |
+     room: <room name>, ar, en }]. Without it: the Revit views in a visiting order (outside and
+     entrance, majlis, living, dining, kitchen, bedrooms), else the main rooms themselves. */
+  var TOUR_ORDER = { outside: 0, entrance: 1, majlis: 2, living: 3, dining: 4, kitchen: 5, office: 6, bedroom: 7, other: 8 };
+  var TOUR_TXT = {
+    ar: { majlis: 'مجلس الضيوف: أول فراغ يستقبل الزائر، بجلسة واسعة وإضاءة دافئة.', living: 'المعيشة: قلب البيت اليومي، مفتوحة على الضوء الطبيعي.',
+      dining: 'الطعام: طاولة العائلة قريبة من المطبخ.', kitchen: 'المطبخ: تشغيل مريح وتخزين كافٍ.', bedroom: 'غرفة نوم: هدوء وخصوصية وخزائن مدمجة.', office: 'المكتب: ركن هادئ للعمل والقراءة.',
+      entrance: 'المدخل: أول انطباع عن الفيلا.', outside: 'الواجهة والموقع العام.', other: '' },
+    en: { majlis: 'The majlis: the first space a guest enters, generous seating and warm light.', living: 'Living: the everyday heart of the home, open to daylight.',
+      dining: 'Dining: the family table, close to the kitchen.', kitchen: 'Kitchen: easy to work in, with ample storage.', bedroom: 'Bedroom: quiet, private, with built-in wardrobes.', office: 'The study: a quiet corner to work and read.',
+      entrance: 'The entrance: the villa’s first impression.', outside: 'The facade and the site.', other: '' }
+  };
+  function kindOf(name, type) {
+    var s = (name || '') + ' ' + (type || '');
+    if (/majlis|مجلس/i.test(s)) return 'majlis';
+    if (/entr|foyer|مدخل/i.test(s)) return 'entrance';
+    if (/dining|طعام|سفرة/i.test(s)) return 'dining';
+    if (/pantry|تحضير/i.test(s)) return 'other';
+    if (/kitchen|مطبخ/i.test(s)) return 'kitchen';
+    if (/office|study|مكتب/i.test(s)) return 'office';
+    if (/bed|master|نوم/i.test(s)) return 'bedroom';
+    if (/living|family|lounge|sitting|hall|معيشة|جلوس|صالة/i.test(s)) return 'living';
+    if (/outside|خارج|facade|واجهة/i.test(s)) return 'outside';
+    return 'other';
+  }
+  function tourStops() {
+    var views = D.views || [];
+    function roomByName(nmx) { var hit = null; D.levels.forEach(function (L, i) { L.rooms.forEach(function (r) { if (!hit && (r.name === nmx || r.nameAr === nmx)) hit = { x: r._c[0], y: r._c[1], li: i, room: r }; }); (L.notes || []).forEach(function (n) { if (!hit && (n.name === nmx || n.nameAr === nmx)) hit = { x: n.x, y: n.y, li: i }; }); }); return hit; }
+    if (D.tour && D.tour.length) return D.tour.map(function (t) {
+      var v = t.view != null ? views[t.view] : null, at = !v && t.room ? roomByName(t.room) : null;
+      return v ? { view: v, ar: t.ar, en: t.en, title: sceneName(v) } : at ? { x: at.x, y: at.y, li: at.li, room: at.room, ar: t.ar, en: t.en, title: t.room } : null;
+    }).filter(Boolean);
+    // The main spaces of every level (Revit rooms and plan labels), each seen from a Revit view
+    // standing in it when there is one; the outside first. Five bedrooms make a dull tour: three.
+    var cands = [], seen = {};
+    D.levels.forEach(function (L, li) {
+      L.rooms.forEach(function (r) {
+        var k = kindOf(r.name + ' ' + (r.nameAr || '')); // the name first: a store typed "hall" is not a living room
+        if (k === 'other') k = { majlis: 'majlis', living: 'living', dining: 'dining', bedroom: 'bedroom', kitchen: 'kitchen' }[r.type] || 'other';
+        if (TOUR_SKIP.test(r.name + ' ' + (r.nameAr || ''))) k = 'other';
+        if (k !== 'other' && k !== 'outside' && r.area >= 6) cands.push({ x: r._c[0], y: r._c[1], li: li, kind: k, title: nm(r), room: r, poly: r.poly, area: r.area });
+      });
+      (L.notes || []).forEach(function (n) {
+        var k = kindOf(n.name + ' ' + (n.nameAr || ''));
+        if (k !== 'other' && k !== 'outside' && !TOUR_SKIP.test(n.name + ' ' + (n.nameAr || ''))) cands.push({ x: n.x, y: n.y, li: li, kind: k, title: nm(n), area: 0 });
+      });
+    });
+    var beds = 0, stops = [];
+    cands.sort(function (a, b) { return a.li - b.li || TOUR_ORDER[a.kind] - TOUR_ORDER[b.kind] || b.area - a.area; }).forEach(function (c) {
+      var key = c.li + '|' + c.title; if (seen[key]) return; seen[key] = 1;
+      if (c.kind === 'bedroom' && !/master|ماستر|رئيس/i.test(c.title) && ++beds > 2) return;
+      c.view = views.filter(function (v) { return sceneLevel(v) === c.li && (c.poly ? inPoly(v.eye[0], v.eye[1], c.poly) : Math.hypot(v.eye[0] - c.x, v.eye[1] - c.y) < 3); })[0] || null;
+      stops.push(c);
+    });
+    var out = views.filter(function (v) { return sceneName(v) === T('outside'); })[0];
+    if (out) stops.unshift({ view: out, kind: 'outside', title: T('outside') });
+    return stops.slice(0, 14);
+  }
+  var TOUR_SKIP = /outdoor|outside|terrace|balcon|patio|pergola|garden|pool|roof|double|stor|خارج|تراس|شرف|حديقة|مسبح|سطح|مزدوج|مخزن/i;
+  var tour = { stops: [], i: -1, auto: false, timer: 0 };
+  function tourText(s) {
+    var own = S.lang === 'ar' ? s.ar : s.en;
+    if (own) return own;
+    var base = TOUR_TXT[S.lang][s.kind || 'other'] || '';
+    var area = s.room ? s.room.area.toFixed(1) + ' ' + T('m') : '';
+    return [base, area].filter(Boolean).join(' · ');
+  }
+  function tourGo(i) {
+    if (!tour.stops.length) return;
+    tour.i = (i + tour.stops.length) % tour.stops.length;
+    var s = tour.stops[tour.i];
+    if (s.view) goScene(s.view); else walkToSpot(s.x, s.y, s.li);
+    renderTour();
+    clearTimeout(tour.timer);
+    if (tour.auto) tour.timer = setTimeout(function () { if (tour.i < tour.stops.length - 1) tourGo(tour.i + 1); else { tour.auto = false; renderTour(); } }, 9000);
+  }
+  function tourOpen(on) {
+    clearTimeout(tour.timer); tour.auto = false;
+    if (on) { tour.stops = tourStops(); if (!tour.stops.length) { say(T('tourNone')); return; } setTool(null); tourGo(0); }
+    else tour.i = -1;
+    renderTour();
+  }
+  function renderTour() {
+    var el = $('tour'), on = tour.i >= 0;
+    el.hidden = !on; $('bTour').classList.toggle('on', on); $('app').classList.toggle('touring', on);
+    if (!on) return;
+    var s = tour.stops[tour.i];
+    $('tourStep').textContent = (tour.i + 1) + ' / ' + tour.stops.length;
+    $('tourTitle').textContent = s.title;
+    $('tourText').textContent = tourText(s);
+    $('tourPrev').textContent = T('prev'); $('tourNext').textContent = tour.i === tour.stops.length - 1 ? T('tourEnd') : T('next');
+    $('tourPlay').textContent = tour.auto ? T('pause') : T('play');
+    $('tourClose').setAttribute('aria-label', T('close'));
+  }
+  $('bTour').onclick = function () { tourOpen(tour.i < 0); };
+  $('tourPrev').onclick = function () { tourGo(tour.i - 1); };
+  $('tourNext').onclick = function () { if (tour.i === tour.stops.length - 1) tourOpen(false); else tourGo(tour.i + 1); };
+  $('tourPlay').onclick = function () { tour.auto = !tour.auto; if (tour.auto) tourGo(tour.i); else { clearTimeout(tour.timer); renderTour(); } };
+  $('tourClose').onclick = function () { tourOpen(false); };
+  window.addEventListener('keydown', function (e) {
+    if (/input|textarea|select/i.test(e.target.tagName)) return;
+    if (tour.i >= 0 && (e.key === 'PageDown' || e.key === 'n')) { e.preventDefault(); $('tourNext').onclick(); }
+    else if (tour.i >= 0 && (e.key === 'PageUp' || e.key === 'p')) { e.preventDefault(); tourGo(tour.i - 1); }
+    else if (e.key === 'Escape' && tool) setTool(null);
+    else if (e.key === 'Escape' && tour.i >= 0 && !S.walk) tourOpen(false);
+  });
+
+  /* --- tools: tap a surface to measure, or to pin a note --- */
+  function setTool(t) {
+    tool = tool === t ? null : t;
+    $('bMeasure').classList.toggle('on', tool === 'measure'); $('bNote').classList.toggle('on', tool === 'note');
+    $('app').classList.toggle('tooling', !!tool);
+    if (tool === 'measure') { clearMeasure(); say(T('measureHint')); }
+    if (tool === 'note') say(T('noteHint'));
+    if (!tool) clearMeasure();
+  }
+  $('bMeasure').onclick = function () { setTool('measure'); };
+  $('bNote').onclick = function () { setTool('note'); };
+  var tapAt = null;
+  canvas.addEventListener('pointerdown', function (e) { tapAt = tool ? [e.clientX, e.clientY, Date.now()] : null; }, true);
+  canvas.addEventListener('pointerup', function (e) {
+    if (!tool || !tapAt) return;
+    var still = Math.hypot(e.clientX - tapAt[0], e.clientY - tapAt[1]) < 6 && Date.now() - tapAt[2] < 600;
+    tapAt = null;
+    if (!still) return;
+    moved = 99; // the viewer's own tap (walk there / select a room) gives way to the tool
+    var h = surfaceAt(e);
+    if (!h) { say(T('farTap')); return; }
+    if (tool === 'measure') measureTap(h.point.clone());
+    else noteTap(h.point.clone());
+  }, true);
+
+  // Measuring: two taps, a gold line and its length (with the level and height parts).
+  var mPts = [], mGroup = new THREE.Group(); scene.add(mGroup);
+  var mMat = new THREE.LineBasicMaterial({ color: 0xC9A25D, depthTest: false, transparent: true });
+  var mDot = new THREE.MeshBasicMaterial({ color: 0xC9A25D, depthTest: false, transparent: true });
+  var mLabel = document.createElement('div'); mLabel.className = 'lbl measure'; mLabel.hidden = true;
+  function clearMeasure() { mPts = []; while (mGroup.children.length) { var c = mGroup.children.pop(); if (c.geometry) c.geometry.dispose(); } mLabel.hidden = true; }
+  function measureTap(p) {
+    if (mPts.length >= 2) clearMeasure();
+    mPts.push(p);
+    var dot = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 8), mDot); dot.position.copy(p); dot.renderOrder = 10; dot.userData.presentAid = true; mGroup.add(dot);
+    if (mPts.length < 2) return;
+    var a = mPts[0], b = mPts[1], line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([a, b]), mMat);
+    line.renderOrder = 10; line.userData.presentAid = true; mGroup.add(line);
+    var d = a.distanceTo(b), hz = Math.hypot(a.x - b.x, a.z - b.z), vt = Math.abs(a.y - b.y), u = S.lang === 'ar' ? ' م' : ' m';
+    mLabel.innerHTML = '';
+    mLabel.appendChild(document.createTextNode(d.toFixed(2) + u));
+    if (hz > 0.05 && vt > 0.05) { var sm = document.createElement('small'); sm.textContent = T('horiz') + ' ' + hz.toFixed(2) + ' · ' + T('vert') + ' ' + vt.toFixed(2); mLabel.appendChild(sm); }
+    mLabel.hidden = false;
+  }
+
+  /* --- client notes --- */
+  var notes = [], noteEls = [], pendingAt = null;
+  var NKEY = 'nitaq-notes-' + SLUG;
+  function localNotes() { try { return JSON.parse(localStorage.getItem(NKEY) || '[]'); } catch (e) { return []; } }
+  function saveLocal() { try { localStorage.setItem(NKEY, JSON.stringify(notes)); } catch (e) { /* private mode */ } }
+  function cloud(method, body) {
+    var url = API + '/functions/v1/showcase?v=' + encodeURIComponent(LINK) + (method === 'GET' ? '&notes=1' : '');
+    return fetch(url, { method: method, cache: 'no-store', headers: method === 'POST' ? { 'Content-Type': 'application/json' } : {}, body: method === 'POST' ? JSON.stringify(body) : undefined })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });
+  }
+  function loadNotes() {
+    notes = localNotes();
+    renderNotes();
+    if (CLOUD) cloud('GET').then(function (b) { if (b && b.notes) { notes = b.notes; saveLocal(); renderNotes(); } }).catch(function () { /* offline: the local copy */ });
+  }
+  function noteTap(p) {
+    pendingAt = { at: [r3(p.x), r3(p.y), r3(p.z)], level: levelOfY(p.y), room: roomNameAt(p), view: viewState() };
+    $('noteText').value = ''; $('noteWho').value = localStorage.getItem('nitaq-note-name') || '';
+    $('noteRoom').textContent = pendingAt.room;
+    $('noteDialog').showModal(); setTimeout(function () { $('noteText').focus(); }, 30);
+  }
+  $('noteCancel').onclick = function () { $('noteDialog').close(); pendingAt = null; };
+  $('noteSave').onclick = function () {
+    var text = $('noteText').value.trim().slice(0, 1000), who = $('noteWho').value.trim().slice(0, 80);
+    if (!text || !pendingAt) { $('noteText').focus(); return; }
+    try { localStorage.setItem('nitaq-note-name', who); } catch (e) { /* private mode */ }
+    var n = { id: 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text: text, author: who, at: pendingAt.at, level: pendingAt.level,
+      room: pendingAt.room, view: pendingAt.view, version: D.version || 0, status: 'new', created_at: new Date().toISOString() };
+    notes.push(n); saveLocal(); renderNotes();
+    $('noteDialog').close(); pendingAt = null; setTool(null); say(T('noteSaved'));
+    if (CLOUD) cloud('POST', { op: 'note', note: n }).then(function (b) { if (b && b.note) { Object.assign(n, b.note); saveLocal(); renderNotes(); } }).catch(function () { say(T('noteLocal')); });
+  };
+  function goNote(n) { if (!applyView(n.view)) { S.level = n.level; renderUI(); } }
+  function noteLine(n, i) { return (i + 1) + '. ' + n.room + ': ' + n.text + (n.author ? ' (' + n.author + ')' : '') + '\n' + viewUrl(n.view); }
+  $('noteSend').onclick = function () {
+    var open = notes.filter(function (n) { return n.status !== 'done'; });
+    if (!open.length) { say(T('noNotes')); return; }
+    var msg = nm(D.project) + ' · ' + T('notes') + (D.version ? ' · v' + D.version : '') + '\n\n' + open.map(noteLine).join('\n\n');
+    window.open('https://wa.me/' + OFFICE_WA + '?text=' + encodeURIComponent(msg), '_blank', 'noopener');
+  };
+  function renderNotes() {
+    var ul = $('notes'); if (!ul) return;
+    ul.innerHTML = ''; noteEls.forEach(function (e) { e.el.remove(); }); noteEls = [];
+    $('kNotes').textContent = T('notes'); $('noteSend').textContent = T('noteSend'); $('noteEmpty').textContent = T('noteEmpty');
+    $('noteEmpty').hidden = notes.length > 0; $('noteSend').hidden = !notes.length;
+    notes.forEach(function (n, i) {
+      var li = document.createElement('li'), a = document.createElement('b'), s = document.createElement('span');
+      a.style.fontWeight = 400; a.textContent = (i + 1) + ' · ' + n.text; s.textContent = n.room + (n.status === 'done' ? ' · ' + T('noteDone') : n.reply ? ' · ' + T('noteReplied') : '');
+      li.appendChild(a); li.appendChild(s);
+      if (n.reply) { var rp = document.createElement('small'); rp.className = 'reply'; rp.textContent = T('office') + ': ' + n.reply; li.appendChild(rp); }
+      li.tabIndex = 0; li.onclick = function () { goNote(n); }; li.onkeydown = function (e) { if (e.key === 'Enter') goNote(n); };
+      if (!CLOUD) { var x = document.createElement('button'); x.className = 'del'; x.textContent = '×'; x.setAttribute('aria-label', T('delete')); x.onclick = function (e) { e.stopPropagation(); notes.splice(notes.indexOf(n), 1); saveLocal(); renderNotes(); }; li.appendChild(x); }
+      ul.appendChild(li);
+      var pin = document.createElement('div'); pin.className = 'pin' + (n.status === 'done' ? ' done' : ''); pin.textContent = i + 1; pin.title = n.text;
+      $('marks').appendChild(pin); noteEls.push({ el: pin, p: new THREE.Vector3(n.at[0], n.at[1], n.at[2]), level: n.level });
+    });
+  }
+
+  /* --- published versions: switch at the same camera (owner links only) --- */
+  function renderVersions() {
+    var box = $('verSec'), vs = D.versions || [];
+    box.hidden = !(CLOUD && vs.length > 1);
+    if (box.hidden) return;
+    $('kVer').textContent = T('versions');
+    var sel = $('verSel'); sel.innerHTML = '';
+    vs.slice().sort(function (a, b) { return b.version - a.version; }).forEach(function (v) {
+      var o = document.createElement('option'); o.value = v.version;
+      o.textContent = 'v' + v.version + ' · ' + new Date(v.created_at).toLocaleDateString(S.lang === 'ar' ? 'ar-EG' : 'en-GB') + (v.note ? ' · ' + v.note : '');
+      if (v.version === D.version) o.selected = true; sel.appendChild(o);
+    });
+    sel.onchange = function () { // same link, other version, same view: a before/after at one camera
+      var u = new URL(viewUrl()); u.searchParams.set('ver', sel.value); location.href = u.toString();
+    };
+  }
+
+  /* --- labels on screen: pins and the measurement follow the camera --- */
+  $('marks').appendChild(mLabel);
+  var sp = new THREE.Vector3();
+  function placeAt(el, p, show) {
+    if (!show) { el.style.display = 'none'; return; }
+    sp.copy(p).project(camera);
+    if (sp.z > 1 || sp.z < -1) { el.style.display = 'none'; return; }
+    var r = canvas.getBoundingClientRect();
+    el.style.display = ''; el.style.left = ((sp.x + 1) / 2 * r.width) + 'px'; el.style.top = ((1 - sp.y) / 2 * r.height) + 'px';
+  }
+  (function follow() {
+    requestAnimationFrame(follow);
+    noteEls.forEach(function (n) { placeAt(n.el, n.p, S.walk ? Math.abs(n.p.y - W.eye.y) < 4 : n.level === S.level); });
+    if (!mLabel.hidden && mPts.length === 2) placeAt(mLabel, sp.addVectors(mPts[0], mPts[1]).multiplyScalar(0.5).clone(), true);
+  })();
+
+  /* --- robustness: a lost graphics context says so instead of freezing --- */
+  canvas.addEventListener('webglcontextlost', function (e) {
+    e.preventDefault();
+    var n = $('loading'); n.hidden = false; n.style.backgroundImage = '';
+    n.innerHTML = ''; n.appendChild(document.createTextNode(T('glLost') + ' '));
+    var b = document.createElement('button'); b.className = 'chip'; b.textContent = T('reload'); b.onclick = function () { location.reload(); }; n.appendChild(b);
+  });
+
+  function presentUI() {
+    if (!presentReady) return;
+    $('bTour').textContent = T('tour'); $('bMeasure').textContent = T('measure'); $('bNote').textContent = T('note');
+    $('noteTitle').textContent = T('noteNew'); $('noteText').placeholder = T('notePh'); $('noteWho').placeholder = T('noteWho');
+    $('noteSave').textContent = T('save'); $('noteCancel').textContent = T('cancel');
+    // rooms: in walk mode a tap walks into the room; lists answer the keyboard too
+    D.levels[S.level].rooms.forEach(function (r) {
+      var li = r._li; if (!li) return;
+      li.tabIndex = 0; li.onkeydown = function (e) { if (e.key === 'Enter') li.onclick(); };
+      li.onclick = function () { if (S.walk) walkToRoom(r, S.level); else select(r, true); };
+    });
+    [].forEach.call($('scenes').children, function (li) { li.tabIndex = 0; li.onkeydown = function (e) { if (e.key === 'Enter') li.onclick(); }; });
+    renderTour(); renderNotes(); renderVersions();
+  }
+  presentReady = true;
+  if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) { S.bob = false; S.auto = false; }
+  loadNotes();
 
   if (MESH) loadMesh();
 

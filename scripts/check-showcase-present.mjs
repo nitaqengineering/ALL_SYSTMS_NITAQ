@@ -1,0 +1,76 @@
+// Showcase presentation tools and the Revit pipeline around them, on a synthetic villa (no client
+// data ever enters the repo):
+// - every element the viewer looks up by id exists in index.html (a missing one breaks the page);
+// - the presentation block (tour, shared view, measuring, notes, versions) is wired in;
+// - showcase_build.mjs keeps a room type set in Revit, applies the office's roomTypes and passes
+//   its tour through;
+// - showcase_check.mjs stops an empty or oversized villa and warns on a villa without names.
+import assert from 'node:assert/strict';
+import {readFileSync, mkdtempSync, writeFileSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {execFileSync} from 'node:child_process';
+import vm from 'node:vm';
+import {checkVilla, LIMITS} from '../tools/revit/showcase_check.mjs';
+
+const js = readFileSync('public/showcase/showcase.js', 'utf8'), html = readFileSync('public/showcase/index.html', 'utf8');
+
+// 1. ids: $('x') in the viewer must exist in the page (ids the viewer creates itself are listed).
+const made = new Set([]);
+const ids = [...new Set([...js.matchAll(/\$\('([A-Za-z][\w-]*)'\)/g)].map((m) => m[1]))];
+const missing = ids.filter((id) => !made.has(id) && !new RegExp(`id="${id}"`).test(html));
+assert.deepEqual(missing, [], 'viewer ids missing from index.html: ' + missing.join(', '));
+
+// 2. the presentation tools are wired: the dock buttons, the tour, the view link, notes, versions.
+for (const id of ['bTour', 'bMeasure', 'bNote', 'tour', 'tourNext', 'tourPrev', 'notes', 'noteDialog', 'noteSend', 'verSel', 'marks'])
+  assert.ok(html.includes(`id="${id}"`), 'index.html has #' + id);
+for (const fn of ['function viewState()', 'function applyView(str)', 'function tourStops()', 'function measureTap(p)', 'function noteTap(p)', 'function renderVersions()', 'function presentUI()'])
+  assert.ok(js.includes(fn), 'viewer has ' + fn);
+assert.ok(/renderWalkCtl\(\); presentUI\(\);/.test(js), 'renderUI ends with presentUI');
+assert.ok(js.includes("searchParams.set('at'"), 'the share link carries the view');
+assert.ok(!/location\.href\.replace\(\/\[\?&\]debug/.test(js), 'the old view-less share handler is gone');
+// both languages carry every new string
+const block = (lang) => js.slice(js.indexOf(`    ${lang}: { k:`), js.indexOf(lang === 'ar' ? '    en: { k:' : '  var FLOOR'));
+for (const k of ['tour', 'measure', 'note', 'notes', 'noteSend', 'versions', 'copied', 'glLost', 'reload'])
+  for (const lang of ['ar', 'en']) assert.ok(new RegExp(`\\b${k}: '`).test(block(lang)), `${lang}.${k}`);
+
+// 3. the build: explicit types, the office's room types, the tour.
+const dir = mkdtempSync(join(tmpdir(), 'nitaq-present-'));
+try {
+  const square = (x, y, s) => [[x, y], [x + s, y], [x + s, y + s], [x, y + s]];
+  const room = (id, name, type, x, typeSource = 'name') => ({id, name, type, typeSource, area: 20, poly: square(x, 0, 4.5), _c: [x + 2.25, 2.25]});
+  const ex = {project: {name: 'Test Villa'}, views: [{name: 'View 1', eye: [2, 2, 1.6], dir: [1, 0, 0]}], furniture: [],
+    levels: [{name: 'GF', elevation: 0, height: 3.2, slabs: [{poly: square(0, 0, 20)}], walls: [], notes: [{x: 15, y: 15, text: 'Majlis'}],
+      rooms: [room('1', 'Office', 'living', 0), room('2', 'Study Room', 'hall', 5, 'revit'), room('3', 'Wash', 'wet', 10), room('4', 'Trophy Rm.', 'hall', 15)]}]};
+  writeFileSync(join(dir, 'export.json'), JSON.stringify(ex));
+  writeFileSync(join(dir, 'cfg.json'), JSON.stringify({roomTypes: {'Trophy Rm.': 'majlis', 'Study Room': 'living', 'Office': 'not-a-type'},
+    tour: [{room: 'Majlis', ar: 'المجلس أولًا'}, {view: 0, en: 'From the door'}, {bogus: true}]}));
+  execFileSync(process.execPath, ['tools/revit/showcase_build.mjs', join(dir, 'export.json'), 'test-villa', join(dir, 'cfg.json'), '', dir], {stdio: 'pipe'});
+  const box = {window: {}};
+  vm.runInNewContext(readFileSync(join(dir, 'test-villa.js'), 'utf8'), box);
+  const D = box.window.NITAQ_SHOWCASE, types = Object.fromEntries(D.levels[0].rooms.map((r) => [r.name, r.type]));
+  assert.equal(types['Trophy Rm.'], 'majlis', 'office roomTypes apply');
+  assert.equal(types['Study Room'], 'hall', 'a type set in Revit wins over the office list');
+  assert.equal(types['Office'], 'living', 'an unknown type in the list is ignored');
+  assert.equal(types['Wash'], 'service', 'a wash basin is not a bathroom');
+  assert.deepEqual(JSON.parse(JSON.stringify(D.tour)), [{room: 'Majlis', ar: 'المجلس أولًا'}, {view: 0, en: 'From the door'}]);
+
+  // 4. the pre-publish check on that villa (no model yet) and on made-up extremes.
+  let r = checkVilla({data: D, bin: null});
+  assert.equal(r.ok, false); assert.ok(r.errors.some((e) => /mesh|3D model/.test(e.en)));
+  const mesh = {buckets: [{count: 3000}]};
+  r = checkVilla({data: {...D, mesh}, bin: Buffer.alloc(1024)});
+  assert.equal(r.ok, true, JSON.stringify(r.errors)); assert.equal(r.stats.triangles, 1000);
+  r = checkVilla({data: {...D, mesh}, bin: Buffer.alloc((LIMITS.binMB + 1) * 1048576)});
+  assert.equal(r.ok, false, 'over the storage limit');
+  r = checkVilla({data: {...D, mesh: {buckets: [{count: LIMITS.triangles * 3 + 3}]}}, bin: Buffer.alloc(10)});
+  assert.equal(r.ok, false, 'too heavy for ordinary devices');
+  r = checkVilla({data: {...D, mesh, levels: [{...D.levels[0], rooms: [], notes: [{x: 1, y: 1, name: 'Store'}]}]}, bin: Buffer.alloc(10)});
+  assert.ok(r.ok && r.warnings.some((w) => /main space/.test(w.en)), 'no main space named: a warning');
+  r = checkVilla({data: {levels: []}, bin: null});
+  assert.equal(r.ok, false);
+} finally {
+  rmSync(dir, {recursive: true, force: true});
+}
+
+console.log('PASS showcase presentation: every viewer id exists in the page; tour, shared view, measuring, notes and versions wired in both languages; Revit room types win, the office roomTypes and tour pass through the build; the pre-publish check stops empty, oversized and too-heavy villas and warns on unnamed ones');

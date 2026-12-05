@@ -4,7 +4,10 @@
 // mesh.json (from showcase_export_mesh.py) adds the real Revit geometry as
 // public/showcase/data/<slug>.bin; the viewer then draws that instead of rebuilding walls.
 // config.json (optional): { main: ["GR","1ST"], site: ["0"], levelNames: {GR:["Ground Floor","الطابق الأرضي"]},
-//   project: { name, nameAr, location, locationAr, builtUp, plotArea, floors } }
+//   project: { name, nameAr, location, locationAr, builtUp, plotArea, floors },
+//   roomTypes: { "Office": "living", "Trophy Rm.": "majlis" }   room name → type, wins over the guess,
+//   tour: [ { room: "Majlis", ar: "…", en: "…" }, { view: 0, ar: "…" } ]   the office's own guided tour }
+// A type set in Revit (room parameter "NITAQ Type" or Department) wins over both.
 import {readFile, writeFile, copyFile, mkdir, rm} from 'node:fs/promises';
 import {extname} from 'node:path';
 
@@ -54,6 +57,10 @@ const out = {
   // Furniture replacement metadata. Older exports omit kind.
   furniture: ex.furniture || []
 };
+if (Array.isArray(cfg.tour) && cfg.tour.length) out.tour = cfg.tour.filter((t) => t && (Number.isInteger(t.view) || typeof t.room === 'string'))
+  .map((t) => ({...(Number.isInteger(t.view) ? {view: t.view} : {room: t.room}), ...(t.ar ? {ar: String(t.ar)} : {}), ...(t.en ? {en: String(t.en)} : {})}));
+const TYPES = new Set(['wet', 'bedroom', 'majlis', 'kitchen', 'dining', 'living', 'service', 'terrace', 'hall']);
+const roomTypes = Object.fromEntries(Object.entries(cfg.roomTypes || {}).filter(([, v]) => TYPES.has(v)).map(([k, v]) => [k.trim().toLowerCase(), v]));
 for (const L of ex.levels) {
   const n = names[L.name];
   if (main.has(L.name)) {
@@ -67,7 +74,7 @@ for (const L of ex.levels) {
         const k = r.name.trim().toLowerCase();
         const num = counts[k] > 1 && /bed/.test(k) ? ' ' + (seen[k] = (seen[k] || 0) + 1) : '';
         // a wash basin room is not a bathroom: keep it out of the bathroom count
-        const type = /^wash$/.test(k) ? 'service' : r.type;
+        const type = r.typeSource === 'revit' ? r.type : roomTypes[k] || (/^wash$/.test(k) ? 'service' : r.type);
         return {...r, type, name: title(r.name.trim()) + num, nameAr: (AR[k] || title(r.name.trim())) + num};
       }),
       // plan text notes naming spaces that have no Revit room; the sheet title is not a space

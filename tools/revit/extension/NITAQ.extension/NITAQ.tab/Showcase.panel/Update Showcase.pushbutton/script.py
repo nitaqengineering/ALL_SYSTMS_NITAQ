@@ -70,9 +70,34 @@ try:
             export_path, slug, config if os.path.isfile(config) else '-', mesh_path, work))
         if code != 0:
             raise Exception(u'تجهيز العرض:\n' + o + e)
+        # Check before upload: errors stop it, warnings are the engineer's call.
+        bar.title = u'تحديث العرض: فحص قبل الرفع…'
+        if os.path.isfile(os.path.join(sc.TOOLS, 'showcase_check.mjs')):
+            code, o, e = run_node(u'showcase_check.mjs {} "{}"'.format(slug, work))
+            last = [l for l in o.splitlines() if l.strip().startswith('{')]
+            report = json.loads(last[-1]) if last else {'ok': False, 'errors': [{'ar': e or o}], 'warnings': [], 'stats': {}}
+        else:  # installed before the check existed: upload as before
+            report = {'ok': True, 'errors': [], 'warnings': [], 'stats': {}}
+        st = report.get('stats') or {}
+        out.print_md(u'**فحص قبل الرفع:** {} دور، {} غرفة، {} اسم فراغ، {} مشهد، {} قطعة فرش، {} م.ب، {} ألف مثلث'.format(
+            st.get('levels', '?'), st.get('rooms', '?'), st.get('labels', '?'), st.get('views', '?'), st.get('furniture', '?'),
+            st.get('binMB', '?'), int((st.get('triangles') or 0) / 1000)))
+        for x in report.get('errors', []):
+            out.print_md(u'- ❌ ' + x.get('ar', ''))
+        for x in report.get('warnings', []):
+            out.print_md(u'- ⚠️ ' + x.get('ar', ''))
+        if not report.get('ok'):
+            raise Exception(u'الفحص قبل الرفع لقى مشاكل لازم تتصلح الأول (التفاصيل فوق).')
+        if report.get('warnings') and not forms.alert(
+                u'الفحص لقى {} ملاحظة (التفاصيل في نافذة pyRevit). ترفع برضه؟'.format(len(report['warnings'])),
+                title=u'تحديث العرض', yes=True, no=True):
+            raise Exception(u'اتلغى الرفع بعد الفحص.')
+        change = forms.ask_for_string(default='', prompt=u'إيه اللي اتغيّر في النسخة دي؟ (اختياري، بيظهر للعميل جنب رقم النسخة)',
+                                      title=u'تحديث العرض') or u''
+        change = change.replace(u'"', u"'").strip()[:200]
         bar.title = u'تحديث العرض: الرفع على السحابة…'
         bar.update_progress(4, 4)
-        code, o, e = run_node(u'showcase_publish.mjs upload {} "{}"'.format(slug, work))
+        code, o, e = run_node(u'showcase_publish.mjs upload {} "{}" "" "{}"'.format(slug, work, change))
         last = [l for l in o.splitlines() if l.strip().startswith('{')]
         res = json.loads(last[-1]) if last else {'ok': False, 'error': e or o}
         if not res.get('ok'):

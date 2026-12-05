@@ -418,3 +418,101 @@ A read-only review by GPT (Codex CLI) of the four commits above found three thin
 GPT also flagged that `buildCeilings()` raycasts every wall triangle, which could be slow on large
 models. This was not changed: the cost is acceptable on both test villas. If a heavy model stalls,
 batch the faces first or add a BVH.
+
+## Presentation tools, versions and client notes (2026-12-05)
+
+GPT (Codex CLI, read-only) suggested 10 improvements, and the user asked for all of them. They are
+built and tested locally. **The cloud part is code only: the new migration and the two edge
+functions are not deployed.** Deploying needs the user's explicit OK, and so does running the
+migration on the showcase project.
+
+**Viewer** (`showcase.js`, the "presentation tools" block near the end; `index.html`)
+- **Tour** (`جولة` in the dock):
+  - Stops are `D.tour` when the office set one in `<slug>.config.json` (`tour`).
+  - Otherwise the tour builds itself: the outside first, then the main spaces of each level
+    (Revit rooms and plan labels), ordered majlis, living, dining, kitchen, office, bedrooms.
+  - Bedrooms: the master plus two more.
+  - Each stop uses a Revit camera view standing in that room when there is one. Otherwise the
+    walker is placed in the room facing its longest view.
+  - Panel buttons: back, next, autoplay (9 s per stop), close.
+  - Keys: PageUp/PageDown or n/p.
+  - Stores, outdoor spaces, terraces and double heights are skipped (`TOUR_SKIP`).
+- **Share the view:** the share button's link carries `at=`, the camera as a short string.
+  - Walk mode: `w_level_x_z_floor_yaw_pitch`.
+  - Orbit mode: `o_level_th_ph_r_tx_ty_tz`.
+  - It also carries `night=1` and `lang=en` when they are on.
+  - The link opens on that exact spot once the model is in (`viewState`, `applyView`).
+- **Measure** (`قياس`): two taps on any visible surface draw a gold line with its length. When the
+  line is sloped, the label also shows the level and height parts. Surfaces above the section cut,
+  glass and sheer curtains are ignored.
+- **Notes** (`ملاحظة`):
+  - Tap a spot, write a note and an optional name. A numbered gold pin stays there.
+  - The side panel lists the notes. Tapping one returns to the camera it was written from.
+  - "إرسال الملاحظات لنطاق" sends the open notes to the office WhatsApp with a view link per note.
+  - On a local file (`?p=`), notes stay in this browser (`localStorage`).
+  - On an owner link (`?v=`), they go to the cloud, and the office's reply shows under the note.
+- **Rooms list:** in walk mode, tapping a room walks into it. Lists respond to Enter.
+- **Versions:** on an owner link with more than one kept version, a selector reopens the chosen
+  version at the same camera. This gives a before/after view.
+- **Robustness:**
+  - The model download retries twice; if it still fails, a reload button shows.
+  - A lost WebGL context shows a message with a reload button instead of freezing.
+  - `prefers-reduced-motion` turns off the head bob and the opening turn.
+  - `__walk.loadSeconds()` gives the load time (6–10 s locally for 4006 and 4067).
+- Pins and the measurement live in their own layer, `#marks`. The `#labels` layer is hidden in
+  walk mode and emptied by `renderUI`.
+
+**Cloud** (migration `20261205000000_showcase_versions_notes.sql`, both functions)
+- **`showcase_versions`:**
+  - One row per upload.
+  - Files of the last 10 versions stay in storage (`KEEP`); older files are deleted and the row
+    gets `files_kept=false`.
+  - Engineers' uploads no longer delete the previous files.
+  - The admin `publish` path still writes one shared `data.json`, so it cannot keep old data.
+    It still drops the old model.
+- **`showcase_notes`:**
+  - Written only through an active owner link: `POST ?v=` with `{op:'note'}`.
+  - The id, text, point and view format are validated. At most 300 notes per villa.
+  - Read with `GET ?v=…&notes=1`; the villa and the link label are not exposed.
+  - The office side is `showcase-publish` with ops `versions`, `notes` and `reply`
+    (`{id, reply, status: new|seen|done}`).
+  - CLI: `node tools/revit/showcase_publish.mjs versions|notes <slug>` and
+    `reply <slug> <id> <text|-> [done]`.
+- The `showcase` function now allows POST (CORS) and returns `data.versions`. `?ver=n` opens a
+  kept older version.
+
+**Revit pipeline**
+- **`tools/revit/showcase_check.mjs`** runs on the Revit button between build and upload.
+  - Errors stop the upload: no levels, no model, an empty model, over 48 MB, over 3M triangles,
+    or no names at all.
+  - Warnings go to the engineer:
+    - no Revit rooms;
+    - no main space with a known name;
+    - a level with a slab and no names (roof and basement excepted);
+    - a room with zero area;
+    - no camera views;
+    - no furniture.
+  - The button also asks "what changed in this version" (optional). It is stored with the version
+    and shown next to the version number.
+  - The engineer package (`pack-showcase-extension.mjs`) now includes the check. An older install
+    without it skips the check.
+- **Explicit room types:**
+  - A room parameter `NITAQ Type` (or `NITAQ_Type`), else the room's Department, set to one of
+    wet/bedroom/majlis/kitchen/dining/living/service/terrace/hall (or the Arabic word), wins over
+    the name guess (`typeSource:'revit'`).
+  - `<slug>.config.json` can also hold `roomTypes` (name → type) and `tour`.
+- **Materials:** GPT suggested uploading the Revit texture images with the cloud publish. No work
+  was needed: the viewer never uses those images. All materials are procedural in code, and the
+  Revit colours travel in the data, so the online link looks the same as local.
+
+**Not done** (needs measuring on a heavy model first): loading levels on demand, batching
+`buildCeilings` raycasts, a BVH.
+
+**Tests:** `scripts/check-showcase-present.mjs` (in `npm run check`) covers:
+- every `$('id')` the viewer uses exists in `index.html`;
+- the tools are wired in both languages;
+- on a synthetic export: Revit types win, `roomTypes` and `tour` pass through the build, and the
+  check stops empty, oversized and too-heavy villas.
+
+`check-showcase-cloud.mjs` now also covers: versions kept and pruned to 10, `?ver`, notes written,
+read and answered, and bad notes refused.

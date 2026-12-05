@@ -9,7 +9,10 @@
 //   node tools/revit/showcase_publish.mjs publisher off|on <name>   stop / allow an engineer key
 //
 // Engineers (the Revit button) never hold the service key. They run
-//   node showcase_publish.mjs upload <slug> <dataDir> [title]
+//   node showcase_publish.mjs upload <slug> <dataDir> [title] [what changed]
+//   node showcase_publish.mjs versions <slug>                      kept design versions
+//   node showcase_publish.mjs notes <slug>                         the clients' notes
+//   node showcase_publish.mjs reply <slug> <noteId> <text|-> [done] answer a note / mark it done
 // with %APPDATA%/NITAQ/showcase.json = { "endpoint": ".../functions/v1/showcase-publish", "key": "nsk_..." }
 // and the "showcase-publish" edge function does the privileged work. Its last output line is JSON.
 //
@@ -105,8 +108,13 @@ export async function publish(env, slug, title, villa, fetchImpl = fetch) {
   await call('/rest/v1/showcase_villas?on_conflict=slug', json('POST', {
     slug, title: title || (data.project && data.project.name) || slug, model_file: modelFile, data_file: 'data.json', version, updated_at: new Date().toISOString()
   }, 'resolution=merge-duplicates'));
-  if (old && old.model_file !== modelFile) { // the row now points at the new file; drop the old one
+  // The version is kept (the owner link can switch back to it); the publish function prunes old files.
+  await call('/rest/v1/showcase_versions?on_conflict=villa_slug,version', json('POST', {
+    villa_slug: slug, version, model_file: modelFile, data_file: 'data.json', created_by: 'admin'
+  }, 'resolution=merge-duplicates')).catch(() => {});
+  if (old && old.model_file !== modelFile) { // data.json is shared by admin uploads, so an old model cannot be shown with it: drop it
     await call('/storage/v1/object/villas', json('DELETE', {prefixes: [`${slug}/${old.model_file}`]})).catch(() => {});
+    await call(`/rest/v1/showcase_versions?villa_slug=eq.${slug}&version=lt.${version}&data_file=eq.data.json`, json('PATCH', {files_kept: false})).catch(() => {});
   }
   return {slug, version};
 }
@@ -160,7 +168,16 @@ export async function setPublisher(env, name, active, fetchImpl = fetch) {
 export function configPath(env = process.env) {
   return env.NITAQ_SHOWCASE_CONFIG || join(env.APPDATA || '.', 'NITAQ', 'showcase.json');
 }
-export async function upload(cfg, slug, title, villa, fetchImpl = fetch) {
+// Office tools with the engineer key: kept versions, clients' notes and replies.
+export async function office(cfg, op, slug, body = {}, fetchImpl = fetch) {
+  if (!cfg || !/^https:\/\//.test(cfg.endpoint || '') || !/^nsk_/.test(cfg.key || '')) throw new Error('This PC is not set up for publishing: run the NITAQ showcase installer.');
+  const res = await fetchImpl(cfg.endpoint, {method: 'POST', headers: {'Content-Type': 'application/json', 'x-nitaq-key': cfg.key}, body: JSON.stringify({op, slug, ...body})});
+  const out = await res.json().catch(() => ({}));
+  if (res.status === 401) throw new Error('The engineer key on this PC is not accepted (wrong or switched off).');
+  if (!res.ok) throw new Error(`${op}: ${res.status} ${out.error || ''}`);
+  return out;
+}
+export async function upload(cfg, slug, title, villa, fetchImpl = fetch, note = '') {
   if (!cfg || !/^https:\/\//.test(cfg.endpoint || '') || !/^nsk_/.test(cfg.key || '')) throw new Error('This PC is not set up for publishing: run the NITAQ showcase installer.');
   const op = async (name, body) => {
     const res = await fetchImpl(cfg.endpoint, {method: 'POST', headers: {'Content-Type': 'application/json', 'x-nitaq-key': cfg.key}, body: JSON.stringify({op: name, slug, ...body})});
@@ -178,7 +195,7 @@ export async function upload(cfg, slug, title, villa, fetchImpl = fetch) {
   const data = villa.data;
   if (villa.bin) { await put(b.upload.model, villa.bin, 'application/octet-stream'); data.mesh = {...data.mesh, file: b.modelFile}; }
   await put(b.upload.data, JSON.stringify(data), 'application/json');
-  return op('commit', {title: t, version: b.version, modelFile: villa.bin ? b.modelFile : 'none.bin', dataFile: b.dataFile});
+  return op('commit', {title: t, version: b.version, modelFile: villa.bin ? b.modelFile : 'none.bin', dataFile: b.dataFile, note: String(note || '').slice(0, 200)});
 }
 
 async function loadEnv(path = '.env') {
@@ -209,8 +226,14 @@ if (import.meta.main) {
       }
     } else if (cmd === 'upload' && a && b) {
       const cfg = JSON.parse(await readFile(configPath(env), 'utf8').catch(() => '{}'));
-      const r = await upload(cfg, a, process.argv[6], await readVilla(a, b));
+      const r = await upload(cfg, a, process.argv[6], await readVilla(a, b), fetch, process.argv[7]);
       console.log(JSON.stringify({ok: true, version: r.version, link: r.link}));
+    } else if ((cmd === 'versions' || cmd === 'notes' || cmd === 'reply') && a) {
+      const cfg = JSON.parse(await readFile(configPath(env), 'utf8').catch(() => '{}'));
+      if (cmd === 'versions') for (const v of (await office(cfg, 'versions', a)).versions) console.log(`v${v.version}  ${v.created_at.slice(0, 16)}  ${v.created_by}  ${v.files_kept ? '' : '(files removed) '}${v.note}`);
+      else if (cmd === 'notes') for (const n of (await office(cfg, 'notes', a)).notes) console.log(`${n.id}  [${n.status}]  v${n.version}  ${n.room}  ${n.author || '-'}: ${n.body}` + (n.reply ? '\n    reply: ' + n.reply : ''));
+      else if (b) { const text = process.argv[5], done = process.argv[6] === 'done'; const r = await office(cfg, 'reply', a, {id: b, ...(text && text !== '-' ? {reply: text} : {}), status: done ? 'done' : 'seen'}); console.log(`${r.note.id} is now ${r.note.status}.`); }
+      else throw new Error('usage: reply <slug> <noteId> <text|-> [done]');
     } else if (cmd === 'publisher' && a === 'add' && b) {
       const key = await addPublisher(env, b);
       console.log(`Key for ${b} (shown once, give it to the engineer for the installer):\n${key}`);

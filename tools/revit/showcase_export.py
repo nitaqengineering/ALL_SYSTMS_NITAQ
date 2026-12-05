@@ -46,6 +46,32 @@ def room_type(name):
     return 'hall'
 
 
+# An explicit room type set in Revit wins over the name guess: a room parameter "NITAQ Type"
+# (or "NITAQ_Type"), else the room's Department, holding one of the keys below (English or Arabic).
+TYPE_WORDS = {
+    'wet': ('wet', 'bath', u'حمام'), 'bedroom': ('bedroom', u'نوم'), 'majlis': ('majlis', u'مجلس'),
+    'kitchen': ('kitchen', u'مطبخ'), 'dining': ('dining', u'طعام'), 'living': ('living', u'معيشة', u'صالة'),
+    'service': ('service', u'خدمات', u'خدمة'), 'terrace': ('terrace', 'outdoor', u'تراس', u'خارجي'), 'hall': ('hall', u'ممر', u'موزع'),
+}
+
+
+def explicit_type(rm):
+    vals = []
+    for n in ('NITAQ Type', 'NITAQ_Type'):
+        p = rm.LookupParameter(n)
+        if p and p.HasValue:
+            vals.append(p.AsString() or p.AsValueString() or '')
+    p = rm.get_Parameter(DB.BuiltInParameter.ROOM_DEPARTMENT)
+    if p and p.HasValue:
+        vals.append(p.AsString() or '')
+    for v in vals:
+        v = (v or u'').strip().lower()
+        for key, words in TYPE_WORDS.items():
+            if v in words:
+                return key
+    return None
+
+
 def zrange(el, lv):
     bb = el.get_BoundingBox(None)
     if not bb:
@@ -95,7 +121,8 @@ for i, lv in enumerate(levels):
             continue
         poly = loop_poly([s.GetCurve() for s in loops[0]])
         name = rm.get_Parameter(DB.BuiltInParameter.ROOM_NAME).AsString() or ''
-        L['rooms'].append({'id': str(eid(rm)), 'name': name, 'type': room_type(name),
+        given = explicit_type(rm)
+        L['rooms'].append({'id': str(eid(rm)), 'name': name, 'type': given or room_type(name), 'typeSource': 'revit' if given else 'name',
                            'area': round(rm.Area * FT * FT, 2), 'poly': poly})
 
     for fl in all_floors:

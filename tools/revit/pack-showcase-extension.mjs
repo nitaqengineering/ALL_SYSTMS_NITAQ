@@ -34,7 +34,7 @@ await rm(engineer ? join('dist/engineers', safe) : out, {recursive: true, force:
 const ext = join(out, 'NITAQ.extension');
 await cp('tools/revit/extension/NITAQ.extension', ext, {recursive: true});
 await mkdir(join(ext, 'tools'), {recursive: true});
-for (const f of ['showcase_export.py', 'showcase_export_mesh.py', 'showcase_build.mjs', 'showcase_publish.mjs']) {
+for (const f of ['showcase_export.py', 'showcase_export_mesh.py', 'showcase_build.mjs', 'showcase_check.mjs', 'showcase_publish.mjs']) {
   await cp(join('tools/revit', f), join(ext, 'tools', f));
 }
 const key = engineer ? newPublisherKey() : '';
