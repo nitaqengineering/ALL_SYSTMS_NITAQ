@@ -26,7 +26,7 @@
       built: 'المساحة المبنية م²', plot: 'مساحة الأرض م²', beds: 'غرف نوم', baths: 'حمامات',
       floors: 'طوابق', ft: 'قدم²', m: 'م²', cta: 'تواصل مع نطاق',
       hint: 'اسحب للدوران · العجلة للتقريب · اضغط على فراغ للتركيز',
-      walkHint: 'WASD للمشي · Shift للجري · C للانحناء · M للخريطة', steps: 'أصوات الخطوات', mapN: 'ش', lockOn: 'الماوس للنظر · Esc للخروج', inRoom: 'أنت في', share: 'مشاركة', hintT: 'اسحب للدوران · صباعين للتقريب والتحريك · اضغط مرتين للرجوع', walkHintT: 'الدائرة للمشي · اسحب للنظر حولك · صباعين للتقريب', blocked: 'الطريق مقفول من هنا', farTap: 'اقترب أكثر واضغط على الأرض', eyeH: 'ارتفاع النظر', lens: 'العدسة', pace: 'سرعة المشي', bob: 'حركة طبيعية للرأس', ao: 'ظلال واقعية (جودة عالية)', mUnit: 'م', mm: 'مم', ms: 'م/ث',
+      walkHint: 'WASD للمشي · Q/E لفوق ولتحت · Shift للجري · C للانحناء · M للخريطة', steps: 'أصوات الخطوات', mapN: 'ش', lockOn: 'الماوس للنظر · Esc للخروج', inRoom: 'أنت في', share: 'مشاركة', hintT: 'اسحب للدوران · صباعين للتقريب والتحريك · اضغط مرتين للرجوع', walkHintT: 'الدائرة للمشي · اسحب للنظر حولك · صباعين للتقريب', blocked: 'الطريق مقفول من هنا', farTap: 'اقترب أكثر واضغط على الأرض', eyeH: 'ارتفاع النظر', lens: 'العدسة', pace: 'سرعة المشي', bob: 'حركة طبيعية للرأس', ao: 'ظلال واقعية (جودة عالية)', mUnit: 'م', mm: 'مم', ms: 'م/ث',
       foot: 'المجسّم للتوضيح فقط. المساحات والأبعاد المعتمدة هي الواردة في المخططات الموقّعة.' },
     en: { k: 'Interactive viewing', sample: 'Sample model', night: 'Night', day: 'Day', lang: 'ع',
       rotate: 'Rotate', walk: 'Walk', doll: 'Dollhouse', plan: 'Floor plan', walls: 'Full walls', reset: 'Reset', furn: 'Furniture',
@@ -44,7 +44,7 @@
       built: 'Built-up m²', plot: 'Plot m²', beds: 'Bedrooms', baths: 'Bathrooms',
       floors: 'Floors', ft: 'ft²', m: 'm²', cta: 'Contact NITAQ',
       hint: 'Drag to rotate · scroll to zoom · click a space to focus',
-      walkHint: 'WASD to walk · Shift to run · C to crouch · M for the map', steps: 'Footsteps', mapN: 'N', lockOn: 'Mouse looks around · Esc to release', inRoom: 'You are in', share: 'Share', hintT: 'Drag to rotate · two fingers to zoom and move · double tap to reset', walkHintT: 'Circle to walk · drag to look · pinch to zoom', blocked: 'The way is blocked here', farTap: 'Move closer and tap the floor', eyeH: 'Eye height', lens: 'Lens', pace: 'Walking speed', bob: 'Natural head motion', ao: 'Realistic shadows (high quality)', mUnit: 'm', mm: 'mm', ms: 'm/s',
+      walkHint: 'WASD to walk · Q/E up and down · Shift to run · C to crouch · M for the map', steps: 'Footsteps', mapN: 'N', lockOn: 'Mouse looks around · Esc to release', inRoom: 'You are in', share: 'Share', hintT: 'Drag to rotate · two fingers to zoom and move · double tap to reset', walkHintT: 'Circle to walk · drag to look · pinch to zoom', blocked: 'The way is blocked here', farTap: 'Move closer and tap the floor', eyeH: 'Eye height', lens: 'Lens', pace: 'Walking speed', bob: 'Natural head motion', ao: 'Realistic shadows (high quality)', mUnit: 'm', mm: 'mm', ms: 'm/s',
       foot: 'Model is illustrative. Approved areas and dimensions are those on the signed drawings.' }
   };
   var FLOOR = { living: 0xC8A57A, dining: 0xC8A57A, majlis: 0xB9905F, bedroom: 0xD2B48C,
@@ -543,7 +543,7 @@
   // indoor walking pace, Shift doubles it. A stride is ~0.7 m: one head bob per step.
   var EYE = 1.6, CHEST = 1.2, RADIUS = 0.3, MAX_STEP = 0.35, STRIDE = 0.7;
   var W = { pos: new THREE.Vector3(), eye: new THREE.Vector3(), target: null, yaw: 0, pitch: 0.05, floor: 0, keys: {}, joy: [0, 0], turn: 0, glide: 0,
-    vel: new THREE.Vector3(), vy: 0, vp: 0.05, phase: 0, amp: 0, bobY: 0, bobX: 0, crouch: false, run: 0, lean: 0, lastStep: 0 };
+    vel: new THREE.Vector3(), vy: 0, vp: 0.05, phase: 0, amp: 0, bobY: 0, bobX: 0, crouch: false, lift: 0, run: 0, lean: 0, lastStep: 0 };
   var hitN = new THREE.Vector3(), hit = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), tmp = new THREE.Vector3(), org = new THREE.Vector3();
   var solids = [], backs = [];
   function colliders() {
@@ -653,7 +653,7 @@
         var px = x + r * Math.cos(a * Math.PI / 6), pz = z + r * Math.sin(a * Math.PI / 6);
         var f = floorAt(px, pz, base + 0.6), fl = f != null && base - f < 1.2 ? f : base; // land on the floor, not on a ledge
         if (!insideSolid(px, fl + CHEST, pz)) {
-          W.floor = fl; W.pos.set(px, fl, pz); W.target = null; W.eye.set(px, fl + EYE, pz);
+          W.floor = fl; W.pos.set(px, fl, pz); W.target = null; W.lift = 0; W.eye.set(px, fl + EYE, pz);
           return true;
         }
       }
@@ -1069,7 +1069,11 @@
     W.lean += ((S.bob ? -sideV * 0.012 : 0) - W.lean) * Math.min(1, dt * 6);
     W.bobY = 0.022 * W.amp * Math.sin(2 * W.phase); W.bobX = 0.012 * W.amp * Math.sin(W.phase);
     if (S.bob) { W.breath = (W.breath || 0) + dt; W.bobY += 0.0035 * (1 - W.amp) * Math.sin(W.breath * 1.7); } // standing still: breathing
-    W.eye.lerp(tmp.set(W.pos.x, W.floor + (W.crouch ? Math.min(EYE, 1.1) : EYE), W.pos.z), Math.min(1, dt * 10)); // smooths stairs and crouching too
+    /* Q / E rise and sink, as in Lumion (user, 2026-12-05): 1 m/s, 3 m/s with Shift; from 40 cm
+       over the floor up to 40 m for a look from above. C (crouch) brings the eye back down. */
+    var rise = (W.keys.q ? 1 : 0) - (W.keys.e ? 1 : 0);
+    if (rise) W.lift = Math.max(0.4 - EYE, Math.min(40, W.lift + rise * dt * (W.keys.shift ? 3 : 1)));
+    W.eye.lerp(tmp.set(W.pos.x, W.floor + (W.crouch ? Math.min(EYE, 1.1) : EYE + W.lift), W.pos.z), Math.min(1, dt * 10)); // smooths stairs and crouching too
     // Look: the head turns toward where the pointer drags it, eased.
     var k = 1 - Math.exp(-dt * 14);
     W.vy += (W.yaw - W.vy) * k; W.vp += (W.pitch - W.vp) * k;
@@ -1546,7 +1550,7 @@
   }
   if (/[?&]debug(&|$)/.test(location.search)) window.__walk = { audit: audit, planSkipped: function () { return planSkipped; }, idless: function () { return idlessLog; }, idlessMap: function (i) { var m = idlessLog[i].map; if (!m) return null; var rows = []; for (var j = 0; j < m.nv; j += 3) { var s = ""; for (var k = 0; k < m.nu; k += 3) { var h = m.H[k * m.nv + j]; s += h > 0.9 ? "#" : h > 0.6 ? "B" : h > 0.3 ? "s" : h > 0.02 ? "." : " "; } rows.push(s); } return rows.join("|"); }, rugs: function () { return rugLog; }, planTry: function (pid) { var e = planSkippedF.filter(function (x) { return x.pid === pid; })[0]; if (!e) return "none"; try { var p = planLiving(e.F); return p ? { s: p.s, c: p.c, Ls: p.Ls, dF: p.dF } : null; } catch (err) { return String(err) + " " + err.stack; } }, planSkippedF: function () { return planSkippedF.map(function (e) { return { pid: e.pid, R: e.F.R, blocked: e.F.blocked.filter(function (b) { return !b.keep; }), kept: e.F.blocked.filter(function (b) { return b.keep; }).length, sides: e.F.sides.map(function (sd) { return { a0: sd.a0, a1: sd.a1, k: sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join("") }; }) }; }); }, planGeo: function () { return { under: underCut.size, fixed: planCuts && planCuts.fixed.length, geo: planLooseGeo.map(function (e) { return [e.g.attributes.position.count, e.removed, e.g.index === e.cut, !!e.orig]; }) }; }, plan: function () { return planRooms.map(function (p) { return { name: p.name, level: p.level, R: p.F.R, O: [p.F.O.x + CX, -p.F.O.z + CY], A: [p.F.A.x, -p.F.A.z], y: p.F.y, sides: p.F.sides.map(function (sd) { return sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join(""); }), loose: p.loose, blocked: p.F.blocked, bed: p.plan.s != null ? { s: p.plan.s, c: p.plan.c, W: p.plan.W, stands: p.plan.stands } : null, hidden: p.hidden.length }; }); }, dining: function () { return diningDbg; }, chairs: function () { return chairLog.map(function (c) { var e = c.G.matrix.elements, p = new THREE.Vector3(c.u, 0, c.v).applyMatrix4(c.G.matrix), d = new THREE.Vector3(c.fu, 0, c.fv).transformDirection(c.G.matrix); return { elem: c.G.userData.elem, kind: c.G.userData.kind, x: +p.x.toFixed(2), z: +p.z.toFixed(2), fx: +d.x.toFixed(2), fz: +d.z.toFixed(2) }; }); }, W: W, mask: function (x, z, li) { var Z = zoneUniforms(), cv = Z.zoneMask.value.image, N = cv.height, px = Math.floor((x - Z.zoneB.value.x) / Z.zoneB.value.z * N + li * N), pz = Math.floor((z - Z.zoneB.value.y) / Z.zoneB.value.z * N); var d = cv.getContext('2d').getImageData(px, pz, 1, 1).data; return [d[0], d[1], d[2]]; }, wash: function () { return washSpots; }, vanities: function () { return vanityLog; }, sanitary: function () { return sanitaryLog; }, sanitarySkip: function () { return sanitarySkip; }, kitchenFromLabel: function () { return kitchenFromLabel; }, kitchenSkipped: function () { return kitchenSkipped; }, kitchenFromEmpty: function () { return kitchenFromEmpty; }, aoPass: function () { return aoHalf; }, contactMoved: function () { return contactMoved; }, washers: function () { return washCount; }, curtains: function () { return curtainLog; }, curtainProbe: function (px, py, lvl, ax, az) { return curtainProbe && curtainProbe(px, py, lvl, ax, az); }, roomInfo: function (px, py, lvl) { var L = D.levels.filter(function (l) { return l.id === lvl; })[0], rm = allRooms(L).filter(function (r) { return inPoly(px, py, r.poly); })[0], best = null, bd = 1e9; (L.notes || []).forEach(function (n) { var d = (n.x - px) * (n.x - px) + (n.y - py) * (n.y - py); if (d < bd) { bd = d; best = n; } }); return { room: rm ? rm.type + '/' + rm.name : null, label: best ? best.name + '/' + (best.nameAr || '') + ' @' + Math.sqrt(bd).toFixed(1) : null }; }, me: function (yaw) { if (yaw != null) { W.yaw = W.vy = yaw; } return { x: W.pos.x, z: W.pos.z, y: W.floor, yaw: W.yaw, eye: W.eye.y }; }, probeAt: function (eye, at, nx, ny) { camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); hit.setFromCamera(new THREE.Vector2(nx, ny), camera); hit.near = 0; hit.far = 80; var h = hit.intersectObjects(scene.children, true).filter(function (x) { return x.object.isMesh && x.object.visible; })[0]; if (!h) return null; var b = h.object.userData.bk, lk = b && lookOf(b), o = h.object, g = ''; while (o) { for (var k in meshGroups) if (meshGroups[k] === o) g = k; o = o.parent; } return { grp: g, look: lk ? lk.name : null, li: b ? b.look : null, rev: b ? b.color : null, col: h.object.material.color ? '#' + h.object.material.color.getHexString() : null, kind: h.object.material.userData && h.object.material.userData.kind, n: [h.face.normal.x, h.face.normal.y, h.face.normal.z].map(function (v) { return +v.toFixed(2); }), y: +h.point.y.toFixed(2), d: +h.distance.toFixed(2) }; }, stepAt: function (x, z, d) { return stepAt(x, z, d); }, wideAt: function (x, z, h, d) { return wideAt(x, z, h, d); }, unpack: function (b) { return unpackModel(b); }, blockedAt: blockedAt, floorAt: floorAt, solids: function () { return solids; }, doors: function () { return leafPivots; }, place: function (x, z) { return placeWalker(x, z); }, scene: scene, groups: meshGroups, cx: CX, cy: CY, orbit: function (x, y, h, r, th, ph) { goal.t.copy(P(x, y, h)); goal.r = r; goal.th = th; goal.ph = ph; }, frame: function (eye, at) { if (S.walk !== lastWalkL && meshReady) { lastWalkL = S.walk; applyNight(); } if (sky) sky.visible = S.walk; mirrorGroup.visible = S.walk; renderer.setSize(1200, 800, false); camera.aspect = 1.5; applyLens(); sizeAO(); renderer.shadowMap.needsUpdate = true; camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); if (sky) skyFollow(); if (S.walk && MESH) dayLight(0, true); if (useAO()) composer.render(); else renderer.render(scene, camera); var url = renderer.domElement.toDataURL('image/jpeg', 0.85); resize(); return url; }, loadSeconds: function () { return loadSeconds; }, present: function () { return { view: viewState(), apply: applyView, tour: tourStops, notes: notes, measure: mPts }; }, stairZoneDbg: function () { return stairZones.map(function (z) { return z.dbg; }); }, stairZones: function () { return stairZones.map(function (z) { return [z.min.x, z.min.y, z.min.z, z.max.x, z.max.y, z.max.z].map(function (v) { return +v.toFixed(2); }); }); }, stairSwaps: function () { return stairSwaps.length; }, dressZones: function () { return dressZoneList && dressZoneList.map(function (l) { return l.map(function (z) { return { name: z.name, poly: z.poly }; }); }); }, wardrobes: function () { return raisedWardrobes.map(function (w) { return { room: w.room, level: w.level, from: w.from, to: w.to, area: w.area }; }); }, interior: function () { return { suspended: suspendedCeilings, spots: spots, cove: coveGroup.children.map(function (c) { return c.count; }), finish: finishMeshes.map(function (f) { return f.kind; }) }; } };
   // Keys by their place on the keyboard (e.code), so WASD works on an Arabic layout too.
-  var KEYCODE = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd', ArrowUp: 'arrowup', ArrowDown: 'arrowdown', ArrowLeft: 'arrowleft', ArrowRight: 'arrowright' };
+  var KEYCODE = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd', KeyQ: 'q', KeyE: 'e', ArrowUp: 'arrowup', ArrowDown: 'arrowdown', ArrowLeft: 'arrowleft', ArrowRight: 'arrowright' };
   function keyOf(e) { return KEYCODE[e.code] || (e.key || '').toLowerCase(); }
   var lockEnded = 0;
   window.addEventListener('keydown', function (e) {
@@ -1557,7 +1561,7 @@
       if (document.pointerLockElement || performance.now() - lockEnded < 400) return; // Esc first frees the mouse
       mode(false); return;
     }
-    if (e.code === 'KeyC' && !e.repeat) { W.crouch = !W.crouch; return; }
+    if (e.code === 'KeyC' && !e.repeat) { if (W.lift) { W.lift = 0; W.crouch = false; } else W.crouch = !W.crouch; return; }
     if (e.code === 'KeyM' && !e.repeat) { setMapBig(!mapBig); return; }
     W.keys[k] = true; W.keys.shift = e.shiftKey;
     if (/^arrow/.test(k) || e.code === 'Space') e.preventDefault();
@@ -1736,7 +1740,7 @@
      Revit meshes includes the diagonals of faces split around openings (their triangles do not
      share vertices across the split): those showed as stray diagonal lines on floors and walls
      near doors. Vertices are matched by their (integer) position, so split pieces still join. */
-  function creaseEdges(g, deg) {
+  function creaseEdges(g, deg, tJoins) {
     var p = g.attributes.position.array, idx = g.index ? g.index.array : null, n = idx ? idx.length : p.length / 3;
     var ids = new Map(), vid = new Int32Array(p.length / 3), next = 0;
     for (var v = 0; v < p.length / 3; v++) {
@@ -1760,11 +1764,50 @@
       });
     }
     edges.forEach(function (e) {
-      if (e.f.length !== 2) return;
-      var f0 = e.f[0], f1 = e.f[1];
-      if (fn[f0] * fn[f1] + fn[f0 + 1] * fn[f1 + 1] + fn[f0 + 2] * fn[f1 + 2] > cos) return;
+      if (e.f.length < 2 || e.f.length > 4) return;
+      // two to four faces (pieces of different Revit elements meeting at a corner); faces back to back
+      // are the hidden join of two elements, not a corner
+      var lo = 1, back = false;
+      for (var x = 0; x < e.f.length; x++) for (var y = x + 1; y < e.f.length; y++) {
+        var f0 = e.f[x], f1 = e.f[y], d = fn[f0] * fn[f1] + fn[f0 + 1] * fn[f1 + 1] + fn[f0 + 2] * fn[f1 + 2];
+        if (d < -0.9) back = true; if (d < lo) lo = d;
+      }
+      if (back || lo > cos) return;
       out.push(p[e.a * 3], p[e.a * 3 + 1], p[e.a * 3 + 2], p[e.b * 3], p[e.b * 3 + 1], p[e.b * 3 + 2]);
     });
+    /* T-joins (tJoins, the facade set): where a long face meets a row of short ones (a wall's top and
+       the parapet pieces on it) their edges share a line but no end points, so neither counts as
+       shared. Edges with one face are grouped by the line they lie on (direction and offset, to
+       1 cm), and wherever two of them overlap with faces turning more than `deg` the overlap is
+       drawn. Coplanar pieces (a face split round an opening) never turn, so no stray diagonals. */
+    if (tJoins) {
+      var lines = new Map();
+      edges.forEach(function (e) {
+        if (e.f.length !== 1) return;
+        var ax = p[e.a * 3], ay = p[e.a * 3 + 1], az = p[e.a * 3 + 2], bx = p[e.b * 3], by = p[e.b * 3 + 1], bz = p[e.b * 3 + 2];
+        var dx = bx - ax, dy = by - ay, dz = bz - az, L = Math.hypot(dx, dy, dz); if (L < 2) return;
+        dx /= L; dy /= L; dz /= L;
+        if (dx < -1e-6 || (Math.abs(dx) <= 1e-6 && (dy < -1e-6 || (Math.abs(dy) <= 1e-6 && dz < 0)))) { dx = -dx; dy = -dy; dz = -dz; }
+        var sa = ax * dx + ay * dy + az * dz, sb = bx * dx + by * dy + bz * dz;
+        var ox = ax - sa * dx, oy = ay - sa * dy, oz = az - sa * dz;
+        var key = Math.round(dx * 500) + ',' + Math.round(dy * 500) + ',' + Math.round(dz * 500) + '|' + Math.round(ox / 2) + ',' + Math.round(oy / 2) + ',' + Math.round(oz / 2);
+        var l = lines.get(key); if (!l) lines.set(key, l = { d: [dx, dy, dz], o: [ox, oy, oz], s: [] });
+        l.s.push({ s0: Math.min(sa, sb), s1: Math.max(sa, sb), f: e.f[0] });
+      });
+      lines.forEach(function (l) {
+        if (l.s.length < 2) return;
+        l.s.sort(function (u, v) { return u.s0 - v.s0; });
+        for (var i = 0; i < l.s.length; i++) {
+          var u = l.s[i];
+          for (var j = i + 1; j < l.s.length && l.s[j].s0 < u.s1 - 2; j++) {
+            var v = l.s[j], d = fn[u.f] * fn[v.f] + fn[u.f + 1] * fn[v.f + 1] + fn[u.f + 2] * fn[v.f + 2];
+            if (d > cos || d < -0.9) continue;
+            var s0 = Math.max(u.s0, v.s0), s1 = Math.min(u.s1, v.s1); if (s1 - s0 < 2) continue;
+            out.push(l.o[0] + l.d[0] * s0, l.o[1] + l.d[1] * s0, l.o[2] + l.d[2] * s0, l.o[0] + l.d[0] * s1, l.o[1] + l.d[1] * s1, l.o[2] + l.d[2] * s1);
+          }
+        }
+      });
+    }
     if (!out.length) return null;
     var eg = new THREE.BufferGeometry();
     eg.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
@@ -1928,7 +1971,7 @@
         var finishKind = FINISH_KIND[b.grp];
         if (b.grp === 'arch' && lk && /brick|masonry|plaster|stucco/i.test(lk.name || '') && isPaleWallFinish(lk, b.color)) finishKind = 'wallReturn';
         if (!glass && finishKind) finishMeshes.push({ m: m, kind: finishKind, color: b.color });
-        if (!glass && ARCH.indexOf(b.grp) >= 0) edgeQueue.push({ g: g, grp: parent });
+        if (!glass && ARCH.indexOf(b.grp) >= 0) edgeQueue.push({ g: g, grp: parent, k: b.grp });
       });
       scene.add(root); buildOutsideGround(); buildExteriorGates(); if (plotBounds) aimSun(); applyLevel(); note.hidden = true;
       setupInterior(root);
@@ -1940,9 +1983,36 @@
       if (firstSpin && !S.walk) { S.auto = true; syncDock(); } // a slow turn on first open
       [meshGroups.leaf, doorDetail].forEach(function (g) { if (g) g.traverse(function (o) { if (o.isMesh) o.castShadow = false; }); }); // doors swing: no shadows to redraw
       // Outline edges (like Revit's "shaded with edges"), built after the first frame is on screen.
+      // The facade's own corners read clearly (user, 2026-12-05: "I want to see the edge lines of the
+      // facade"): exterior walls and the architectural pieces (cornices, arches, ledges) get a darker,
+      // firmer line; floors, ceilings and paving keep the faint one.
       var edgeMat = new THREE.LineBasicMaterial({ color: 0x625a50, transparent: true, opacity: 0.28, clippingPlanes: [cutPlane] });
+      // (their colours are sRGB: as linear they came out pale; and drawn exactly on the faces they lost
+      // half their pixels to the wall's own depth, so they are pulled 0.3% of the distance to the eye)
+      var edgeMatExt = new THREE.LineBasicMaterial({ color: new THREE.Color(0x3f382f).convertSRGBToLinear(), transparent: true, opacity: 0.7, clippingPlanes: [cutPlane] });
+      var edgeMatArch = new THREE.LineBasicMaterial({ color: new THREE.Color(0x4a4238).convertSRGBToLinear(), transparent: true, opacity: 0.6, clippingPlanes: [cutPlane] });
+      [edgeMat, edgeMatExt, edgeMatArch].forEach(function (m) {
+        m.onBeforeCompile = function (sh) { sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nmvPosition.xyz *= 0.997; gl_Position = projectionMatrix * mvPosition;'); };
+      });
       setTimeout(function () {
-        edgeQueue.forEach(function (e) { var eg = creaseEdges(e.g, 30); if (eg) e.grp.add(new THREE.LineSegments(eg, edgeMat)); });
+        /* Walls, exterior walls and architectural pieces are one set: a corner where a wall meets an
+           arch reveal or a cornice is two meshes (one per material), and seen one mesh at a time it
+           had a face on one side only and drew nothing. All buckets share the model's 5 mm grid. */
+        var joint = edgeQueue.filter(function (e) { return (e.k === 'ext' || e.k === 'arch' || e.k === 'wall') && e.g.index && e.g.attributes.position.array instanceof Int16Array; });
+        if (joint.length) {
+          var nP = 0, nI = 0; joint.forEach(function (e) { nP += e.g.attributes.position.array.length; nI += e.g.index.count; });
+          var JP = new Float32Array(nP), JI = new Uint32Array(nI), oP = 0, oI = 0;
+          joint.forEach(function (e) {
+            var pa = e.g.attributes.position.array, ia = e.g.index.array, base = oP / 3;
+            JP.set(pa, oP); for (var q = 0; q < ia.length; q++) JI[oI + q] = ia[q] + base;
+            oP += pa.length; oI += ia.length;
+          });
+          var jg = new THREE.BufferGeometry(); jg.setAttribute('position', new THREE.BufferAttribute(JP, 3)); jg.setIndex(new THREE.BufferAttribute(JI, 1));
+          var jeg = creaseEdges(jg, 30, true); jg.dispose();
+          var host = (joint.filter(function (e) { return e.k === 'arch'; })[0] || joint[0]).grp;
+          if (jeg) host.add(new THREE.LineSegments(jeg, edgeMatExt));
+        }
+        edgeQueue.forEach(function (e) { if (joint.indexOf(e) >= 0) return; var eg = creaseEdges(e.g, 30); if (eg) e.grp.add(new THREE.LineSegments(eg, e.k === 'ext' ? edgeMatExt : e.k === 'arch' ? edgeMatArch : edgeMat)); });
         edgeQueue = [];
       }, 50);
     }, 2).catch(function (err) { // never swallow the cause
@@ -3449,7 +3519,15 @@
         }
         if (inner) { curtainLog.push({ level: pl.L.id, at: [+(c.x + CX).toFixed(2), +(-c.z + CY).toFixed(2)], w: +wd.toFixed(2), skip: 'interior glass (' + inner.type + ')' }); return; }
         done.push({ L: pl.L, c: c });
-        var cy = ceilAt(c.x + nrm.x * 0.15, fy + 1.5, c.z + nrm.z * 0.15); if (cy == null) cy = w[3] + 0.15;
+        /* A window set back in a thick wall (116 living room): 15 cm in front of the glass is still under
+           the head of its reveal, a "ceiling" 90 cm below the room's, so the curtain stopped there with
+           bare wall above it (user, 2026-12-05). The ceiling is read out to 65 cm into the room; where it
+           is clearly higher (but not a double-height void, 116's arched bay), the curtain hangs just past the
+           reveal, from the room's own ceiling. */
+        var cy = null, off = 0.15, y0 = null;
+        for (var dd = 0.15; dd <= 0.651; dd += 0.1) { var yc = ceilAt(c.x + nrm.x * dd, fy + 1.5, c.z + nrm.z * dd); if (yc == null) continue; if (y0 == null) y0 = yc; if (cy == null || (yc > cy + 0.1 && yc < y0 + 1.5)) { cy = yc; off = dd; } }
+        if (off > 0.15) { off += 0.05; why.push('reveal ' + off.toFixed(2)); }
+        if (cy == null) cy = w[3] + 0.15;
         var H = cy - fy - 0.025, tan = new THREE.Vector3(-pl.n.z, 0, pl.n.x);
         var pw = Math.min(1.6, Math.max(0.45, wd * 0.27)); // each panel: about a quarter of the window, gathered
         if (!curtainMat) {
@@ -3458,7 +3536,7 @@
           curtainMat = new THREE.MeshStandardMaterial({ color: 0xFBF9F4, emissive: 0x2a2824, roughness: 0.9, transparent: true, opacity: 0.72, depthWrite: false, side: THREE.DoubleSide, clippingPlanes: [cutPlane] });
           trackMat = new THREE.MeshStandardMaterial({ color: 0xF2F0EC, roughness: 0.5, clippingPlanes: [cutPlane] });
         }
-        var base = new THREE.Vector3(pl.n.x * pl.d, 0, pl.n.z * pl.d).addScaledVector(nrm, 0.15), rot = Math.atan2(nrm.x, nrm.z);
+        var base = new THREE.Vector3(pl.n.x * pl.d, 0, pl.n.z * pl.d).addScaledVector(nrm, off), rot = Math.atan2(nrm.x, nrm.z);
         [[w[0], 1], [w[1], -1]].forEach(function (e) {
           var tc = e[0] + e[1] * (pw / 2 - 0.12), at = base.clone().addScaledVector(tan, tc); // 12 cm of each stack past the glass, on the wall
           var m = new THREE.Mesh(pleatGeo(pw, H), curtainMat); m.position.set(at.x, fy + 0.005 + H / 2, at.z); m.rotation.y = rot;
@@ -5418,15 +5496,22 @@
       var nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.hypot(nx, ny, nz);
       fa[f] = l; if (l) { fn[f * 3] = nx / l; fn[f * 3 + 1] = ny / l; fn[f * 3 + 2] = nz / l; }
     }
-    var start = new Uint32Array(nv + 1), list = new Uint32Array(idx.length), i;
-    for (i = 0; i < idx.length; i++) start[idx[i] + 1]++;
-    for (i = 0; i < nv; i++) start[i + 1] += start[i];
-    var fill = start.slice(0, nv);
-    for (i = 0; i < idx.length; i++) list[fill[idx[i]]++] = i; // corner slots
+    /* Corners are grouped by position, not by vertex index: Revit hands each strip of a curved face
+       (an arch's soffit, a round wall) over with its own vertices, so by index the strips never
+       shared a normal and a curve shaded as flat facets (user, 2026-12-05: "the facade still has
+       problems with the curves"). Positions are quantised, so equal is exact. */
+    var canon = new Uint32Array(nv), rep = [], seen = new Map(), i;
+    for (i = 0; i < nv; i++) { var key = p[i * 3] + ',' + p[i * 3 + 1] + ',' + p[i * 3 + 2], cid = seen.get(key); if (cid === undefined) { cid = rep.length; seen.set(key, cid); rep.push(i); } canon[i] = cid; }
+    var nc = rep.length, start = new Uint32Array(nc + 1), list = new Uint32Array(idx.length);
+    for (i = 0; i < idx.length; i++) start[canon[idx[i]] + 1]++;
+    for (i = 0; i < nc; i++) start[i + 1] += start[i];
+    var fill = start.slice(0, nc);
+    for (i = 0; i < idx.length; i++) list[fill[canon[idx[i]]]++] = i; // corner slots
     var newIdx = new Uint32Array(idx.length), P = [], N = [], gx = [], gy = [], gz = [], gid = [];
-    for (var v = 0; v < nv; v++) {
+    for (var cv = 0; cv < nc; cv++) {
+      var v = rep[cv];
       gx.length = gy.length = gz.length = gid.length = 0;
-      for (var j = start[v]; j < start[v + 1]; j++) {
+      for (var j = start[cv]; j < start[cv + 1]; j++) {
         var cs = list[j], ff = (cs / 3) | 0, fx = fn[ff * 3], fy = fn[ff * 3 + 1], fz = fn[ff * 3 + 2], w = fa[ff], k = 0;
         for (; k < gx.length; k++) {
           var gl = Math.hypot(gx[k], gy[k], gz[k]) || 1;
@@ -8404,7 +8489,7 @@
       if (!S.walk) setWalk(true);
       if (!S.walk) return false;
       applyLevel();
-      W.floor = n[3]; W.target = null; W.pos.set(n[1], n[3], n[2]); W.eye.set(n[1], n[3] + EYE, n[2]);
+      W.floor = n[3]; W.target = null; W.lift = 0; W.pos.set(n[1], n[3], n[2]); W.eye.set(n[1], n[3] + EYE, n[2]);
       W.yaw = W.vy = n[4]; W.pitch = W.vp = n[5]; W.vel.set(0, 0, 0); lastRoom = null;
     } else {
       if (S.walk) setWalk(false);

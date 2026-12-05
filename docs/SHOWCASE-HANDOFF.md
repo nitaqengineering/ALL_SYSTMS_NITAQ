@@ -653,3 +653,22 @@ lighting". The references are the approved boards (`assets/images/*-board/` in t
   counter grew into an 0.8 x 5.7 m strip, became a kitchen and tiled the double-height dining wall.
   A label kitchen under 1 m wide is now dropped (`__walk.kitchenSkipped()`); 4006's first-floor
   pantry (1.3 m between walls) and 116's pantry stay.
+
+### Walk keys, curtains at deep windows, facade curves and edges (2026-12-05)
+
+- **Q / E** (as in Lumion): the eye rises / sinks at 1 m/s (3 m/s with Shift), from 40 cm over the
+  floor up to 40 m (`W.lift`); C brings it back down; a jump to a spot or a tour stop resets it.
+  The walk hint names the keys.
+- **Curtains at windows set in a thick wall** (116 living room): 15 cm in front of the glass is
+  still under the reveal's head, a "ceiling" 90 cm below the room's. The ceiling is now read out to
+  65 cm; where it is higher (by less than 1.5 m: not a double-height void), the curtain and its
+  track move just past the reveal and hang from the room ceiling (`why` shows `reveal 0.30`).
+- **Curves** (arch soffits, round walls): `smoothIndexed` groups corners by position, not index;
+  Revit hands each strip of a curved face over with its own vertices, so they never shared a normal
+  and shaded as facets.
+- **Facade edges**: walls, exterior walls and arch pieces get their creases computed as one set
+  (a corner between two materials was two meshes and drew nothing), with T-joins matched along
+  their line; line colours are sRGB (they came out pale as linear) and are pulled 0.3% toward the
+  eye so the wall's depth no longer eats half of each line. Exterior/facade lines 0.7, floors and
+  ceilings stay faint. Corners Revit models soft (116's boxes have a 20° bevel face) still show
+  no line: there is no edge in the geometry.
