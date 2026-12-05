@@ -3145,6 +3145,12 @@
     var encl = []; ['wall', 'ext', 'arch'].forEach(function (k) { if (meshGroups[k]) meshGroups[k].traverse(function (o) { if (o.isMesh && o.material.side !== THREE.BackSide) encl.push(o); }); });
     var hd = new THREE.Vector3();
     var cover = []; ['ceil', 'floor', 'arch', 'ext', 'wall'].forEach(function (k) { if (meshGroups[k]) meshGroups[k].traverse(function (o) { if (o.isMesh && o.material !== glassMat) cover.push(o); }); });
+    // outside paving under a canopy or a roof overhang reads as "covered" and sits beside room labels:
+    // the first ground surface below must be an indoor floor, never paving (user: curtains inside only)
+    var grounds = [], dn = new THREE.Vector3(0, -1, 0);
+    ['floor', 'pave', 'arch'].forEach(function (k) { if (meshGroups[k]) meshGroups[k].traverse(function (o) { if (o.isMesh && o.material.side !== THREE.BackSide && !isGlass(o)) { o.userData._pave = k === 'pave'; grounds.push(o); } }); });
+    function onPave(x, y, z) { rc.set(new THREE.Vector3(x, y, z), dn); rc.near = 0; rc.far = 3; var h = rc.intersectObjects(grounds, false)[0]; return !!(h && h.object.userData._pave); }
+    var glassList = [];
     function covered(x, y, z) { rc.set(new THREE.Vector3(x, y, z), up); rc.near = 0; rc.far = 9; return rc.intersectObjects(cover, false).length > 0; } // a slab, roof or ceiling overhead: not under the sky
     var furnSolid = [realGroup].concat(meshGroups.furn ? [meshGroups.furn] : []);
     curtainProbe = function (px, py, lvl, ax, az) { var L = D.levels.filter(function (l) { return l.id === lvl; })[0], fy = L.elevation + (L._slabTop || 0), x = px - CX, z = -(py - CY); return { ceil: ceilAt(x, fy + 1.5, z), side: enclosed(x, fy + 1.3, z, ax, -az), ahead: ahead(x, fy + 1.3, z, ax, -az) }; };
@@ -3153,6 +3159,7 @@
     scene.traverse(function (o) {
       if (!o.isMesh || o.material !== glassMat || isMirrorMaterial(o.userData.bk && lookOf(o.userData.bk))) return; // window glass, not mirrors
       for (var an = o.parent; an; an = an.parent) if (an === meshGroups.furn || an === realGroup) return; // glass-fronted wardrobes and cabinets are not windows
+      glassList.push(o);
       o.updateMatrixWorld(true);
       var g = o.geometry, pos = g.attributes.position, idx = g.index ? g.index.array : null, cnt = idx ? idx.length : pos.count;
       for (var t = 0; t < cnt; t += 3) {
@@ -3183,6 +3190,7 @@
           for (var dd = 0.6; dd <= 1.21; dd += 0.6) {
             var x = c.x + nrm.x * dd * sg, z = c.z + nrm.z * dd * sg, ty = curtainRoom(x, fy + 0.3, z); if (!ty) { why.push(sg + ':' + dd + ':room'); continue; }
             if (!covered(x, fy + 1.3, z)) { why.push(sg + ':' + dd + ':sky'); continue; }
+            if (onPave(x, fy + 1.0, z)) { why.push(sg + ':' + dd + ':paving'); continue; }
             var fh = solids.length ? floorAt(x, z, fy + 0.3) : fy; // a bed or sofa top is not "no floor"; only a void below is
             if (fh == null || fh < fy - 0.35) { why.push(sg + ':' + dd + ':floor ' + fh); continue; }
             return ty;
@@ -3201,6 +3209,15 @@
         }
         if (!fr === !bk) { curtainLog.push({ level: pl.L.id, at: [+(c.x + CX).toFixed(2), +(-c.z + CY).toFixed(2)], w: +wd.toFixed(2), skip: fr ? 'room on both sides' : 'not a main room', why: why.join(' ') }); return; }
         if (!fr) nrm.negate();
+        // an outer glass screen in front of the real facade (4006's entrance): the "room" side is the
+        // porch between it and the windows, and more glass stands just behind it. The curtains belong
+        // on the inner windows only (user: curtains inside the villa, never outside).
+        var gAhead = false;
+        [0.25, 0.5, 0.75].forEach(function (f) {
+          rc.set(new THREE.Vector3(c.x + (-pl.n.z) * (f - 0.5) * wd, fy + 1.3, c.z + pl.n.x * (f - 0.5) * wd).addScaledVector(nrm, 0.3), nrm); rc.near = 0; rc.far = 2.2; // past this pane's own faces
+          var hh = rc.intersectObjects(glassList, false)[0]; if (hh) gAhead = true;
+        });
+        if (gAhead) { curtainLog.push({ level: pl.L.id, at: [+(c.x + CX).toFixed(2), +(-c.z + CY).toFixed(2)], w: +wd.toFixed(2), skip: 'outer glass layer' }); return; }
         // the far side must be outside: glass into a dressing room, bath or any other Revit room is an interior screen
         var ox = c.x - nrm.x * 0.6, oz = c.z - nrm.z * 0.6, inner = allRooms(pl.L).filter(function (r) { return inPoly(ox + CX, -oz + CY, r.poly); })[0];
         if (!inner && ceilAt(ox, fy + 1.5, oz) != null && enclosed(ox, fy + 1.3, oz, -pl.n.z, pl.n.x) && ahead(ox, fy + 1.3, oz, -nrm.x, -nrm.z)) inner = { type: 'roofed and walled' }; // a wardrobe only labelled in Revit; a courtyard has no ceiling

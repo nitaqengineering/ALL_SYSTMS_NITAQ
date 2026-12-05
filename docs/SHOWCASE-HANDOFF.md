@@ -371,3 +371,12 @@ User: some rooms and some hall glass had none; make them a little see-through, i
   returns beside doors, corner pieces) were skipped. Now any face of 4 cm or more counts (under
   36 cm it is tested once in the middle), and each run is 2.4 cm longer so outside corners close.
   Runs: 4006 177 → 466; 4067 301 → 904; audit clean.
+
+## Curtains never outside (2026-12-05)
+
+- 4006's entrance has an outer glass screen 1.7 m in front of the double-height windows. The porch
+  between them is covered by the roof overhang (a `ceil` soffit), stands on an `arch` slab and lies
+  within 7 m of the "Living" label, so it read as a room and got 8 m curtains on the outside.
+- `buildCurtains()` now skips a window when more window glass stands within 2.2 m behind it on the
+  room side (an outer layer, logged 'outer glass layer'), and a room side whose ground is `pave`.
+  4006: 20 → 19 windows; 4067: 23.
