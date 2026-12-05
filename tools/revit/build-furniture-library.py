@@ -446,14 +446,16 @@ BOARD = [
 
 # ---------------------------------------------------------------- chair board 02 (approved 2026-11-30)
 
-def legs4(m, role, w, d, z0, y1, r_top, r_bot, inset=.04, splay=0.0, sabot=None):
+def legs4(m, role, w, d, z0, y1, r_top, r_bot, inset=.04, splay=0.0, sabot=None, sabot_h=.025):
     for sx in (-1, 1):
         for sz in (z0 + inset, z0 + d - inset):
             xt, zt = sx * (w / 2 - inset), sz
             xb, zb = xt + sx * splay, zt + (splay if sz > z0 + d / 2 else -splay)
-            m.cylinder(role, (xb, .006 if not sabot else .025, zb), (xt, y1, zt), r_bot, r_top)  # a splayed leg's end cap tilts: lift it clear of the floor
+            m.cylinder(role, (xb, .006 if not sabot else sabot_h, zb), (xt, y1, zt), r_bot, r_top)  # a splayed leg's end cap tilts: lift it clear of the floor
             if sabot:
-                m.cylinder(sabot, (xb, 0, zb), (xb, .025, zb), r_bot * 1.05, r_bot * 1.05)
+                # a tall sabot follows the leg's taper (board 02's dining chair: a 6.5 cm brass shoe)
+                r_up = r_bot + (r_top - r_bot) * sabot_h / y1 if sabot_h > .03 else r_bot
+                m.cylinder(sabot, (xb, 0, zb), (xb, sabot_h, zb), r_bot * 1.05, r_up * 1.05)
 
 
 def chr001(m):  # lounge armchair (board 02): a round boucle barrel whose arms slope down to round ends, on a recessed walnut disc
@@ -515,7 +517,7 @@ def chr005(m):  # oak dining armchair (board 02): one round rail from front leg,
 
 def chr006(m):  # upholstered dining chair (board 02 image): a piped seat box, a raked back growing out of it, tapered legs with brass sabots
     W, D, H = .50, .60, .90
-    legs4(m, 'wood', .44, .44, .07, .36, .019, .011, inset=.03, sabot='metal')   # the legs come out from under the seat box
+    legs4(m, 'wood', .44, .44, .07, .36, .019, .011, inset=.03, sabot='metal', sabot_h=.065)   # the legs come out from under the seat box; brass shoes as on the board
     m.box('upholstery', (0, .405, .32), (.48, .11, .48), .016, puff=.002)        # seat box with an 11 cm apron
     m.box('cushion', (0, .469, .325), (.466, .03, .466), .012, puff=.005, puff_faces=(1,))  # the seat's crowned top
     tilt, bw, bh, bd = .10, .45, .495, .055                                      # back: 6 degrees of rake, its foot inside the seat

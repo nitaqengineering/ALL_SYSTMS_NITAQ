@@ -44,6 +44,10 @@ assert.ok(js.includes('contactMoved.push(') && /h\.point\.y > fp\.y - 0\.15/.tes
 assert.ok(js.includes('u.kernelRadius.value = sa.kernelRadius; u.minDistance.value = sa.minDistance; u.maxDistance.value = sa.maxDistance;'), 'the AO option passes its radius and steps to the shader');
 assert.ok(js.includes('function clearCorners(') && (js.match(/clearCorners\(/g) || []).length >= 3, 'dining chairs at the ends step back until clear of the side chairs');
 assert.ok(/fillLight\.intensity = keyLight\.intensity \* \(0\.62 \+ 0\.23 \* o\)/.test(js), 'indoors the window light leads and the bounce is softer');
+// shortcomings after the realism pass (2026-12-05): brass shoes on the dining chair, metals stay bright, AO on by default on a desktop
+assert.ok(/legs4\(.*sabot='metal', sabot_h=\.065\)/.test(readFileSync('tools/revit/build-furniture-library.py', 'utf8')), 'the dining chair stands on 6.5 cm brass shoes, as on board 02');
+assert.ok(js.includes('m2.metalness > 0.5 ? Math.max(k, 0.85) : k'), 'brass and chrome keep their reflections indoors');
+assert.ok(js.includes("ao: !(window.matchMedia && matchMedia('(pointer: coarse)').matches)"), 'AO on by default on a desktop, off on phones');
 // villa 116, second round (2026-12-05): walking, stair, pendant, curtains, skirting, pantry, basins, TV, wall stripes
 assert.ok(/BIG_STEP = 0\.55/.test(js) && js.includes('function wideAt(') && /stepAt\(nx, nz, dir\)/.test(js), 'a 45-55 cm step onto a wide landing is walkable (back corridor, under the stair, roof)');
 assert.ok(js.includes('function stairByShape(') && /if \(!hasStair\) stairByShape\(meshes\)/.test(js), 'a stair modelled as plain floors is found by its shape and dressed');

@@ -631,9 +631,21 @@ lighting". The references are the approved boards (`assets/images/*-board/` in t
   depth steps into its shader (SSAOPass does that in its own `render`, which this pass replaces), so
   it ran on an 8 m radius and an 80 cm minimum step. Now 0.5 m and 1.3 cm-1 m: creases between
   cushions, under seats and round legs darken; flat floors stay clean. Still off by default
-  (smoothness first); `__walk.aoPass()`.
+  (smoothness first, but see below); `__walk.aoPass()`.
 - **Light**: indoors the window light (`keyLight`) leads at 0.56 and the bounce from the far side is
   0.62 of it (was 0.85), so a cushion's top, front and side read apart.
 - **Dining chairs at the corners** (`clearCorners`): the chairs at the table's short ends step back
   5 cm at a time (up to 30 cm) until clear of the side chairs (116: they crossed at each corner).
+- Audits clean on 116, 4006, 4067.
+
+### Shortcomings fixed after the realism pass (2026-12-05)
+
+- **Brass shoes on the dining chair** (NQ-CHR-006): `legs4(..., sabot='metal', sabot_h=.065)` in
+  `tools/revit/build-furniture-library.py`; a tall shoe follows the leg's taper (board 02). Re-run
+  the script to rebuild the GLBs (only NQ-CHR-006 and `catalog.json` change).
+- **Metals stay bright indoors**: walk mode halves the environment reflections (`envScale`); a
+  metal (metalness > 0.5) now keeps at least 85%, so brass shoes, taps and handles don't go brown.
+- **AO on by default on a desktop** (it was what made the default light flat): measured 9 -> 14 ms
+  a frame on 116; `perfWatch` turns it off past 30 ms; phones (`pointer: coarse`) start with it off.
+  Day bloom follows the AO setting.
 - Audits clean on 116, 4006, 4067.

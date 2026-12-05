@@ -53,7 +53,8 @@
 
   // Open on the lowest level that has rooms (the ground floor, not a basement).
   var firstRooms = D.levels.findIndex(function (l) { return l.rooms.length; });
-  var S = { lang: 'ar', night: false, level: Math.max(firstRooms, 0), full: false, furn: true, walk: false, finish: 'warm', ceil: 'cove', realFurn: true, doorWood: 'oak', eye: 1.6, lens: 24, pace: 1.4, bob: true, steps: true, ao: false, auto: false, sel: null, hover: null };
+  // AO on by default on a desktop (2026-12-05: 9 -> 14 ms a frame measured on 116; perfWatch turns it off past 30 ms); phones keep it off
+  var S = { lang: 'ar', night: false, level: Math.max(firstRooms, 0), full: false, furn: true, walk: false, finish: 'warm', ceil: 'cove', realFurn: true, doorWood: 'oak', eye: 1.6, lens: 24, pace: 1.4, bob: true, steps: true, ao: !(window.matchMedia && matchMedia('(pointer: coarse)').matches), auto: false, sel: null, hover: null };
   var MESH = D.mesh; // real Revit geometry (see tools/revit/showcase_export_mesh.py)
   var T = function (k) { return STR[S.lang][k]; };
   var nm = function (o) { return S.lang === 'ar' ? (o.nameAr || o.name) : (o.name || o.nameAr); };
@@ -389,7 +390,8 @@
     scene.traverse(function (o) {
       if (!o.isMesh || !o.material || o.material === glassMat || !o.material.isMeshStandardMaterial) return;
       var m2 = o.material; if (m2.userData.env0 == null) m2.userData.env0 = m2.envMapIntensity;
-      m2.envMapIntensity = m2.userData.env0 * k;
+      // a metal is its reflections: brass sabots, taps and handles kept 85% of theirs indoors (at half they read as dark plastic, 2026-12-05)
+      m2.envMapIntensity = m2.userData.env0 * (m2.metalness > 0.5 ? Math.max(k, 0.85) : k);
     });
   }
   /* Eye adaptation, as in a game: walking out under the open sky the exposure comes down and the
