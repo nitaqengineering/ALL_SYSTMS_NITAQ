@@ -4396,16 +4396,19 @@
         n.crossVectors(e.subVectors(vs[1], vs[0]), c.subVectors(vs[2], vs[0])); n.y = 0;
         if (n.lengthSq() < 1e-8) continue; n.normalize();
         var ymin = Math.min(vs[0].y, vs[1].y, vs[2].y), low = vs.filter(function (v) { return v.y - ymin < 0.004; });
-        if (low.length !== 2 || low[0].distanceTo(low[1]) < 0.25) continue;
+        // short faces too (wall returns beside doors and corners, 4-25 cm): skipping them left the
+        // skirting stopping short of every corner and door (user, 2026-12-05)
+        if (low.length !== 2 || low[0].distanceTo(low[1]) < 0.04) continue;
         if (!floors.some(function (f) { return Math.abs(ymin - f) < 0.04; })) continue;
         if (outer && !indoor(low[0], low[1], n, ymin)) continue;
-        var spans = supportedSkirtSpans(low[0].distanceTo(low[1]), function (t) {
+        var flen = low[0].distanceTo(low[1]);
+        var spans = flen < 0.36 ? (skirtSupport(low[0], low[1], n, ymin, 0.5) ? [[0, 1]] : []) : supportedSkirtSpans(flen, function (t) {
           return skirtSupport(low[0], low[1], n, ymin, t);
         });
         if (spans.length !== 1 || spans[0][0] !== 0 || spans[0][1] !== 1) skippedSkirtSpans++;
         spans.forEach(function (span) {
           var a = low[0].clone().lerp(low[1], span[0]), b = low[0].clone().lerp(low[1], span[1]);
-          if (a.distanceTo(b) >= 0.12) segs.push({ a: a, b: b, n: n.clone(), y: ymin });
+          if (a.distanceTo(b) >= 0.04) segs.push({ a: a, b: b, n: n.clone(), y: ymin });
         });
       }
     }); });
@@ -4413,7 +4416,7 @@
     var mat = new THREE.MeshStandardMaterial({ color: 0xF4F2EE, roughness: 0.45, clippingPlanes: [cutPlane] });
     var inst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat, segs.length), M4 = new THREE.Matrix4(), S4 = new THREE.Matrix4(), R4 = new THREE.Matrix4(), mid = new THREE.Vector3(), d = new THREE.Vector3();
     segs.forEach(function (sg, i) {
-      var len = sg.a.distanceTo(sg.b); d.subVectors(sg.b, sg.a).normalize();
+      var len = sg.a.distanceTo(sg.b) + 0.024; d.subVectors(sg.b, sg.a).normalize(); // + a board's thickness each end: outside corners close
       var th = Math.atan2(-d.z, d.x); R4.makeRotationY(th);
       mid.addVectors(sg.a, sg.b).multiplyScalar(0.5).addScaledVector(sg.n, 0.006);
       M4.makeTranslation(mid.x, sg.y + 0.045, mid.z).multiply(R4).multiply(S4.makeScale(len, 0.09, 0.012));

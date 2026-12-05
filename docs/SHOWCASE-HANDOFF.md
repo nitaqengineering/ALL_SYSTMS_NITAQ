@@ -367,3 +367,7 @@ User: some rooms and some hall glass had none; make them a little see-through, i
 - `buildSkirting()` also walks the `ext` group (inside faces of exterior walls had none). An ext
   face only gets a skirting when it stands on a floor and has a ceiling or a floor over it within
   6 m at 0.3 m out (2 of 3 samples), so facades stay bare. Runs: 4006 105 → 177; 4067 301.
+- Second pass (user: skirting still stopped short of wall ends): faces shorter than 25 cm (wall
+  returns beside doors, corner pieces) were skipped. Now any face of 4 cm or more counts (under
+  36 cm it is tested once in the middle), and each run is 2.4 cm longer so outside corners close.
+  Runs: 4006 177 → 466; 4067 301 → 904; audit clean.
