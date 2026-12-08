@@ -804,3 +804,27 @@ against a Gemini living-room reference (office folder `assets/images/furniture-r
   (the override is in libMaterials).
 - Coffee and side tables: calacatta tops (were beige travertine). Rug bumpScale 0.0015.
 - Not done (open): a draped duvet mesh, the TV sideboard's proportions, rug fringe length.
+
+## Realism pass and Dusk (2026-12-08, commit 0d7cd50)
+After the "Villa Qamar" reel (lumen_studio.dev) the user asked for its realism, not a reel.
+- Day indoors: exposure 0.70 (was 0.72), fill = 0.45 of the window light (was 0.62), hemi 0.11,
+  warm key #FFEBD4, warm fill #FFE4C8, warm bounce under a roof (hemi 1, 0.93, 0.84).
+- Grade vignette 0.48 (was 0.3), warmer highlights. SSAO kernelRadius 0.7 (0.85 left a halo over
+  sofa backs), AO mix threshold 0.07, strength 1.35, capped at 0.75. Contact shadows get a tight
+  core, opacity 0.7.
+- Night is now Dusk ("مغرب"): blue-hour sky with an afterglow on the horizon, few stars, blue-hour
+  env map, warm key/fill (#FFC78F at 0.2) and hemi #B08A62 while walking. S.night still names it.
+
+## Opening screen and "Enter the villa" (2026-12-08)
+After the "Rivermere" reel: pick a tower, then "Step inside".
+- On load (MESH, an outside, no ?at=, not ?intro=off) the viewer enters walk mode under an overlay
+  (#intro, class .introing on #app hides the dock, title, HUD, walk controls, levels and the side
+  panel) and a drone orbit (droneFrame) circles the house in walk mode's light and sky.
+- "ادخل الفيلا" (enterVilla): a 3.6 s quadratic arc (flyFrame) down to arrival(), then walking.
+  arrival(): the widest plot gate, 5.5 m in on the house's side (moved to ~9 m short of the house
+  when the gate is far); with no gate, on the line from the house centre to the first exterior
+  view: walls with open sky behind are crossed (the last bounds the spot), the house edge is where
+  something is overhead, the visitor stands 11 m out from it. houseBox() = upper-floor slabs (the
+  ground slabs can hold the whole site's paving).
+- "استكشف المجسم" = mode(false). Checked: 4006 lands at the gold main door, 4067 full facade,
+  116 in its narrow front yard (the curved bay reads close). Debug: __walk.arrival().

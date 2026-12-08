@@ -43,7 +43,9 @@ assert.ok(js.includes('var rowRun = runs(6), colRun = runs(2);'), 'linen slub st
 assert.ok(js.includes('contactMoved.push(') && /h\.point\.y > fp\.y - 0\.15/.test(js), 'each contact shadow lies on the floor really under it (dining chairs had theirs 48 cm under the floor)');
 assert.ok(js.includes('u.kernelRadius.value = sa.kernelRadius; u.minDistance.value = sa.minDistance; u.maxDistance.value = sa.maxDistance;'), 'the AO option passes its radius and steps to the shader');
 assert.ok(js.includes('function clearCorners(') && (js.match(/clearCorners\(/g) || []).length >= 3, 'dining chairs at the ends step back until clear of the side chairs');
-assert.ok(/fillLight\.intensity = keyLight\.intensity \* \(0\.62 \+ 0\.23 \* o\)/.test(js), 'indoors the window light leads and the bounce is softer');
+assert.ok(/fillLight\.intensity = keyLight\.intensity \* \(0\.45 \+ 0\.4 \* o\)/.test(js), 'indoors the window light leads and the bounce is softer (0.45 since the 2026-12-08 realism pass)');
+// opening screen (2026-12-08): the drone view and "Enter the villa" flight, skipped for a shared view
+assert.ok(js.includes('function enterVilla()') && js.includes('function droneFrame(dt)') && js.includes("introDone = !!(Q0.get('at') || Q0.get('intro') === 'off')") && html.includes('id="intro"'), 'the link opens on the house with Enter the villa; ?at= and ?intro=off skip it');
 // shortcomings after the realism pass (2026-12-05): brass shoes on the dining chair, metals stay bright, AO on by default on a desktop
 assert.ok(/legs4\(.*sabot='metal', sabot_h=\.065\)/.test(readFileSync('tools/revit/build-furniture-library.py', 'utf8')), 'the dining chair stands on 6.5 cm brass shoes, as on board 02');
 assert.ok(js.includes('m2.metalness > 0.5 ? Math.max(k, 0.85) : k'), 'brass and chrome keep their reflections indoors');

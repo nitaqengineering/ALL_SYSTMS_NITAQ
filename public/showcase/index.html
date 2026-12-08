@@ -93,6 +93,22 @@ aside{overflow:auto;border-inline-start:1px solid var(--line);padding:24px;displ
 .cta{display:block;text-align:center;background:var(--gold);color:var(--navy);font-weight:500;padding:13px;border-radius:10px;text-decoration:none;margin-top:auto}
 .foot{font-size:11px;color:var(--steel);line-height:1.6}
 .loading{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:var(--navy);color:var(--white);padding:10px 18px;border-radius:999px;font-size:13px}
+.intro{position:absolute;inset:0;z-index:30;display:flex;align-items:flex-end;padding:clamp(24px,6vw,72px);padding-bottom:max(clamp(28px,7vw,80px),env(safe-area-inset-bottom));background:linear-gradient(to top,rgba(16,23,37,.9) 0%,rgba(16,23,37,.55) 40%,rgba(16,23,37,0) 75%);transition:opacity .6s}
+.intro[hidden]{display:none}
+.intro.out{opacity:0;pointer-events:none}
+.intro-in{max-width:600px}
+.intro .k{font-size:12px;letter-spacing:.18em;color:var(--gold);text-transform:uppercase}
+.intro h1{font-weight:300;font-size:clamp(34px,6vw,64px);line-height:1.08;margin:10px 0 8px;color:#fff;overflow-wrap:anywhere}
+.intro p{color:rgba(255,255,255,.74);font-size:15px;margin:0 0 26px;min-height:1em}
+.intro-act{display:flex;gap:10px;flex-wrap:wrap}
+.intro-go,.intro-alt{font:inherit;border-radius:999px;cursor:pointer;min-height:48px;padding:12px 26px;font-size:16px}
+.intro-go{background:var(--gold);color:var(--navy);font-weight:500;border:0}
+.intro-go:hover{background:#dbb772}
+.intro-alt{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.42)}
+.intro-alt:hover{border-color:var(--gold);color:var(--gold)}
+.introing .dock,.introing .title,.introing .hud,.introing .labels,.introing .hint,.introing .here,.introing .walkctl,.introing .joy,.introing canvas.map,.introing #levels{visibility:hidden}
+.introing main{grid-template-columns:1fr}.introing aside{display:none}
+.intro h1{unicode-bidi:plaintext;text-align:start}[dir=rtl] .intro h1{text-align:right}
 .here{position:absolute;top:20px;left:50%;transform:translateX(-50%);background:var(--navy);color:var(--gold);padding:8px 16px;border-radius:999px;font-size:13px;pointer-events:none;display:none}
 .walking .here:not([hidden]){display:block}
 .stage canvas.map{position:absolute;bottom:84px;right:24px;width:170px;height:170px;border-radius:12px;background:#CFCBC3;border:2px solid var(--navy);box-shadow:0 8px 24px rgba(16,23,37,.25);display:none;cursor:pointer;touch-action:none}
@@ -226,6 +242,7 @@ aside{overflow:auto;border-inline-start:1px solid var(--line);padding:24px;displ
       <div class="labels marks" id="marks"></div>
       <div class="loading" id="loading" hidden></div>
       <div class="here" id="here" hidden></div>
+      <div class="intro" id="intro" hidden><div class="intro-in"><div class="k" id="iK"></div><h1 id="iName"></h1><p id="iLoc"></p><div class="intro-act"><button class="intro-go" id="iGo"></button><button class="intro-alt" id="iAlt"></button></div></div></div>
       <div class="toast" id="toast" hidden></div>
       <canvas class="map" id="map" aria-label="mini map"></canvas>
       <div class="walkctl" id="walkctl"></div>
@@ -353,7 +370,7 @@ aside{overflow:auto;border-inline-start:1px solid var(--line);padding:24px;displ
   var p = (q.get('p') || 'sample-villa').toLowerCase();
   if (!/^[a-z0-9-]{1,60}$/.test(p)) p = 'sample-villa';
   // Change with showcase.js so released pages request the matching viewer.
-  var viewerSrc = 'showcase.js?v=b15537b671790ddb';
+  var viewerSrc = 'showcase.js?v=82d309aa6f0baf40';
   function load(src, next) { var s = document.createElement('script'); s.src = src; s.onload = s.onerror = next; document.body.appendChild(s); }
   function fail(msg) {
     document.getElementById('app').classList.add('failed');

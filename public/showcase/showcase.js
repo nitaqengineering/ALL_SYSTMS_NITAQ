@@ -10,7 +10,7 @@
   }
 
   var STR = {
-    ar: { k: 'عرض تفاعلي', sample: 'نموذج تجريبي', night: 'مغرب', day: 'نهار', lang: 'EN',
+    ar: { k: 'عرض تفاعلي', sample: 'نموذج تجريبي', night: 'مغرب', day: 'نهار', enter: 'ادخل الفيلا', explore: 'استكشف المجسم', lang: 'EN',
       rotate: 'دوران', walk: 'تجوّل', doll: 'مجسّم', plan: 'مسقط', walls: 'جدران كاملة', reset: 'إعادة', furn: 'الفرش',
       photo: 'تصدير صورة', photoSize: 'دقة الصورة · الضلع الأطول', photoRender: 'جهّز الصورة', photoSave: 'تنزيل PNG',
       photoClose: 'إغلاق', photoBusy: 'جاري تجهيز الرندر…', photoPreview: 'معاينة الصورة المصدّرة',
@@ -28,7 +28,7 @@
       hint: 'اسحب للدوران · العجلة للتقريب · اضغط على فراغ للتركيز',
       walkHint: 'WASD للمشي · Q/E لفوق ولتحت · Shift للجري · C للانحناء · M للخريطة', steps: 'أصوات الخطوات', mapN: 'ش', lockOn: 'الماوس للنظر · Esc للخروج', inRoom: 'أنت في', share: 'مشاركة', hintT: 'اسحب للدوران · صباعين للتقريب والتحريك · اضغط مرتين للرجوع', walkHintT: 'الدائرة للمشي · اسحب للنظر حولك · صباعين للتقريب', blocked: 'الطريق مقفول من هنا', farTap: 'اقترب أكثر واضغط على الأرض', eyeH: 'ارتفاع النظر', lens: 'العدسة', pace: 'سرعة المشي', bob: 'حركة طبيعية للرأس', ao: 'ظلال واقعية (جودة عالية)', mUnit: 'م', mm: 'مم', ms: 'م/ث',
       foot: 'المجسّم للتوضيح فقط. المساحات والأبعاد المعتمدة هي الواردة في المخططات الموقّعة.' },
-    en: { k: 'Interactive viewing', sample: 'Sample model', night: 'Dusk', day: 'Day', lang: 'ع',
+    en: { k: 'Interactive viewing', sample: 'Sample model', night: 'Dusk', day: 'Day', enter: 'Enter the villa', explore: 'Explore the model', lang: 'ع',
       rotate: 'Rotate', walk: 'Walk', doll: 'Dollhouse', plan: 'Floor plan', walls: 'Full walls', reset: 'Reset', furn: 'Furniture',
       photo: 'Export image', photoSize: 'Image resolution · longest side', photoRender: 'Render image', photoSave: 'Download PNG',
       photoClose: 'Close', photoBusy: 'Rendering image…', photoPreview: 'Exported image preview',
@@ -456,6 +456,8 @@
     $('tK').textContent = T('k'); $('tName').textContent = nm(p);
     $('tLoc').textContent = S.lang === 'ar' ? (p.locationAr || p.location || '') : (p.location || '');
     $('tSample').hidden = !D.sample; $('tSample').textContent = T('sample');
+    $('iK').textContent = T('k'); $('iName').textContent = nm(p); $('iLoc').textContent = [S.lang === 'ar' ? (p.locationAr || p.location || '') : (p.location || ''), p.ref || ''].filter(Boolean).join(' · ');
+    $('iGo').textContent = T('enter'); $('iAlt').textContent = T('explore');
     $('btnNight').textContent = S.night ? T('day') : T('night'); $('btnLang').textContent = T('lang'); $('btnShare').textContent = T('share');
     $('btnPhoto').textContent = $('photoTitle').textContent = T('photo');
     $('btnPhoto').disabled = !!D.mesh && !meshReady;
@@ -531,7 +533,7 @@
   $('bPlan').onclick = function () { mode(true); };
   $('bReset').onclick = function () { S.full = false; applyLevel(); mode(false); };
   $('bRotate').onclick = function () { if (S.walk) setWalk(false); S.auto = !S.auto; syncDock(); };
-  $('bWalk').onclick = function () { if (S.walk) mode(false); else setWalk(true); };
+  $('bWalk').onclick = function () { fly = null; if (introOn) { hideIntro(); mode(false); return; } if (S.walk) mode(false); else setWalk(true); };
   $('bWalls').onclick = function () { S.full = !S.full; applyLevel(); syncDock(); };
   $('bFurn').onclick = function () { S.furn = !S.furn; applyLevel(); syncDock(); };
   // Share: see "presentation tools" below (the link opens on the same view).
@@ -960,6 +962,110 @@
     W.vy = W.yaw; W.vp = W.pitch; W.vel.set(0, 0, 0);
     lastRoom = null;
   }
+  /* ---------- arrival (user, 2026-12-08, after the Rivermere / Villa Qamar references) ----------
+     The link opens on the house seen from a slow drone orbit, in walk mode's own light and sky, behind
+     the project's name. "Enter the villa" flies the camera down to the plot's main gate (the widest gate
+     in the boundary wall), stands 5.5 m inside it looking at the house and hands over to walking there;
+     with no gate, the first exterior view. "Explore the model" goes to the usual model view. A shared
+     view (?at=), ?intro=off or a villa with no outside skips the screen. */
+  var Q0 = new URLSearchParams(location.search), fly = null, introOn = false, drone = null,
+    introDone = !!(Q0.get('at') || Q0.get('intro') === 'off');
+  function houseBox() { // the house itself from its floor slabs (not the plot or the boundary wall)
+    var b = new THREE.Box3(), base = D.levels.find(function (l) { return l.elevation >= -0.5; }) || D.levels[0];
+    function add(up) { D.levels.forEach(function (L) { if (up ? L.elevation < base.elevation + 1 : L !== base) return; (L.slabs || []).forEach(function (sl) { sl.poly.forEach(function (q) { b.expandByPoint(P(q[0], q[1])); }); }); }); }
+    add(true); // the upper floors: the ground floor's slabs can carry the whole site's paving
+    if (b.isEmpty()) add(false);
+    if (b.isEmpty()) return plotBounds.clone();
+    b.min.y = base.elevation; b.max.y = base.elevation + 1; return b;
+  }
+  var arrDbg = null;
+  function arrival() {
+    var hb = houseBox(), c = hb.getCenter(new THREE.Vector3()), base = D.levels.find(function (l) { return l.elevation >= -0.5; }) || D.levels[0];
+    var gate = exteriorGates.slice().sort(function (a, b) { return (b.max - b.min) - (a.max - a.min); })[0], p, dx, dz, d;
+    if (gate) { // 5.5 m in from the plot's main gate, on the house's side, clear of its open leaves
+      p = new THREE.Vector3(); var ax = gate.side.axis, al = ax === 'x' ? 'z' : 'x'; p[al] = gate.center;
+      p[ax] = gate.side.at + (Math.abs(gate.side.at + 5.5 - c[ax]) < Math.abs(gate.side.at - 5.5 - c[ax]) ? 5.5 : -5.5);
+      // from a far gate, land on the way in, about 9 m short of the house (not a long walk across the plot)
+      dx = c.x - p.x; dz = c.z - p.z; d = Math.hypot(dx, dz);
+      var hs = hb.getSize(new THREE.Vector3()), go = d - (Math.max(hs.x, hs.z) / 2 + 9);
+      if (go > 0) { p.x += dx / d * go; p.z += dz / d * go; }
+      return { p: p, look: c };
+    }
+    // no gate: on the line from the house's centre toward the first exterior view, inside the plot, the
+    // visitor stands 9 m in front of the first thing of the house that line meets (a bay, a porch)
+    var from = exteriorStart(); dx = from.x - c.x; dz = from.z - c.z; d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
+    var end = 0; for (var s = 0; s < d + 15; s += 0.5) if (containsPlot(c.x + dx * s, c.z + dz * s)) end = s;
+    var over = ['ceil', 'arch', 'ext'].map(function (k) { return meshGroups[k]; }).filter(Boolean), y = base.elevation + CHEST;
+    function covered(s) { // under the house: a ceiling, roof or balcony above
+      upRay.set(new THREE.Vector3(c.x + dx * s, y, c.z + dz * s), UPV); upRay.near = 0.05; upRay.far = 15;
+      return upRay.intersectObjects(over, true).some(function (h) { return h.object.isMesh && h.object.visible; });
+    }
+    // walk in from the plot's edge: walls with open sky behind them (the boundary, garden walls) are
+    // crossed and the last one bounds the spot; the house's edge is where a roof or balcony starts
+    // overhead; the visitor stands 11 m out from that edge (less where the last wall is nearer)
+    var limit = Math.max(4, end - 1.5), at = limit, hits = [];
+    for (var k = 0; k < 5; k++) {
+      var f = Math.min(at, blockedAt(new THREE.Vector3(c.x + dx * at, y, c.z + dz * at), new THREE.Vector3(-dx, 0, -dz), at)), sh = at - f;
+      if (f >= at || covered(sh - 1.2)) break;
+      hits.push(+sh.toFixed(1)); limit = sh - 1.2; at = sh - 0.6;
+    }
+    var edge = 0; for (var s2 = limit; s2 > 0; s2 -= 0.5) if (covered(s2)) { edge = s2; break; }
+    at = Math.min(limit, edge + 11);
+    arrDbg = { end: end, hits: hits, edge: edge, at: at };
+    var q = new THREE.Vector3(c.x + dx * at, 0, c.z + dz * at);
+    return { p: isFinite(q.x) && isFinite(q.z) ? q : from, look: c };
+  }
+  function groundLevel() {
+    var g = D.levels.findIndex(function (l) { return l.elevation >= -0.5; });
+    if (g >= 0 && g !== S.level) { S.level = g; S.sel = null; renderUI(); }
+  }
+  function showIntro() {
+    if (introDone || !MESH || S.walk || !outsideGround) return;
+    introDone = true;
+    groundLevel(); setWalk(true);
+    if (!S.walk) return;
+    introOn = true; S.auto = false; firstSpin = false;
+    $('app').classList.add('introing'); $('intro').hidden = false;
+    var hb = houseBox(), hs = hb.getSize(new THREE.Vector3()), c = hb.getCenter(new THREE.Vector3()), a = arrival();
+    drone = { c: c, r: Math.max(hs.x, hs.z) + 18, h: hb.min.y + 13, look: hb.min.y + 3.5,
+      th: Math.atan2(a.p.x - c.x, a.p.z - c.z) + 0.5 }; // starts a little to one side of the gate's view
+  }
+  function droneFrame(dt) {
+    drone.th += dt * 0.045;
+    var tall = Math.max(1, 1.3 / camera.aspect), r = drone.r * Math.pow(tall, 0.4); // a phone stands a little further back
+    camera.position.set(drone.c.x + Math.sin(drone.th) * r, drone.h, drone.c.z + Math.cos(drone.th) * r);
+    camera.lookAt(drone.c.x, drone.look - (tall - 1) * 3, drone.c.z); // and looks lower: the house sits above the title
+  }
+  function hideIntro() {
+    var el = $('intro'); if (el.hidden) return;
+    introOn = false;
+    $('app').classList.remove('introing'); el.classList.add('out');
+    setTimeout(function () { el.hidden = true; el.classList.remove('out'); }, 650);
+  }
+  function enterVilla() {
+    hideIntro();
+    if (!meshReady) return;
+    var from = { p: camera.position.clone(), q: camera.quaternion.clone() }, a = arrival();
+    S.auto = false; firstSpin = false;
+    if (!S.walk) { groundLevel(); setWalk(true); }
+    if (!S.walk || !isFinite(a.p.x) || !isFinite(a.p.z) || !placeWalker(a.p.x, a.p.z)) return; // setWalk's own start stands
+    W.yaw = W.vy = Math.atan2(a.look.x - W.pos.x, -(a.look.z - W.pos.z)); W.pitch = W.vp = 0.02;
+    W.vel.set(0, 0, 0); W.keys = {}; W.joy = [0, 0]; W.target = null; lastRoom = null;
+    var o = new THREE.Object3D(); o.rotation.set(-W.vp, -W.vy, 0, 'YXZ');
+    var to = W.eye.clone(), mid = from.p.clone().lerp(to, 0.6); mid.y = Math.max(to.y + 3, (from.p.y + to.y) * 0.6);
+    fly = { t: 0, dur: 3.6, from: from, to: { p: to, q: o.quaternion.clone() }, mid: mid };
+  }
+  function flyFrame(dt) { // a quadratic arc down to the gate, the view turning to the house as it lands
+    fly.t += dt;
+    var k = Math.min(1, fly.t / fly.dur), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2, u = 1 - e;
+    camera.position.set(u * u * fly.from.p.x + 2 * u * e * fly.mid.x + e * e * fly.to.p.x,
+      u * u * fly.from.p.y + 2 * u * e * fly.mid.y + e * e * fly.to.p.y, u * u * fly.from.p.z + 2 * u * e * fly.mid.z + e * e * fly.to.p.z);
+    var r = Math.min(1, Math.max(0, (k - 0.1) / 0.8)); r = r * r * (3 - 2 * r);
+    camera.quaternion.copy(fly.from.q).slerp(fly.to.q, r);
+    if (k >= 1) { fly = null; W.keys = {}; W.vel.set(0, 0, 0); }
+  }
+  $('iGo').onclick = enterVilla;
+  $('iAlt').onclick = function () { hideIntro(); mode(false); };
   $('bExterior').onclick = function () {
     if (!outsideGround) return;
     if (!S.walk) setWalk(true);
@@ -1553,7 +1659,7 @@
     out.ok = Object.keys(out).every(function (key) { return !out[key].bad || !out[key].bad.length; });
     return out;
   }
-  if (/[?&]debug(&|$)/.test(location.search)) window.__walk = { audit: audit, looks: function () { var out = {}; scene.traverse(function (o) { var b = o.isMesh && o.userData.bk; if (!b) return; var l = lookOf(b), k = b.grp + '|' + (l ? l.name + '|' + (l.cls || '') : '-') + '|' + b.color + '|' + (b.opacity < 1 ? 'glass' : ''); out[k] = (out[k] || 0) + (o.geometry.index ? o.geometry.index.count / 3 : 0); }); return out; }, planSkipped: function () { return planSkipped; }, idless: function () { return idlessLog; }, idlessMap: function (i) { var m = idlessLog[i].map; if (!m) return null; var rows = []; for (var j = 0; j < m.nv; j += 3) { var s = ""; for (var k = 0; k < m.nu; k += 3) { var h = m.H[k * m.nv + j]; s += h > 0.9 ? "#" : h > 0.6 ? "B" : h > 0.3 ? "s" : h > 0.02 ? "." : " "; } rows.push(s); } return rows.join("|"); }, rugs: function () { return rugLog; }, planTry: function (pid) { var e = planSkippedF.filter(function (x) { return x.pid === pid; })[0]; if (!e) return "none"; try { var p = planLiving(e.F); return p ? { s: p.s, c: p.c, Ls: p.Ls, dF: p.dF } : null; } catch (err) { return String(err) + " " + err.stack; } }, planSkippedF: function () { return planSkippedF.map(function (e) { return { pid: e.pid, R: e.F.R, blocked: e.F.blocked.filter(function (b) { return !b.keep; }), kept: e.F.blocked.filter(function (b) { return b.keep; }).length, sides: e.F.sides.map(function (sd) { return { a0: sd.a0, a1: sd.a1, k: sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join("") }; }) }; }); }, planGeo: function () { return { under: underCut.size, fixed: planCuts && planCuts.fixed.length, geo: planLooseGeo.map(function (e) { return [e.g.attributes.position.count, e.removed, e.g.index === e.cut, !!e.orig]; }) }; }, plan: function () { return planRooms.map(function (p) { return { name: p.name, level: p.level, R: p.F.R, O: [p.F.O.x + CX, -p.F.O.z + CY], A: [p.F.A.x, -p.F.A.z], y: p.F.y, sides: p.F.sides.map(function (sd) { return sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join(""); }), loose: p.loose, blocked: p.F.blocked, bed: p.plan.s != null ? { s: p.plan.s, c: p.plan.c, W: p.plan.W, stands: p.plan.stands } : null, hidden: p.hidden.length }; }); }, dining: function () { return diningDbg; }, chairs: function () { return chairLog.map(function (c) { var e = c.G.matrix.elements, p = new THREE.Vector3(c.u, 0, c.v).applyMatrix4(c.G.matrix), d = new THREE.Vector3(c.fu, 0, c.fv).transformDirection(c.G.matrix); return { elem: c.G.userData.elem, kind: c.G.userData.kind, x: +p.x.toFixed(2), z: +p.z.toFixed(2), fx: +d.x.toFixed(2), fz: +d.z.toFixed(2) }; }); }, W: W, mask: function (x, z, li) { var Z = zoneUniforms(), cv = Z.zoneMask.value.image, N = cv.height, px = Math.floor((x - Z.zoneB.value.x) / Z.zoneB.value.z * N + li * N), pz = Math.floor((z - Z.zoneB.value.y) / Z.zoneB.value.z * N); var d = cv.getContext('2d').getImageData(px, pz, 1, 1).data; return [d[0], d[1], d[2]]; }, wash: function () { return washSpots; }, vanities: function () { return vanityLog; }, sanitary: function () { return sanitaryLog; }, sanitarySkip: function () { return sanitarySkip; }, kitchenFromLabel: function () { return kitchenFromLabel; }, kitchenSkipped: function () { return kitchenSkipped; }, kitchenFromEmpty: function () { return kitchenFromEmpty; }, aoPass: function () { return aoHalf; }, contactMoved: function () { return contactMoved; }, washers: function () { return washCount; }, curtains: function () { return curtainLog; }, curtainProbe: function (px, py, lvl, ax, az) { return curtainProbe && curtainProbe(px, py, lvl, ax, az); }, roomInfo: function (px, py, lvl) { var L = D.levels.filter(function (l) { return l.id === lvl; })[0], rm = allRooms(L).filter(function (r) { return inPoly(px, py, r.poly); })[0], best = null, bd = 1e9; (L.notes || []).forEach(function (n) { var d = (n.x - px) * (n.x - px) + (n.y - py) * (n.y - py); if (d < bd) { bd = d; best = n; } }); return { room: rm ? rm.type + '/' + rm.name : null, label: best ? best.name + '/' + (best.nameAr || '') + ' @' + Math.sqrt(bd).toFixed(1) : null }; }, me: function (yaw) { if (yaw != null) { W.yaw = W.vy = yaw; } return { x: W.pos.x, z: W.pos.z, y: W.floor, yaw: W.yaw, eye: W.eye.y }; }, probeAt: function (eye, at, nx, ny) { camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); hit.setFromCamera(new THREE.Vector2(nx, ny), camera); hit.near = 0; hit.far = 80; var h = hit.intersectObjects(scene.children, true).filter(function (x) { return x.object.isMesh && x.object.visible; })[0]; if (!h) return null; var b = h.object.userData.bk, lk = b && lookOf(b), o = h.object, g = ''; while (o) { for (var k in meshGroups) if (meshGroups[k] === o) g = k; o = o.parent; } return { grp: g, look: lk ? lk.name : null, li: b ? b.look : null, rev: b ? b.color : null, col: h.object.material.color ? '#' + h.object.material.color.getHexString() : null, kind: h.object.material.userData && h.object.material.userData.kind, n: [h.face.normal.x, h.face.normal.y, h.face.normal.z].map(function (v) { return +v.toFixed(2); }), y: +h.point.y.toFixed(2), d: +h.distance.toFixed(2) }; }, stepAt: function (x, z, d) { return stepAt(x, z, d); }, wideAt: function (x, z, h, d) { return wideAt(x, z, h, d); }, unpack: function (b) { return unpackModel(b); }, blockedAt: blockedAt, floorAt: floorAt, solids: function () { return solids; }, doors: function () { return leafPivots; }, place: function (x, z) { return placeWalker(x, z); }, scene: scene, groups: meshGroups, cx: CX, cy: CY, orbit: function (x, y, h, r, th, ph) { goal.t.copy(P(x, y, h)); goal.r = r; goal.th = th; goal.ph = ph; }, frame: function (eye, at) { if (S.walk !== lastWalkL && meshReady) { lastWalkL = S.walk; applyNight(); } if (sky) sky.visible = S.walk; mirrorGroup.visible = S.walk; renderer.setSize(1200, 800, false); camera.aspect = 1.5; applyLens(); sizeAO(); renderer.shadowMap.needsUpdate = true; camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); if (sky) skyFollow(); if (S.walk && MESH) dayLight(0, true); if (useAO()) composer.render(); else renderer.render(scene, camera); var url = renderer.domElement.toDataURL('image/jpeg', 0.85); resize(); return url; }, loadSeconds: function () { return loadSeconds; }, present: function () { return { view: viewState(), apply: applyView, tour: tourStops, notes: notes, measure: mPts }; }, stairZoneDbg: function () { return stairZones.map(function (z) { return z.dbg; }); }, stairZones: function () { return stairZones.map(function (z) { return [z.min.x, z.min.y, z.min.z, z.max.x, z.max.y, z.max.z].map(function (v) { return +v.toFixed(2); }); }); }, stairSwaps: function () { return stairSwaps.length; }, dressZones: function () { return dressZoneList && dressZoneList.map(function (l) { return l.map(function (z) { return { name: z.name, poly: z.poly }; }); }); }, wardrobes: function () { return raisedWardrobes.map(function (w) { return { room: w.room, level: w.level, from: w.from, to: w.to, area: w.area }; }); }, interior: function () { return { suspended: suspendedCeilings, spots: spots, cove: coveGroup.children.map(function (c) { return c.count; }), finish: finishMeshes.map(function (f) { return f.kind; }) }; } };
+  if (/[?&]debug(&|$)/.test(location.search)) window.__walk = { audit: audit, looks: function () { var out = {}; scene.traverse(function (o) { var b = o.isMesh && o.userData.bk; if (!b) return; var l = lookOf(b), k = b.grp + '|' + (l ? l.name + '|' + (l.cls || '') : '-') + '|' + b.color + '|' + (b.opacity < 1 ? 'glass' : ''); out[k] = (out[k] || 0) + (o.geometry.index ? o.geometry.index.count / 3 : 0); }); return out; }, planSkipped: function () { return planSkipped; }, idless: function () { return idlessLog; }, idlessMap: function (i) { var m = idlessLog[i].map; if (!m) return null; var rows = []; for (var j = 0; j < m.nv; j += 3) { var s = ""; for (var k = 0; k < m.nu; k += 3) { var h = m.H[k * m.nv + j]; s += h > 0.9 ? "#" : h > 0.6 ? "B" : h > 0.3 ? "s" : h > 0.02 ? "." : " "; } rows.push(s); } return rows.join("|"); }, rugs: function () { return rugLog; }, planTry: function (pid) { var e = planSkippedF.filter(function (x) { return x.pid === pid; })[0]; if (!e) return "none"; try { var p = planLiving(e.F); return p ? { s: p.s, c: p.c, Ls: p.Ls, dF: p.dF } : null; } catch (err) { return String(err) + " " + err.stack; } }, planSkippedF: function () { return planSkippedF.map(function (e) { return { pid: e.pid, R: e.F.R, blocked: e.F.blocked.filter(function (b) { return !b.keep; }), kept: e.F.blocked.filter(function (b) { return b.keep; }).length, sides: e.F.sides.map(function (sd) { return { a0: sd.a0, a1: sd.a1, k: sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join("") }; }) }; }); }, planGeo: function () { return { under: underCut.size, fixed: planCuts && planCuts.fixed.length, geo: planLooseGeo.map(function (e) { return [e.g.attributes.position.count, e.removed, e.g.index === e.cut, !!e.orig]; }) }; }, plan: function () { return planRooms.map(function (p) { return { name: p.name, level: p.level, R: p.F.R, O: [p.F.O.x + CX, -p.F.O.z + CY], A: [p.F.A.x, -p.F.A.z], y: p.F.y, sides: p.F.sides.map(function (sd) { return sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join(""); }), loose: p.loose, blocked: p.F.blocked, bed: p.plan.s != null ? { s: p.plan.s, c: p.plan.c, W: p.plan.W, stands: p.plan.stands } : null, hidden: p.hidden.length }; }); }, dining: function () { return diningDbg; }, chairs: function () { return chairLog.map(function (c) { var e = c.G.matrix.elements, p = new THREE.Vector3(c.u, 0, c.v).applyMatrix4(c.G.matrix), d = new THREE.Vector3(c.fu, 0, c.fv).transformDirection(c.G.matrix); return { elem: c.G.userData.elem, kind: c.G.userData.kind, x: +p.x.toFixed(2), z: +p.z.toFixed(2), fx: +d.x.toFixed(2), fz: +d.z.toFixed(2) }; }); }, W: W, mask: function (x, z, li) { var Z = zoneUniforms(), cv = Z.zoneMask.value.image, N = cv.height, px = Math.floor((x - Z.zoneB.value.x) / Z.zoneB.value.z * N + li * N), pz = Math.floor((z - Z.zoneB.value.y) / Z.zoneB.value.z * N); var d = cv.getContext('2d').getImageData(px, pz, 1, 1).data; return [d[0], d[1], d[2]]; }, wash: function () { return washSpots; }, vanities: function () { return vanityLog; }, sanitary: function () { return sanitaryLog; }, sanitarySkip: function () { return sanitarySkip; }, kitchenFromLabel: function () { return kitchenFromLabel; }, kitchenSkipped: function () { return kitchenSkipped; }, kitchenFromEmpty: function () { return kitchenFromEmpty; }, aoPass: function () { return aoHalf; }, arrival: function () { var a = arrival(); return { dbg: arrDbg, p: [a.p.x, a.p.z], look: [a.look.x, a.look.z], gates: exteriorGates.map(function (g) { return { axis: g.side.axis, at: g.side.at, sign: g.side.sign, center: g.center, w: g.max - g.min }; }) }; }, contactMoved: function () { return contactMoved; }, washers: function () { return washCount; }, curtains: function () { return curtainLog; }, curtainProbe: function (px, py, lvl, ax, az) { return curtainProbe && curtainProbe(px, py, lvl, ax, az); }, roomInfo: function (px, py, lvl) { var L = D.levels.filter(function (l) { return l.id === lvl; })[0], rm = allRooms(L).filter(function (r) { return inPoly(px, py, r.poly); })[0], best = null, bd = 1e9; (L.notes || []).forEach(function (n) { var d = (n.x - px) * (n.x - px) + (n.y - py) * (n.y - py); if (d < bd) { bd = d; best = n; } }); return { room: rm ? rm.type + '/' + rm.name : null, label: best ? best.name + '/' + (best.nameAr || '') + ' @' + Math.sqrt(bd).toFixed(1) : null }; }, me: function (yaw) { if (yaw != null) { W.yaw = W.vy = yaw; } return { x: W.pos.x, z: W.pos.z, y: W.floor, yaw: W.yaw, eye: W.eye.y }; }, probeAt: function (eye, at, nx, ny) { camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); hit.setFromCamera(new THREE.Vector2(nx, ny), camera); hit.near = 0; hit.far = 80; var h = hit.intersectObjects(scene.children, true).filter(function (x) { return x.object.isMesh && x.object.visible; })[0]; if (!h) return null; var b = h.object.userData.bk, lk = b && lookOf(b), o = h.object, g = ''; while (o) { for (var k in meshGroups) if (meshGroups[k] === o) g = k; o = o.parent; } return { grp: g, look: lk ? lk.name : null, li: b ? b.look : null, rev: b ? b.color : null, col: h.object.material.color ? '#' + h.object.material.color.getHexString() : null, kind: h.object.material.userData && h.object.material.userData.kind, n: [h.face.normal.x, h.face.normal.y, h.face.normal.z].map(function (v) { return +v.toFixed(2); }), y: +h.point.y.toFixed(2), d: +h.distance.toFixed(2) }; }, stepAt: function (x, z, d) { return stepAt(x, z, d); }, wideAt: function (x, z, h, d) { return wideAt(x, z, h, d); }, unpack: function (b) { return unpackModel(b); }, blockedAt: blockedAt, floorAt: floorAt, solids: function () { return solids; }, doors: function () { return leafPivots; }, place: function (x, z) { return placeWalker(x, z); }, scene: scene, groups: meshGroups, cx: CX, cy: CY, orbit: function (x, y, h, r, th, ph) { goal.t.copy(P(x, y, h)); goal.r = r; goal.th = th; goal.ph = ph; }, frame: function (eye, at) { if (S.walk !== lastWalkL && meshReady) { lastWalkL = S.walk; applyNight(); } if (sky) sky.visible = S.walk; mirrorGroup.visible = S.walk; renderer.setSize(1200, 800, false); camera.aspect = 1.5; applyLens(); sizeAO(); renderer.shadowMap.needsUpdate = true; camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); if (sky) skyFollow(); if (S.walk && MESH) dayLight(0, true); if (useAO()) composer.render(); else renderer.render(scene, camera); var url = renderer.domElement.toDataURL('image/jpeg', 0.85); resize(); return url; }, loadSeconds: function () { return loadSeconds; }, present: function () { return { view: viewState(), apply: applyView, tour: tourStops, notes: notes, measure: mPts }; }, stairZoneDbg: function () { return stairZones.map(function (z) { return z.dbg; }); }, stairZones: function () { return stairZones.map(function (z) { return [z.min.x, z.min.y, z.min.z, z.max.x, z.max.y, z.max.z].map(function (v) { return +v.toFixed(2); }); }); }, stairSwaps: function () { return stairSwaps.length; }, dressZones: function () { return dressZoneList && dressZoneList.map(function (l) { return l.map(function (z) { return { name: z.name, poly: z.poly }; }); }); }, wardrobes: function () { return raisedWardrobes.map(function (w) { return { room: w.room, level: w.level, from: w.from, to: w.to, area: w.area }; }); }, interior: function () { return { suspended: suspendedCeilings, spots: spots, cove: coveGroup.children.map(function (c) { return c.count; }), finish: finishMeshes.map(function (f) { return f.kind; }) }; } };
   // Keys by their place on the keyboard (e.code), so WASD works on an Arabic layout too.
   var KEYCODE = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd', KeyQ: 'q', KeyE: 'e', ArrowUp: 'arrowup', ArrowDown: 'arrowdown', ArrowLeft: 'arrowleft', ArrowRight: 'arrowright' };
   function keyOf(e) { return KEYCODE[e.code] || (e.key || '').toLowerCase(); }
@@ -1670,7 +1776,9 @@
     var real = Math.min(clock.getDelta(), 0.4), dt = Math.min(real, 0.1);
     swingDoors(dt); updateExteriorGates(); nightLights(performance.now());
     [compLite, compAO].forEach(function (cmp) { if (cmp && cmp._fin) { var fu = cmp._fin.material.uniforms; fu.live.value = S.walk ? 1 : 0; fu.time.value = performance.now() / 1000; } });
-    if (S.walk) {
+    if (S.walk && introOn) droneFrame(real);
+    else if (S.walk && fly) flyFrame(real);
+    else if (S.walk) {
       walkFrame(real);
       camera.position.set(W.eye.x + Math.cos(W.vy) * W.bobX, W.eye.y + W.bobY, W.eye.z + Math.sin(W.vy) * W.bobX);
       camera.rotation.set(-W.vp, -W.vy, W.lean, 'YXZ');
@@ -1994,6 +2102,7 @@
       dressDoors();
       meshReady = true; mapLevel = -1; loadSeconds = +(performance.now() / 1000).toFixed(1); renderUI(); applyFinish(); dirtyShadow(); loadFurniturePilot();
       if (firstSpin && !S.walk) { S.auto = true; syncDock(); } // a slow turn on first open
+      showIntro();
       [meshGroups.leaf, doorDetail].forEach(function (g) { if (g) g.traverse(function (o) { if (o.isMesh) o.castShadow = false; }); }); // doors swing: no shadows to redraw
       // Outline edges (like Revit's "shaded with edges"), built after the first frame is on screen.
       // The facade's own corners read clearly (user, 2026-12-05: "I want to see the edge lines of the
