@@ -2903,7 +2903,7 @@
         '#include <common>', 'varying vec3 vFloorWorld;', 'uniform sampler2D floorMask;',
         'uniform vec4 floorBounds;', 'uniform sampler2D floorPorcelain;'
       ].join('\n')).replace('#include <map_fragment>', [
-        'float wetFloor = 0.0;',
+        'float wetFloor = 0.0;', 'float dryFloorRoughnessOffset = 0.0;',
         '#ifdef USE_MAP',
         'float level = 0.0;', levels,
         'vec2 plan = (vFloorWorld.xz - floorBounds.xy) / floorBounds.z;',
@@ -2915,10 +2915,11 @@
         'vec4 marbleColor = mapTexelToLinear(texture2D(map, vUv));',
         // Sample both outside the conditional to keep mip selection valid at room edges.
         'vec4 porcelainColor = sRGBToLinear(texture2D(floorPorcelain, vUv * 2.0));',
+        'dryFloorRoughnessOffset = (1.0 - marbleColor.g) * 0.08;',
         'diffuseColor *= mix(marbleColor, porcelainColor, wetFloor);',
         '#endif'
       ].join('\n')).replace('#include <roughnessmap_fragment>',
-        '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.32, wetFloor);');
+        '#include <roughnessmap_fragment>\nroughnessFactor = mix(clamp(roughnessFactor + dryFloorRoughnessOffset, 0.0, 1.0), ' + ROUGH.zoneFloor.toFixed(2) + ', wetFloor);');
     };
     mat.customProgramCacheKey = function () { return 'floor-room-mask'; };
   }
