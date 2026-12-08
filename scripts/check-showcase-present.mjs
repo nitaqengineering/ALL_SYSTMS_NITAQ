@@ -46,6 +46,20 @@ assert.ok(js.includes('function clearCorners(') && (js.match(/clearCorners\(/g) 
 assert.ok(/fillLight\.intensity = keyLight\.intensity \* \(0\.45 \+ 0\.4 \* o\)/.test(js), 'indoors the window light leads and the bounce is softer (0.45 since the 2026-12-08 realism pass)');
 // opening screen (2026-12-08): the drone view and "Enter the villa" flight, skipped for a shared view
 assert.ok(js.includes('function enterVilla()') && js.includes('function droneFrame(dt)') && js.includes("introDone = !!(Q0.get('at') || Q0.get('intro') === 'off')") && html.includes('id="intro"'), 'the link opens on the house with Enter the villa; ?at= and ?intro=off skip it');
+// GPT review (2026-12-08): the window light is really in the scene (a comment had swallowed its scene.add),
+// and leaving the opening screen any way (Esc, the model button, a jump) clears it and the fly-in
+{
+  const code = js.split('\n').map((l) => l.replace(/\/\/.*$/, '')).join('\n');
+  assert.ok(/var keyLight = new THREE\.DirectionalLight\([^)]*\);[^\n]*scene\.add\(keyLight\)/.test(code), 'the window light is added to the scene (not inside a comment)');
+  const cut = (a, b) => js.slice(js.indexOf(a), js.indexOf(b, js.indexOf(a)));
+  const el = (id) => box.els[id] || (box.els[id] = { id, hidden: false, disabled: false, cls: new Set(), classList: { add(c) { el(id).cls.add(c); }, remove(c) { el(id).cls.delete(c); } }, contains: (x) => x === box.els.iGo, blur() { box.document.activeElement = null; } });
+  const box = { els: {}, introOn: true, fly: { t: 1 }, setTimeout() {}, document: { activeElement: null } };
+  box.$ = el; box.document.activeElement = el('iGo'); el('intro');
+  vm.runInNewContext(cut('  function hideIntro()', '  function enterVilla()') + cut('  function endArrival()', '\n') + '\nendArrival();', box);
+  assert.ok(box.introOn === false && box.fly === null && box.els.iGo.disabled && box.els.iAlt.disabled && box.document.activeElement === null && !box.els.app.cls.has('introing'), 'ending the arrival hides the screen, stops the flight, disables its buttons and frees the focus');
+  assert.ok(/function placeWalker\(x, z\) \{\r?\n    endArrival\(\);/.test(js) && /\} else \{\r?\n      endArrival\(\);/.test(js), 'every jump of the walker and leaving walk mode (Esc too) end the opening screen and the fly-in');
+  assert.ok(js.includes('if (!calm) drone.th') && js.includes('if (!calm) fly = {'), 'reduced motion: no orbit, no flight');
+}
 // shortcomings after the realism pass (2026-12-05): brass shoes on the dining chair, metals stay bright, AO on by default on a desktop
 assert.ok(/legs4\(.*sabot='metal', sabot_h=\.065\)/.test(readFileSync('tools/revit/build-furniture-library.py', 'utf8')), 'the dining chair stands on 6.5 cm brass shoes, as on board 02');
 assert.ok(js.includes('m2.metalness > 0.5 ? Math.max(k, 0.85) : k'), 'brass and chrome keep their reflections indoors');

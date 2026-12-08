@@ -127,7 +127,8 @@
   // Indoors the sun is blocked by the roof, so without it every surface gets the same even light
   // and furniture reads flat; with it each face of a piece is lit differently (form, depth), at no
   // cost and with no noise. Walk mode, daytime only.
-  var keyLight = new THREE.DirectionalLight(0xFFEBD4, 0); // a warm afternoon window (was 0xFFF4E6) keyLight.position.set(-0.55, 1, 0.35); scene.add(keyLight);
+  // a warm afternoon window (was 0xFFF4E6). Keep the comment on its own line: in 0d7cd50 it swallowed the add
+  var keyLight = new THREE.DirectionalLight(0xFFEBD4, 0); keyLight.position.set(-0.55, 1, 0.35); scene.add(keyLight);
   // Its counterpart from the opposite side, nearly as strong and as warm: light bounced round a room
   // reaches every wall, so all the walls of a room read as one paint, only a touch apart.
   var fillLight = new THREE.DirectionalLight(0xFFE4C8, 0); fillLight.position.set(0.45, 0.8, -0.55); scene.add(fillLight);
@@ -651,6 +652,7 @@
     return n >= 3;
   }
   function placeWalker(x, z) {
+    endArrival(); // a jump elsewhere ends the fly-in (else the camera lands at the old spot, then snaps)
     var base = levelFloor();
     if (outsideGround && !containsPlot(x, z)) base = outsideGround.position.y;
     // Try the spot itself, then rings around it, so a jump never lands inside a wall.
@@ -921,6 +923,7 @@
       var p = startPoint(); placeWalker(p.x, p.z);
       W.yaw = openView(); W.pitch = 0.05; W.keys = {}; W.vy = W.yaw; W.vp = W.pitch; W.vel.set(0, 0, 0);
     } else {
+      endArrival(); // Esc, the model button or a scene leave the opening screen and any fly-in with walking
       walkMarker.visible = false; W.joy = [0, 0];
     }
     syncDock();
@@ -955,7 +958,7 @@
     if (exterior) placeWalker(w.x, w.z);
     else {
       W.floor = v.eye[2] - EYE; W.target = null;
-      W.pos.set(w.x, W.floor, w.z); W.eye.set(w.x, v.eye[2], w.z);
+      endArrival(); W.pos.set(w.x, W.floor, w.z); W.eye.set(w.x, v.eye[2], w.z);
     }
     W.yaw = Math.atan2(v.dir[0], v.dir[1]);
     W.pitch = -Math.asin(Math.max(-1, Math.min(1, v.dir[2])));
@@ -1015,6 +1018,8 @@
     var q = new THREE.Vector3(c.x + dx * at, 0, c.z + dz * at);
     return { p: isFinite(q.x) && isFinite(q.z) ? q : from, look: c };
   }
+  var calm = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); // no orbit, no flight
+  function endArrival() { fly = null; if (introOn) hideIntro(); }
   function groundLevel() {
     var g = D.levels.findIndex(function (l) { return l.elevation >= -0.5; });
     if (g >= 0 && g !== S.level) { S.level = g; S.sel = null; renderUI(); }
@@ -1026,12 +1031,13 @@
     if (!S.walk) return;
     introOn = true; S.auto = false; firstSpin = false;
     $('app').classList.add('introing'); $('intro').hidden = false;
+    $('iGo').disabled = $('iAlt').disabled = false; $('iGo').focus({ preventScroll: true }); // keyboard users land on the main choice
     var hb = houseBox(), hs = hb.getSize(new THREE.Vector3()), c = hb.getCenter(new THREE.Vector3()), a = arrival();
     drone = { c: c, r: Math.max(hs.x, hs.z) + 18, h: hb.min.y + 13, look: hb.min.y + 3.5,
       th: Math.atan2(a.p.x - c.x, a.p.z - c.z) + 0.5 }; // starts a little to one side of the gate's view
   }
   function droneFrame(dt) {
-    drone.th += dt * 0.045;
+    if (!calm) drone.th += dt * 0.045;
     var tall = Math.max(1, 1.3 / camera.aspect), r = drone.r * Math.pow(tall, 0.4); // a phone stands a little further back
     camera.position.set(drone.c.x + Math.sin(drone.th) * r, drone.h, drone.c.z + Math.cos(drone.th) * r);
     camera.lookAt(drone.c.x, drone.look - (tall - 1) * 3, drone.c.z); // and looks lower: the house sits above the title
@@ -1039,6 +1045,8 @@
   function hideIntro() {
     var el = $('intro'); if (el.hidden) return;
     introOn = false;
+    $('iGo').disabled = $('iAlt').disabled = true; // no second trip while it fades
+    if (el.contains(document.activeElement)) document.activeElement.blur(); // focus is not left on a hidden button
     $('app').classList.remove('introing'); el.classList.add('out');
     setTimeout(function () { el.hidden = true; el.classList.remove('out'); }, 650);
   }
@@ -1053,7 +1061,7 @@
     W.vel.set(0, 0, 0); W.keys = {}; W.joy = [0, 0]; W.target = null; lastRoom = null;
     var o = new THREE.Object3D(); o.rotation.set(-W.vp, -W.vy, 0, 'YXZ');
     var to = W.eye.clone(), mid = from.p.clone().lerp(to, 0.6); mid.y = Math.max(to.y + 3, (from.p.y + to.y) * 0.6);
-    fly = { t: 0, dur: 3.6, from: from, to: { p: to, q: o.quaternion.clone() }, mid: mid };
+    if (!calm) fly = { t: 0, dur: 3.6, from: from, to: { p: to, q: o.quaternion.clone() }, mid: mid }; // reduced motion: straight there
   }
   function flyFrame(dt) { // a quadratic arc down to the gate, the view turning to the house as it lands
     fly.t += dt;
@@ -8724,7 +8732,7 @@
       if (!S.walk) return false;
       applyLevel();
       W.lift = Math.max(0.4 - EYE, Math.min(40, n[6] || 0)); W.crouch = false;
-      W.floor = n[3]; W.target = null; W.pos.set(n[1], n[3], n[2]); W.eye.set(n[1], n[3] + EYE + W.lift, n[2]);
+      endArrival(); W.floor = n[3]; W.target = null; W.pos.set(n[1], n[3], n[2]); W.eye.set(n[1], n[3] + EYE + W.lift, n[2]);
       W.yaw = W.vy = n[4]; W.pitch = W.vp = n[5]; W.vel.set(0, 0, 0); lastRoom = null;
     } else {
       if (S.walk) setWalk(false);
