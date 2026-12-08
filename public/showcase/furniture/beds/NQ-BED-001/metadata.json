@@ -9,7 +9,7 @@
   "catalogueV2": "NQ-FUR-020",
   "dimensionsM": [
     2.1,
-    2.2,
+    2.215,
     1.15
   ],
   "dimensionOrder": "width,depth,height",
@@ -38,12 +38,12 @@
   },
   "lod": {
     "model.glb": {
-      "triangles": 14268,
-      "bytes": 308872
+      "triangles": 13948,
+      "bytes": 298524
     },
     "lod1.glb": {
-      "triangles": 4440,
-      "bytes": 112084
+      "triangles": 4540,
+      "bytes": 111316
     }
   },
   "units": "m",

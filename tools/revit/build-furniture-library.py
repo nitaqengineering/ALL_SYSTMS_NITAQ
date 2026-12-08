@@ -720,18 +720,41 @@ def slab(m, role, outline, z0, z1):
         idx.extend((c0, c0 + 1, c0 + 2, c0, c0 + 2, c0 + 3))
 
 
+def draped_bedding(m, role, width, start, foot, top, fold, offset=0):
+    """A continuous fabric surface over the mattress, with a gently uneven hem."""
+    over = .055
+    span = width / 2 + .01
+    samples = 14 if m.q is LOD[0] else 8
+    xs = [-span - over, -span - .035, -span - .015] + linspace(-span, span, samples) + [span + .015, span + .035, span + over]
+    zs = sorted(set(linspace(start, foot, samples) +
+                    [min(start + .07, foot), min(start + .13, foot), min(start + .21, foot),
+                     foot + .015, foot + .035, foot + over]))
+
+    def height(x, z):
+        hem = max(0, abs(x) - span, z - foot) / over
+        wave = .009 * sin(x * 21 + z * 4) * (.25 + .75 * hem)
+        turn = .022 * 2.71828 ** (-((z - start - .13) / .065) ** 2) if fold else 0
+        return top + .029 + offset + turn + wave - .16 * hem ** 2
+
+    pts, normals, indices = m.parts[role]
+    first = len(pts) // 3
+    for j, z in enumerate(zs):
+        for i, x in enumerate(xs):
+            pts.extend((x, height(x, z), z))
+            dx = (height(x + .001, z) - height(x - .001, z)) / .002
+            dz = (height(x, z + .001) - height(x, z - .001)) / .002
+            norm = sqrt(1 + dx * dx + dz * dz)
+            normals.extend((-dx / norm, 1 / norm, -dz / norm))
+            if i and j:
+                d = first + j * len(xs) + i
+                a = d - len(xs) - 1
+                indices.extend((a, d - 1, a + 1, a + 1, d - 1, d))
+
+
 def bedding(m, W, D, mz, top, duvet_frac=.74, pillows=2, sheet='linen', duvet='linen', throw='cushion', throw_frac=.62):
-    """Mattress, a duvet draped over the sides and the foot in one soft piece (no slab edges), a turned-down fold,
-    a throw lying across the foot and hanging over it, and pillows: mz = mattress start (head end), top = mattress top."""
     m.box(sheet, (0, top - .11, mz + (D - mz) / 2 - .01), (W, .22, D - mz - .02), .05, small='mid')
-    dl = (D - mz) * duvet_frac
-    z0, z1 = D - dl, D + .03                                      # duvet from below the pillows past the foot
-    hang = .26                                                    # how far it falls over the mattress sides
-    m.box(duvet, (0, top + .045 - (hang + .045) / 2, (z0 + z1) / 2), (W + .06, hang + .045, z1 - z0), .045, puff=.014, puff_faces=(1,), small='mid')
-    m.box(duvet, (0, top + .07, z0 + .11), (W + .065, .07, .22), .035, puff=.01, small='mid')         # turned-down fold
-    tl = (D - mz) * throw_frac                                    # the boards' taupe throw over the white duvet, from the foot up
-    tz = D + .035 - tl / 2
-    m.box(throw, (0, top + .062 - (hang - .04 + .02) / 2, tz), (W + .1, hang - .04 + .02, tl), .03, puff=.006, puff_faces=(1,), small='mid')
+    draped_bedding(m, duvet, W, D - (D - mz) * duvet_frac, D, top, True)
+    draped_bedding(m, throw, W, D - (D - mz) * throw_frac, D, top, False, .009)
     pw = (W - .12) / pillows
     for k in range(pillows):
         m.box(sheet, (-W / 2 + .06 + pw * (k + .5), top + .11, mz + .2), (pw - .05, .17, .4), .07, pitch=.25, puff=.02, puff_faces=(1,), small='mid')
@@ -780,9 +803,6 @@ def bed004(m):  # single bed: honey oak frame on slim tapered legs, linen headbo
     m.box('wood', (0, .33, D - .02), (W, .14, .04), .008, small=True)
     m.box('wood', (0, .26, D / 2), (W - .08, .02, D - .08), .004, small=True)
     bedding(m, MW, D - .03, .07, .53, pillows=1, throw='accent', throw_frac=.36)
-    m.box('accent', (0, .62, D - .32), (MW + .07, .025, .48), .012, small='mid')
-    for s in (-1, 1):
-        m.box('accent', (s * (MW / 2 + .035), .52, D - .32), (.02, .2, .48), .008, small=True)
     m.box('wood', (0, .3 + (H - .3) / 2, .025), (W, H - .3, .05), .01, small=True)
     m.box('upholstery', (0, .3 + (H - .3) / 2 + .01, .055), (W - .08, H - .3 - .08, .02), .01, puff=.006, puff_faces=(2,), small='mid')
     return [W, D, H], [MW, D]

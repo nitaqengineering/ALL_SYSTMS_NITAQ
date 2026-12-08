@@ -38,12 +38,12 @@
   },
   "lod": {
     "model.glb": {
-      "triangles": 3968,
-      "bytes": 91520
+      "triangles": 3648,
+      "bytes": 81180
     },
     "lod1.glb": {
-      "triangles": 1592,
-      "bytes": 43548
+      "triangles": 1692,
+      "bytes": 42800
     }
   },
   "units": "m",

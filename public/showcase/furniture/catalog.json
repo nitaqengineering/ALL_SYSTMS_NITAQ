@@ -1023,11 +1023,11 @@
     "lod1": "beds/NQ-BED-001/lod1.glb",
     "bounds": [
       2.1,
-      2.2,
+      2.215,
       1.15
     ],
-    "bytes": 308872,
-    "triangles": 14268,
+    "bytes": 298524,
+    "triangles": 13948,
     "materialSlots": [
       "cushion",
       "linen",
@@ -1077,8 +1077,8 @@
       2.2,
       1.0
     ],
-    "bytes": 155976,
-    "triangles": 7212,
+    "bytes": 145644,
+    "triangles": 6892,
     "materialSlots": [
       "cushion",
       "linen",
@@ -1128,8 +1128,8 @@
       2.22,
       1.05
     ],
-    "bytes": 91520,
-    "triangles": 3968,
+    "bytes": 81180,
+    "triangles": 3648,
     "materialSlots": [
       "cushion",
       "linen",
@@ -1175,12 +1175,12 @@
     "file": "beds/NQ-BED-004/model.glb",
     "lod1": "beds/NQ-BED-004/lod1.glb",
     "bounds": [
-      1.05,
-      2.105,
+      1.08,
+      2.125,
       0.95
     ],
-    "bytes": 141536,
-    "triangles": 5972,
+    "bytes": 108920,
+    "triangles": 4680,
     "materialSlots": [
       "accent",
       "linen",

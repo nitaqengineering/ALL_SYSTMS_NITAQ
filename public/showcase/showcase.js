@@ -2240,7 +2240,7 @@
   }
   // Four independently cut slabs at the existing texture size and 120 cm module.
   function floorMarble(c, n, r) {
-    drawFloorSlabs(c, n, r, '#ECE8E2', 5, '104,100,98', 1.3, 1.6); // was #E2DED8, veins 1.95 / 2.3: busy and muddy (material review with Codex and Gemini references, 2026-12-06)
+    drawFloorSlabs(c, n, r, '#ECE8E2', 5, '104,100,98', 1.48, 1.6); // keep the fine veins readable under window light
   }
   function drawFloorSlabs(c, n, r, base, count, veinColor, contrast, width) {
     var tile = n / 2;
@@ -5392,9 +5392,9 @@
     for (var i = 0; i < 46; i++) { (function (gx, gy, rad, dark, a) {
       wrap(function (ox, oy) { var g = c.createRadialGradient(gx + ox, gy + oy, 0, gx + ox, gy + oy, rad);
         g.addColorStop(0, dark ? 'rgba(122,104,86,' + a + ')' : 'rgba(255,255,255,' + (a * 1.4) + ')'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(gx + ox - rad, gy + oy - rad, rad * 2, rad * 2); });
-    })(r() * n, r() * n, n * (0.08 + r() * 0.22), r() < 0.45, 0.007 + r() * 0.011); }
+    })(r() * n, r() * n, n * (0.08 + r() * 0.22), r() < 0.45, 0.004 + r() * 0.007); }
     for (i = 0; i < 240; i++) { (function (x, y, len, ang, w, dark) { // the brush: short arcs in every direction
-      wrap(function (ox, oy) { c.strokeStyle = dark ? 'rgba(110,95,80,.014)' : 'rgba(255,255,255,.03)'; c.lineWidth = w; c.beginPath();
+      wrap(function (ox, oy) { c.strokeStyle = dark ? 'rgba(110,95,80,.009)' : 'rgba(255,255,255,.018)'; c.lineWidth = w; c.beginPath();
         c.arc(x + ox, y + oy, len, ang, ang + 0.9); c.stroke(); });
     })(r() * n, r() * n, n * (0.04 + r() * 0.1), r() * Math.PI * 2, 4 + r() * 10, r() < 0.5); }
     for (i = 0; i < 16000; i++) { c.fillStyle = 'rgba(' + (r() < 0.5 ? '0,0,0,.018' : '255,255,255,.04') + ')'; c.fillRect(r() * n, r() * n, 1.4, 1.4); }
@@ -6583,16 +6583,42 @@
       return m2;
     }
     G.userData.headSide = head;
-    var baseH = 0.32, mTop = baseH + 0.24, uph = mt.bedUph || mt.boucle, accI = (bedSeq++) % 3, acc = mt.pilRust ? [mt.pilRust, mt.pilOlive, mt.accNavy][accI] : mt.throwKnit, run = mt.runR ? [mt.runR, mt.runO, mt.runN][accI] : mt.throwKnit;
+    var baseH = 0.32, mTop = baseH + 0.24, uph = mt.bedUph || mt.boucle, accI = (bedSeq++) % 3, acc = mt.pilRust ? [mt.pilRust, mt.pilOlive, mt.accNavy][accI] : mt.throwKnit;
     put(body, rboxGeo(wAxisU ? W - 0.1 : L - 0.2, 0.04, wAxisU ? L - 0.2 : W - 0.1, 0.01), mt.walnut || mt.plinth, at(W / 2, L / 2)[0], 0.02, at(W / 2, L / 2)[1]);
     bx(W + 0.16, baseH, L + 0.04, W / 2, 0.04 + baseH / 2, L / 2 + 0.06, uph, 0, 0.13); // rounded upholstered base
     bx(W - 0.02, 0.2, L - 0.16, W / 2, baseH + 0.04 + 0.1, 0.14 + (L - 0.16) / 2, mt.linen, 0, 0.06); // on the base's top at 0.36 (was sunk 4 cm)
-    var duvL = (L - 0.16) * 0.74, dz = L - 0.02 - duvL / 2;
-    bx(W + 0.06, 0.06, duvL, W / 2, mTop + 0.03, dz, mt.cushion, 0, 0.03);
-    [-1, 1].forEach(function (sd) { bx(0.025, 0.24, duvL, W / 2 + sd * (W / 2 + 0.04), mTop - 0.09, dz, mt.cushion, 0, 0.012); }); // duvet drop
-    bx(W + 0.07, 0.08, 0.22, W / 2, mTop + 0.06, L - 0.02 - duvL + 0.11, mt.cushion, 0, 0.04); // turned-down fold
-    bx(W + 0.2, 0.035, 0.55, W / 2, mTop + 0.08, L - 0.45, run, 0, 0.017); // bed runner in the room's accent
-    [-1, 1].forEach(function (sd) { bx(0.03, 0.32, 0.55, W / 2 + sd * (W / 2 + 0.11), mTop - 0.08, L - 0.45, run, 0, 0.014); });
+    // A single sheet wraps over the sides and foot. Extra samples at the
+    // bends keep the mattress edge rounded without increasing texture size.
+    var coverStart = L - 0.02 - (L - 0.16) * 0.74;
+    var coverWidth = W + 0.05, coverLength = L - coverStart;
+    var across = [-0.085, -0.065, -0.035, 0];
+    for (var c = 1; c <= 12; c++) across.push(coverWidth * c / 12);
+    across.push(coverWidth + 0.035, coverWidth + 0.065, coverWidth + 0.085);
+    var alongCover = [];
+    for (var row = 0; row <= 12; row++) alongCover.push(coverLength * row / 12);
+    alongCover.push(coverLength + 0.035, coverLength + 0.065, coverLength + 0.085);
+    var coverPositions = [], coverIndices = [], columns = across.length;
+    alongCover.forEach(function (z, j) {
+      across.forEach(function (x, i) {
+        var u = x / coverWidth, v = z / coverLength;
+        var overhang = Math.max(0, -x, x - coverWidth, z - coverLength) / 0.085;
+        var fold = 0.019 * Math.exp(-Math.pow((z - 0.13) / 0.064, 2));
+        var ripple = 0.009 * Math.sin(u * 19 + v * 3) * (0.25 + 0.75 * overhang);
+        var point = at(x - 0.025, coverStart + z);
+        coverPositions.push(point[0], mTop + 0.027 + fold + ripple - 0.17 * overhang * overhang, point[1]);
+        if (!i || !j) return;
+        var d = j * columns + i, a = d - columns - 1, b = a + 1, c = d - 1;
+        if (head === 0 || head === 3) coverIndices.push(a, b, c, b, d, c);
+        else coverIndices.push(a, c, b, b, c, d);
+      });
+    });
+    var coverGeometry = new THREE.BufferGeometry();
+    coverGeometry.setAttribute('position', new THREE.Float32BufferAttribute(coverPositions, 3));
+    coverGeometry.setIndex(coverIndices);
+    coverGeometry.computeVertexNormals();
+    var cover = new THREE.Mesh(coverGeometry, mt.cushion);
+    cover.castShadow = cover.receiveShadow = true;
+    body.add(cover);
     var np = W > 1.3 ? 2 : 1, pw = (W - 0.1) / np;
     for (var k = 0; k < np; k++) bx(pw - 0.03, 0.5, 0.16, 0.05 + pw * (k + 0.5), mTop + 0.24, 0.13, uph, 0.18, 0.07); // euro shams against the headboard
     for (k = 0; k < np; k++) bx(pw - 0.06, 0.13, 0.4, 0.05 + pw * (k + 0.5), mTop + 0.1, 0.42, mt.linen, 0.08, 0.06); // sleeping pillows lying on the mattress (were standing up)
@@ -8319,7 +8345,9 @@
           return Promise.all(keys.map(function (key) {
             var asset = book[key];
             return new Promise(function (resolve, reject) {
-              loader.load(new URL((PILOT_LOD1 && asset.lod1) || asset.file, pilotDir).href, resolve, undefined, reject);
+              var modelUrl = new URL((PILOT_LOD1 && asset.lod1) || asset.file, pilotDir);
+              if (asset.bytes) modelUrl.searchParams.set('v', asset.bytes);
+              loader.load(modelUrl.href, resolve, undefined, reject);
             }).then(function (gltf) {
               placePilotModel(gltf, mat, asset, requested[key]);
               pilot.files[key] = asset.bytes;

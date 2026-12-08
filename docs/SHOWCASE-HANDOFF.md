@@ -828,3 +828,12 @@ After the "Rivermere" reel: pick a tower, then "Step inside".
   ground slabs can hold the whole site's paving).
 - "استكشف المجسم" = mode(false). Checked: 4006 lands at the gold main door, 4067 full facade,
   116 in its narrow front yard (the curved bay reads close). Debug: __walk.arrival().
+
+## Material and bedding refinement (2026-12-08)
+
+Combined with the current daylight, dusk, opening sequence and soft shadows.
+- Floor marble keeps the light base and 120 cm module, with vein contrast 1.48 instead of 1.3.
+- Plaster clouds and brush marks are quieter at the same texture resolution.
+- Procedural beds and four catalog beds now use continuous draped bedding with a turned fold. The
+  regenerated desktop and mobile assets are smaller. Catalog model requests use the asset size as a cache version.
+- Visual comparison and in-view audit remain pending unless recorded separately.
