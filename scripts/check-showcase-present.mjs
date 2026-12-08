@@ -60,6 +60,8 @@ assert.ok(js.includes('function enterVilla()') && js.includes('function droneFra
   assert.ok(/function placeWalker\(x, z\) \{\r?\n    endArrival\(\);/.test(js) && /\} else \{\r?\n      endArrival\(\);/.test(js), 'every jump of the walker and leaving walk mode (Esc too) end the opening screen and the fly-in');
   assert.ok(js.includes('if (!calm) drone.th') && js.includes('if (!calm) fly = {'), 'reduced motion: no orbit, no flight');
 }
+// softer shadows (user, 2026-12-08: "the shadows are too dark"): AO capped at 40 %, radius 0.5, lighter contact core
+assert.ok(js.includes('strength: { value: 0.85 }') && js.includes('min(0.4, oc * strength)') && js.includes('sa.kernelRadius = 0.5;') && js.includes("c.globalAlpha = 0.3;"), 'shadows in corners and under furniture stay light, no dark smudges round armchairs');
 // shortcomings after the realism pass (2026-12-05): brass shoes on the dining chair, metals stay bright, AO on by default on a desktop
 assert.ok(/legs4\(.*sabot='metal', sabot_h=\.065\)/.test(readFileSync('tools/revit/build-furniture-library.py', 'utf8')), 'the dining chair stands on 6.5 cm brass shoes, as on board 02');
 assert.ok(js.includes('m2.metalness > 0.5 ? Math.max(k, 0.85) : k'), 'brass and chrome keep their reflections indoors');

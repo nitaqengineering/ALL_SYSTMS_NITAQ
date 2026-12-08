@@ -735,13 +735,13 @@
   // (on by default, turned off automatically on slow devices) removes the AO step.
   var compLite = null, compAO = null, aoHalf = null;
   var AO_MIX = {
-    uniforms: { tDiffuse: { value: null }, tAO: { value: null }, strength: { value: 1.35 } },
+    uniforms: { tDiffuse: { value: null }, tAO: { value: null }, strength: { value: 0.85 } }, // was 1.35: the user found the shadows too dark (2026-12-08)
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'uniform sampler2D tDiffuse; uniform sampler2D tAO; uniform float strength; varying vec2 vUv;\nvoid main() { vec4 c = texture2D(tDiffuse, vUv); float ao = texture2D(tAO, vUv).r; float oc = max(0.0, (1.0 - ao) - 0.07) / 0.93; gl_FragColor = vec4(c.rgb * (1.0 - min(0.75, oc * strength)), c.a); }'
+    fragmentShader: 'uniform sampler2D tDiffuse; uniform sampler2D tAO; uniform float strength; varying vec2 vUv;\nvoid main() { vec4 c = texture2D(tDiffuse, vUv); float ao = texture2D(tAO, vUv).r; float oc = max(0.0, (1.0 - ao) - 0.12) / 0.88; gl_FragColor = vec4(c.rgb * (1.0 - min(0.4, oc * strength)), c.a); }'
   };
   function halfAOPass() {
     var sa = new THREE.SSAOPass(scene, camera, 2, 2);
-    sa.kernelRadius = 0.7; sa.minDistance = 0.00008; sa.maxDistance = 0.006; // was 0.5: corners and wall feet now darken too (0.85 left a dark halo over sofa backs) (realism pass 2026-12-08) // depth over 160 m: 1.3 cm to 1 m; smaller steps are ignored, so flat floors stay clean
+    sa.kernelRadius = 0.5; sa.minDistance = 0.00008; sa.maxDistance = 0.006; // 0.7 in the realism pass left dark smudges round armchairs and in wall corners; back to 0.5 (user, 2026-12-08) // depth over 160 m: 1.3 cm to 1 m; smaller steps are ignored, so flat floors stay clean
     sa.normalMaterial.flatShading = true; sa.normalMaterial.needsUpdate = true;
     var dt = new THREE.DepthTexture(); dt.type = renderer.capabilities.isWebGL2 ? THREE.UnsignedIntType : THREE.UnsignedShortType; // 16-bit depth blotches flat floors
     sa.normalRenderTarget.depthTexture = dt; sa.ssaoMaterial.uniforms.tDepth.value = dt; // depth from the normals pass: no beauty pass
@@ -3713,7 +3713,7 @@
     if (contactTex) return contactTex;
     var n = 128, cv = document.createElement('canvas'); cv.width = cv.height = n; var c = cv.getContext('2d');
     c.filter = 'blur(10px)'; c.fillStyle = '#000'; c.fillRect(n * 0.2, n * 0.2, n * 0.6, n * 0.6);
-    c.filter = 'blur(4px)'; c.globalAlpha = 0.55; c.fillRect(n * 0.27, n * 0.27, n * 0.46, n * 0.46); c.globalAlpha = 1; c.filter = 'none'; // a tight core: grounded, not floating
+    c.filter = 'blur(4px)'; c.globalAlpha = 0.3; c.fillRect(n * 0.27, n * 0.27, n * 0.46, n * 0.46); c.globalAlpha = 1; c.filter = 'none'; // a tight core: grounded, not floating
     contactTex = new THREE.CanvasTexture(cv); return contactTex;
   }
   function buildContactShadows() {
@@ -3759,7 +3759,7 @@
       var h = fr.intersectObjects(floorsF, false)[0];
       if (h && h.point.y > fp.y - 0.15 && Math.abs(h.point.y + 0.012 - fp.y) > 0.02) { /* up onto the floor, or down at most 15 cm (a platform that is not floor keeps it) */ contactMoved.push([+fp.x.toFixed(2), +fp.y.toFixed(2), +fp.z.toFixed(2), +h.point.y.toFixed(2)]); fp.y = h.point.y + 0.012; m.compose(fp, fq, fs); }
     });
-    var mat = new THREE.MeshBasicMaterial({ color: 0x000000, map: contactTexture(), transparent: true, opacity: 0.7, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, clippingPlanes: [cutPlane] });
+    var mat = new THREE.MeshBasicMaterial({ color: 0x000000, map: contactTexture(), transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, clippingPlanes: [cutPlane] });
     var im = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mat, items.length);
     items.forEach(function (m, i) { im.setMatrixAt(i, m); });
     im.renderOrder = 1; realGroup.add(im);
