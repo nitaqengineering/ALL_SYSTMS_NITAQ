@@ -10,7 +10,7 @@
   }
 
   var STR = {
-    ar: { k: 'عرض تفاعلي', sample: 'نموذج تجريبي', night: 'ليل', day: 'نهار', lang: 'EN',
+    ar: { k: 'عرض تفاعلي', sample: 'نموذج تجريبي', night: 'مغرب', day: 'نهار', lang: 'EN',
       rotate: 'دوران', walk: 'تجوّل', doll: 'مجسّم', plan: 'مسقط', walls: 'جدران كاملة', reset: 'إعادة', furn: 'الفرش',
       photo: 'تصدير صورة', photoSize: 'دقة الصورة · الضلع الأطول', photoRender: 'جهّز الصورة', photoSave: 'تنزيل PNG',
       photoClose: 'إغلاق', photoBusy: 'جاري تجهيز الرندر…', photoPreview: 'معاينة الصورة المصدّرة',
@@ -28,7 +28,7 @@
       hint: 'اسحب للدوران · العجلة للتقريب · اضغط على فراغ للتركيز',
       walkHint: 'WASD للمشي · Q/E لفوق ولتحت · Shift للجري · C للانحناء · M للخريطة', steps: 'أصوات الخطوات', mapN: 'ش', lockOn: 'الماوس للنظر · Esc للخروج', inRoom: 'أنت في', share: 'مشاركة', hintT: 'اسحب للدوران · صباعين للتقريب والتحريك · اضغط مرتين للرجوع', walkHintT: 'الدائرة للمشي · اسحب للنظر حولك · صباعين للتقريب', blocked: 'الطريق مقفول من هنا', farTap: 'اقترب أكثر واضغط على الأرض', eyeH: 'ارتفاع النظر', lens: 'العدسة', pace: 'سرعة المشي', bob: 'حركة طبيعية للرأس', ao: 'ظلال واقعية (جودة عالية)', mUnit: 'م', mm: 'مم', ms: 'م/ث',
       foot: 'المجسّم للتوضيح فقط. المساحات والأبعاد المعتمدة هي الواردة في المخططات الموقّعة.' },
-    en: { k: 'Interactive viewing', sample: 'Sample model', night: 'Night', day: 'Day', lang: 'ع',
+    en: { k: 'Interactive viewing', sample: 'Sample model', night: 'Dusk', day: 'Day', lang: 'ع',
       rotate: 'Rotate', walk: 'Walk', doll: 'Dollhouse', plan: 'Floor plan', walls: 'Full walls', reset: 'Reset', furn: 'Furniture',
       photo: 'Export image', photoSize: 'Image resolution · longest side', photoRender: 'Render image', photoSave: 'Download PNG',
       photoClose: 'Close', photoBusy: 'Rendering image…', photoPreview: 'Exported image preview',
@@ -127,10 +127,10 @@
   // Indoors the sun is blocked by the roof, so without it every surface gets the same even light
   // and furniture reads flat; with it each face of a piece is lit differently (form, depth), at no
   // cost and with no noise. Walk mode, daytime only.
-  var keyLight = new THREE.DirectionalLight(0xFFF4E6, 0); keyLight.position.set(-0.55, 1, 0.35); scene.add(keyLight);
+  var keyLight = new THREE.DirectionalLight(0xFFEBD4, 0); // a warm afternoon window (was 0xFFF4E6) keyLight.position.set(-0.55, 1, 0.35); scene.add(keyLight);
   // Its counterpart from the opposite side, nearly as strong and as warm: light bounced round a room
   // reaches every wall, so all the walls of a room read as one paint, only a touch apart.
-  var fillLight = new THREE.DirectionalLight(0xFFF1E2, 0); fillLight.position.set(0.45, 0.8, -0.55); scene.add(fillLight);
+  var fillLight = new THREE.DirectionalLight(0xFFE4C8, 0); fillLight.position.set(0.45, 0.8, -0.55); scene.add(fillLight);
   // Outdoors, the sky opposite the sun: the facades in shade are lit by it, more from above and
   // from the open side than from the ground, so each shaded face, ledge and return reads apart
   // instead of one flat grey (user, 2026-12-05). No shadows; walk mode, daytime, outdoors only.
@@ -410,16 +410,18 @@
     if (outT <= 0 || snap) { outT = 0.25; outGoal = meshReady && openSkyAbove() ? 1 : 0; }
     outAmt = snap ? outGoal : outAmt + (outGoal - outAmt) * (1 - Math.exp(-dt * 1.8));
     var o = outAmt;
-    renderer.toneMappingExposure = 0.72 + (0.5 - 0.72) * o;
+    renderer.toneMappingExposure = 0.7 + (0.5 - 0.7) * o; // indoors a touch lower (was 0.72): whites stay white, not glare (realism pass, 2026-12-08)
     // the window light leads and the bounce from the far side is softer (0.62 of it, was 0.85): a
     // cushion's top, front and side now read apart, as in the board renders (user, 2026-12-05: more
     // realistic light), while two walls of a room stay close enough to read as one paint
-    keyLight.intensity = 0.56 + (0.12 - 0.56) * o; fillLight.intensity = keyLight.intensity * (0.62 + 0.23 * o);
+    // the bounce from the far side is 0.45 of the window light (was 0.62): each face of a piece and
+    // each wall of a room reads apart, like a photographed interior (realism pass, user 2026-12-08)
+    keyLight.intensity = 0.6 + (0.12 - 0.6) * o; fillLight.intensity = keyLight.intensity * (0.45 + 0.4 * o);
     // Under a roof the sun only reaches a room through its windows and lights one wall far brighter
     // than the next (two paints, to the eye); indoors it is turned down so the even window light leads.
     sun.intensity = 1.1 + (2.5 - 1.1) * o;
-    hemi.color.setRGB(1, 1, 1).lerp(HEMI_SKY, o); // neutral under a roof, sky blue only outdoors
-    hemi.intensity = 0.14 + (0.24 - 0.14) * o;
+    hemi.color.setRGB(1, 0.93, 0.84).lerp(HEMI_SKY, o); // warm bounce under a roof (was neutral: the shade read grey), sky blue only outdoors
+    hemi.intensity = 0.11 + (0.24 - 0.11) * o; // less shadowless fill indoors (was 0.14)
     skyFill.intensity = 0.55 * o;
     scene.fog.near = 70 - 15 * o; scene.fog.far = 300 - 60 * o;
   }
@@ -427,16 +429,18 @@
   function applyNight() {
     $('app').classList.toggle('night', S.night);
     hemi.intensity = S.night ? 0.16 : (MESH ? 0.6 : 0.85); sun.intensity = S.night ? 0.05 : (MESH ? 0.9 : 0.75);
-    hemi.color.set(S.night ? (MESH && S.walk ? 0x9A8670 : 0x7f93c9) : 0xffffff); lamps.visible = S.night && !MESH; // walking at night: the warm dusk of a lit gallery, not moonlight
+    hemi.color.set(S.night ? (MESH && S.walk ? 0xB08A62 : 0x7f93c9) : 0xffffff); lamps.visible = S.night && !MESH; // walking at night: the warm dusk of a lit gallery, not moonlight
     if (MESH) {
       scene.environment = S.night ? ENV.night : ENV.day; paintSky();
-      hemi.intensity = S.night ? (S.walk ? 0.13 : 0.08) : (S.walk ? 0.14 : 0.22);
-      keyLight.intensity = S.walk && !S.night ? 0.75 : 0; skyFill.intensity = 0; fillLight.intensity = keyLight.intensity * 0.85; sun.intensity = S.night ? 0.03 : (S.walk ? 2.5 : 1.35);
+      hemi.intensity = S.night ? (S.walk ? 0.15 : 0.08) : (S.walk ? 0.14 : 0.22);
+      // dusk while walking: the rooms are lit by their own warm lamps (a low 2700K glow from above), not grey moonlight
+      keyLight.color.set(S.night ? 0xFFC78F : 0xFFEBD4); fillLight.color.set(S.night ? 0xFFD3A6 : 0xFFE4C8); // the bounce off warm floors and walls (was 0xFFF1E2: the shade read grey)
+      keyLight.intensity = S.walk ? (S.night ? 0.2 : 0.75) : 0; skyFill.intensity = 0; fillLight.intensity = keyLight.intensity * (S.night ? 0.55 : 0.85); sun.intensity = S.night ? 0.03 : (S.walk ? 2.5 : 1.35);
       sun.color.set(S.walk && !S.night ? 0xFFE6C4 : 0xfff1dc); // warm afternoon sun against a blue sky fill
       if (S.walk && !S.night) { hemi.color.set(0xD9E5F2); hemi.groundColor.set(0xF2E6D6); } // sky above, light bouncing up from the floors
       else hemi.groundColor.set(0xcfc8bb);
       renderer.toneMappingExposure = S.walk ? (S.night ? 1.12 : 0.84) : 0.82;
-      if (scene.fog) { scene.fog.color.set(S.night ? 0x141B2A : 0xD6E1EA).convertSRGBToLinear(); if (!S.walk) { scene.fog.near = 1e4; scene.fog.far = 2e4; } }
+      if (scene.fog) { scene.fog.color.set(S.night ? 0x2A3654 : 0xD6E1EA).convertSRGBToLinear(); if (!S.walk) { scene.fog.near = 1e4; scene.fog.far = 2e4; } }
       if (S.walk) dayLight(0, true);
       if (sunGlow) sunGlow.visible = !S.night;
       envScale(S.walk ? 0.5 : 1);
@@ -686,12 +690,12 @@
   // Final grade, like a film grade: richer colour, shade a touch cool and light a touch warm
   // (split toning), a filmic contrast curve and a soft vignette.
   var GRADE = {
-    uniforms: { tDiffuse: { value: null }, vig: { value: 0.3 } },
+    uniforms: { tDiffuse: { value: null }, vig: { value: 0.48 } }, // was 0.3: the frame's edges fall off like a real lens
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: ['uniform sampler2D tDiffuse; uniform float vig; varying vec2 vUv;',
       'void main() { vec4 c = texture2D(tDiffuse, vUv); vec3 x = c.rgb;',
       'float l = dot(x, vec3(0.2126, 0.7152, 0.0722)); x = mix(vec3(l), x, 1.16);',
-      'x *= mix(vec3(0.965, 0.99, 1.04), vec3(1.035, 1.0, 0.955), smoothstep(0.08, 0.8, l));',
+      'x *= mix(vec3(0.965, 0.99, 1.04), vec3(1.045, 1.0, 0.94), smoothstep(0.08, 0.8, l));',
       'x = clamp(x, 0.0, 1.0); x = mix(x, x * x * (3.0 - 2.0 * x), 0.42); vec2 d = vUv - 0.5; x *= 1.0 - vig * dot(d, d) * 1.6;',
       'gl_FragColor = vec4(clamp(x, 0.0, 1.0), c.a); }'].join('\n')
   };
@@ -727,13 +731,13 @@
   // (on by default, turned off automatically on slow devices) removes the AO step.
   var compLite = null, compAO = null, aoHalf = null;
   var AO_MIX = {
-    uniforms: { tDiffuse: { value: null }, tAO: { value: null }, strength: { value: 1.0 } },
+    uniforms: { tDiffuse: { value: null }, tAO: { value: null }, strength: { value: 1.35 } },
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'uniform sampler2D tDiffuse; uniform sampler2D tAO; uniform float strength; varying vec2 vUv;\nvoid main() { vec4 c = texture2D(tDiffuse, vUv); float ao = texture2D(tAO, vUv).r; float oc = max(0.0, (1.0 - ao) - 0.12) / 0.88; gl_FragColor = vec4(c.rgb * (1.0 - oc * strength), c.a); }'
+    fragmentShader: 'uniform sampler2D tDiffuse; uniform sampler2D tAO; uniform float strength; varying vec2 vUv;\nvoid main() { vec4 c = texture2D(tDiffuse, vUv); float ao = texture2D(tAO, vUv).r; float oc = max(0.0, (1.0 - ao) - 0.07) / 0.93; gl_FragColor = vec4(c.rgb * (1.0 - min(0.75, oc * strength)), c.a); }'
   };
   function halfAOPass() {
     var sa = new THREE.SSAOPass(scene, camera, 2, 2);
-    sa.kernelRadius = 0.5; sa.minDistance = 0.00008; sa.maxDistance = 0.006; // depth over 160 m: 1.3 cm to 1 m; smaller steps are ignored, so flat floors stay clean
+    sa.kernelRadius = 0.7; sa.minDistance = 0.00008; sa.maxDistance = 0.006; // was 0.5: corners and wall feet now darken too (0.85 left a dark halo over sofa backs) (realism pass 2026-12-08) // depth over 160 m: 1.3 cm to 1 m; smaller steps are ignored, so flat floors stay clean
     sa.normalMaterial.flatShading = true; sa.normalMaterial.needsUpdate = true;
     var dt = new THREE.DepthTexture(); dt.type = renderer.capabilities.isWebGL2 ? THREE.UnsignedIntType : THREE.UnsignedShortType; // 16-bit depth blotches flat floors
     sa.normalRenderTarget.depthTexture = dt; sa.ssaoMaterial.uniforms.tDepth.value = dt; // depth from the normals pass: no beauty pass
@@ -2399,7 +2403,7 @@
     var pm = new THREE.PMREMGenerator(renderer), tex = pm.fromScene(es, 0.02).texture;
     pm.dispose(); return tex;
   }
-  var ENV = MESH ? { day: envFrom(0xBFD3E6, 0xF3EEE6, 0x9C968B), night: envFrom(0x0B1424, 0x1C2433, 0x0A0D14) } : null;
+  var ENV = MESH ? { day: envFrom(0xBFD3E6, 0xF3EEE6, 0x9C968B), night: envFrom(0x1A2A4A, 0x3A3A44, 0x12131A) } : null; // dusk: blue-hour reflections (was near black)
   // Glass: nearly clear when seen straight on, more reflective toward grazing angles (Fresnel),
   // reflecting the sky environment; a faint green-blue body tint like float glass.
   var glassMat = MESH ? new THREE.MeshStandardMaterial({
@@ -2675,10 +2679,10 @@
     var W = 2048, H = 1024, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     var c = cv.getContext('2d'), r = rng(night ? 5 : 3), hz = H * 0.5;
     var g = c.createLinearGradient(0, 0, 0, hz);
-    if (night) { g.addColorStop(0, '#050913'); g.addColorStop(0.7, '#0E1628'); g.addColorStop(1, '#2A2C3A'); }
+    if (night) { g.addColorStop(0, '#0C1A36'); g.addColorStop(0.55, '#26406E'); g.addColorStop(0.86, '#6D6F8A'); g.addColorStop(1, '#D59A6A'); } // blue hour, the last glow on the horizon (was a black night)
     else { g.addColorStop(0, '#2459A0'); g.addColorStop(0.5, '#6FA3D6'); g.addColorStop(0.86, '#B9D2E8'); g.addColorStop(1, '#E2E9EE'); }
     c.fillStyle = g; c.fillRect(0, 0, W, hz);
-    if (night) { for (var i = 0; i < 900; i++) { c.fillStyle = 'rgba(255,255,255,' + (0.2 + r() * 0.6) + ')'; c.fillRect(r() * W, r() * hz * 0.8, 1.2, 1.2); } }
+    if (night) { for (var i = 0; i < 120; i++) { c.fillStyle = 'rgba(255,255,255,' + (0.15 + r() * 0.35) + ')'; c.fillRect(r() * W, r() * hz * 0.45, 1.2, 1.2); } } // only the first stars
     else for (var k = 0; k < 70; k++) { // soft cumulus banks, flatter toward the horizon
       var y = hz * (0.15 + r() * 0.7), sx = 60 + r() * 220, sy = sx * (0.18 + 0.25 * (1 - y / hz)), x = r() * W;
       for (var j = 0; j < 6; j++) {
@@ -2688,7 +2692,7 @@
       }
     }
     // distant skyline: low rooftops and palm / tree canopies, hazier with distance
-    [[0.55, night ? '#1A2030' : '#B7C0C4', 18], [0.8, night ? '#141925' : '#98A49A', 26]].forEach(function (L) {
+    [[0.55, night ? '#2A3350' : '#B7C0C4', 18], [0.8, night ? '#1C2238' : '#98A49A', 26]].forEach(function (L) {
       c.fillStyle = L[1]; c.beginPath(); c.moveTo(0, hz);
       var blk = 0, bh = 0;
       for (var x = 0; x <= W; x += 6) {
@@ -2700,7 +2704,7 @@
     });
     if (night) for (i = 0; i < 260; i++) { c.fillStyle = 'rgba(255,' + (190 + r() * 50 | 0) + ',120,' + (0.4 + r() * 0.5) + ')'; c.fillRect(r() * W, hz - r() * 26, 1.6, 1.6); }
     var gg = c.createLinearGradient(0, hz, 0, H); // ground beyond the site
-    gg.addColorStop(0, night ? '#1B1D24' : '#B3AE9F'); gg.addColorStop(1, night ? '#08090C' : '#8A8576');
+    gg.addColorStop(0, night ? '#2A2C36' : '#B3AE9F'); gg.addColorStop(1, night ? '#101218' : '#8A8576');
     c.fillStyle = gg; c.fillRect(0, hz, W, H - hz);
     var hzG = c.createLinearGradient(0, hz - 40, 0, hz + 10); hzG.addColorStop(0, 'rgba(255,255,255,0)'); hzG.addColorStop(1, night ? 'rgba(60,60,80,.35)' : 'rgba(240,240,236,.55)');
     c.fillStyle = hzG; c.fillRect(0, hz - 40, W, 50); // aerial haze on the horizon
@@ -3591,7 +3595,8 @@
   function contactTexture() {
     if (contactTex) return contactTex;
     var n = 128, cv = document.createElement('canvas'); cv.width = cv.height = n; var c = cv.getContext('2d');
-    c.filter = 'blur(10px)'; c.fillStyle = '#000'; c.fillRect(n * 0.2, n * 0.2, n * 0.6, n * 0.6); c.filter = 'none';
+    c.filter = 'blur(10px)'; c.fillStyle = '#000'; c.fillRect(n * 0.2, n * 0.2, n * 0.6, n * 0.6);
+    c.filter = 'blur(4px)'; c.globalAlpha = 0.55; c.fillRect(n * 0.27, n * 0.27, n * 0.46, n * 0.46); c.globalAlpha = 1; c.filter = 'none'; // a tight core: grounded, not floating
     contactTex = new THREE.CanvasTexture(cv); return contactTex;
   }
   function buildContactShadows() {
@@ -3637,7 +3642,7 @@
       var h = fr.intersectObjects(floorsF, false)[0];
       if (h && h.point.y > fp.y - 0.15 && Math.abs(h.point.y + 0.012 - fp.y) > 0.02) { /* up onto the floor, or down at most 15 cm (a platform that is not floor keeps it) */ contactMoved.push([+fp.x.toFixed(2), +fp.y.toFixed(2), +fp.z.toFixed(2), +h.point.y.toFixed(2)]); fp.y = h.point.y + 0.012; m.compose(fp, fq, fs); }
     });
-    var mat = new THREE.MeshBasicMaterial({ color: 0x000000, map: contactTexture(), transparent: true, opacity: 0.62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, clippingPlanes: [cutPlane] });
+    var mat = new THREE.MeshBasicMaterial({ color: 0x000000, map: contactTexture(), transparent: true, opacity: 0.7, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, clippingPlanes: [cutPlane] });
     var im = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mat, items.length);
     items.forEach(function (m, i) { im.setMatrixAt(i, m); });
     im.renderOrder = 1; realGroup.add(im);
