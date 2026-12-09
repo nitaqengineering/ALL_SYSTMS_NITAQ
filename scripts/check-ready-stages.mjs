@@ -28,3 +28,10 @@ for(const key of vm.runInContext('[...keys]',ctx)){
 }
 assert.equal(vm.runInContext("stateLabel('planning','rev')",ctx),'المخططات تحتاج مراجعة');
 console.log('PASS rev UI: one built-in option per drafting stage, shared dropdown/filter source and Arabic meaning');
+
+for(const key of vm.runInContext('[...keys]',ctx)){
+ const values=vm.runInContext(`states(${JSON.stringify(key)})`,ctx);
+ assert.equal(values.filter(v=>v==='payment').length,['design','coordination'].includes(key)?0:1);
+}
+assert.equal(vm.runInContext("stateLabel('planning','payment')",ctx),'في انتظار الدفع');
+console.log('PASS payment UI: one option per department, correct meaning, design and coordination unchanged');

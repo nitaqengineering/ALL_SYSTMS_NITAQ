@@ -95,7 +95,7 @@
  #edit{scroll-padding-top:72px;overscroll-behavior:contain}
  #edit .actions{position:sticky;bottom:0;z-index:15;background:#fff;padding-block:12px;border-top:1px solid var(--line)}
 }
-@media screen and (pointer:fine){#table tbody .inline-state .detail-btn{inset-inline-end:-28px}}
+
 @media screen and (max-width:760px){.pcard-stage .detail-btn{min-width:40px;min-height:40px}}
 
 .mobile-tool-disclosure:has(> [hidden]){display:none}
@@ -264,12 +264,14 @@ thead th {direction:ltr;unicode-bidi:plaintext}
 .badge.egy {background:#eee7f8;color:#60338b}
 /* Review required is distinct from drafting, ready-to-submit and authority comments. */
 .badge.review {background:#fff0d9;color:#8a4800}
+.badge.payment {background:#f5dff2;color:#792268}
 
 /* One distinct palette per workflow code; colour never replaces the visible code. */
 .badge.required {background:#e6e9ef;color:#354358}
 .badge.drafting {background:#dceaff;color:#174d93}
 .badge.egy {background:#eee7f8;color:#60338b}
 .badge.review {background:#fff0d9;color:#8a4800}
+.badge.payment {background:#f5dff2;color:#792268}
 .badge.wait {background:#f3e5c4;color:#78520c}
 .badge.submitted {background:#d9f1f6;color:#075c70}
 .badge.blocked {background:#f3ddd2;color:#883a1b}
@@ -281,6 +283,7 @@ thead th {direction:ltr;unicode-bidi:plaintext}
 #table select.badge:disabled,.pcard select.badge:disabled {opacity:1}
 
 option.status-option.egy {background-color:#eee7f8;color:#60338b}
+option.status-option.payment {background-color:#f5dff2;color:#792268}
 option.status-option.review {background-color:#fff0d9;color:#8a4800}
 option.status-option.required {background-color:#e6e9ef;color:#354358}
 option.status-option.drafting {background-color:#dceaff;color:#174d93}
