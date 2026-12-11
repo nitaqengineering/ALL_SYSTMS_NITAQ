@@ -837,3 +837,14 @@ Combined with the current daylight, dusk, opening sequence and soft shadows.
 - Procedural beds and four catalog beds now use continuous draped bedding with a turned fold. The
   regenerated desktop and mobile assets are smaller. Catalog model requests use the asset size as a cache version.
 - Visual comparison and in-view audit remain pending unless recorded separately.
+
+## Local viewer review (2026-12-11)
+
+Uncommitted preview includes softer AO and dusk lighting, pantry placement, ceiling gap
+sampling, framing for stills, and saved camera routes with video recording. Claude reported
+walk audit passing on 116, 4006 and 4067 for the reviewed snapshot. Actual route video download
+still needs a browser check.
+
+Warm wall ceramic now uses a quiet 60 x 120 cm grid with nominal 2 mm joints close to the tile
+colour. Removed the horizontal streaks from the wall texture. Presentation and furniture
+checks passed. Before/after images and a fresh walk audit for this material change are pending.

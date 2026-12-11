@@ -61,7 +61,7 @@ assert.ok(js.includes('function enterVilla()') && js.includes('function droneFra
   assert.ok(js.includes('if (!calm) drone.th') && js.includes('if (!calm) fly = {'), 'reduced motion: no orbit, no flight');
 }
 // softer shadows (user, 2026-12-08: "the shadows are too dark"): AO capped at 40 %, radius 0.5, lighter contact core
-assert.ok(js.includes('strength: { value: 0.85 }') && js.includes('min(0.4, oc * strength)') && js.includes('sa.kernelRadius = 0.5;') && js.includes("c.globalAlpha = 0.3;"), 'shadows in corners and under furniture stay light, no dark smudges round armchairs');
+assert.ok(js.includes('min(0.24, oc * strength)') && js.includes('sa.maxDistance = 0.0025;') && js.includes("G.userData.kind !== 'table'") && js.includes('map: contactTexture(), transparent: true, opacity: 0.26'), 'contact shading stays local and does not paint the whole tabletop footprint on the floor');
 // shortcomings after the realism pass (2026-12-05): brass shoes on the dining chair, metals stay bright, AO on by default on a desktop
 assert.ok(/legs4\(.*sabot='metal', sabot_h=\.065\)/.test(readFileSync('tools/revit/build-furniture-library.py', 'utf8')), 'the dining chair stands on 6.5 cm brass shoes, as on board 02');
 assert.ok(js.includes('m2.metalness > 0.5 ? Math.max(k, 0.85) : k'), 'brass and chrome keep their reflections indoors');
@@ -73,10 +73,14 @@ assert.ok(js.includes('canon[idx[i]]') && js.includes('var joint = edgeQueue.fil
 assert.ok(js.includes("wall: '#EDE7DD'") && js.includes('if (wall) mat.userData.triBump = 0.0004;'), 'walls: light warm limewash with a faint plaster relief');
 assert.ok(js.includes('W.lift = 0; W.crouch = false; // a saved view') && js.includes('.concat(W.lift ? [r3(W.lift)] : [])') && js.includes('W.lift = Math.max(0.4 - EYE, Math.min(40, n[6] || 0))') && js.includes('else if (left.length === 1 && gone.length)'), 'GPT review: views reset or keep the Q/E height; back-to-back faces cancel in pairs');
 assert.ok(js.includes("function outdoorKind(b, look)") && js.includes("var glass = b.opacity < 1 && !water;") && js.includes('grass: lawn, interlock: interlock, ripple: ripple') && js.includes('flat shading stays: the paving has no normals'), 'outdoor: water is water (not window glass, never black), lawns and interlock textured');
-assert.ok(js.includes('Math.max(tb.topH + 1.2, Math.min(2.4, H - 0.7))') && js.includes('ok = !!wh && Math.abs(wh.distance - 0.12) < 0.04;') && html.includes('<div hidden><!-- the list of spaces is not shown'), 'dining pendant over the eye; cove wash only on a wall at the room edge; spaces list hidden');
+assert.ok(js.includes('Math.max(tb.topH + 1.2, Math.min(2.4, H - 0.7))') && js.includes('return !!wh && Math.abs(wh.distance - 0.12) < 0.04;') && js.includes('step = len / count;') && js.includes('!wallAtOffset(x, y - 0.05, z) && !wallAtOffset(x, y - 0.18, z)') && html.includes('<div hidden><!-- the list of spaces is not shown'), 'dining pendant over the eye; cove wash only on a wall at the room edge; spaces list hidden');
 assert.ok(js.includes('mirrorGroup.add(mir); mirrorStandIn(mir);') && js.includes('var reach = pl.named ? 0.15 : 0.1;'), 'every mirror has a polished stand-in (only the nearest renders live); plain glass on a wet-room wall is a mirror');
 assert.ok(js.includes('dryFloorRoughnessOffset = (1.0 - marbleColor.g) * 0.08;') && js.includes('ROUGH.zoneFloor.toFixed(2)'), 'floor shader distinguishes honed marble and matte porcelain using the existing colour sample');
 assert.ok(js.includes('coverGeometry.computeVertexNormals()') && js.includes('body.add(cover)'), 'fallback bed cover is a draped surface with smooth normals');
+assert.ok(js.includes('new THREE.RingGeometry(0.026, 0.046, 20)') &&
+  js.includes('spotLens.emissiveIntensity = S.night ? 0.85 : 0.08;') &&
+  js.includes('washMat.opacity = S.night ? 0.32 : 0.10;') &&
+  js.includes('s.chand ? 1.25 : s.wash ? 0.45'), 'dusk uses recessed lenses and limits overlapping wall and fixture light');
 // villa 116, second round (2026-12-05): walking, stair, pendant, curtains, skirting, pantry, basins, TV, wall stripes
 assert.ok(/BIG_STEP = 0\.55/.test(js) && js.includes('function wideAt(') && /stepAt\(nx, nz, dir\)/.test(js), 'a 45-55 cm step onto a wide landing is walkable (back corridor, under the stair, roof)');
 assert.ok(js.includes('function stairByShape(') && /if \(!hasStair\) stairByShape\(meshes\)/.test(js), 'a stair modelled as plain floors is found by its shape and dressed');

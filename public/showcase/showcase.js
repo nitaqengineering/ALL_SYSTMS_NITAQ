@@ -461,7 +461,11 @@
     $('iGo').textContent = T('enter'); $('iAlt').textContent = T('explore');
     $('btnNight').textContent = S.night ? T('day') : T('night'); $('btnLang').textContent = T('lang'); $('btnShare').textContent = T('share');
     $('btnPhoto').textContent = $('photoTitle').textContent = T('photo');
-    $('btnPhoto').disabled = !!D.mesh && !meshReady;
+    updateVideoControls();
+    updateCameraRoute();
+    $('photoFrameLabel').textContent = S.lang === 'ar' ? 'نسبة أبعاد الصورة' : 'Aspect ratio';
+    $('photoFrameViewport').textContent = S.lang === 'ar' ? 'زي شاشة العرض' : 'Match viewer';
+    $('photoPreview').alt = S.lang === 'ar' ? 'معاينة الصورة المُصدّرة' : 'Exported image preview';
     $('photoSizeLabel').textContent = T('photoSize');
     $('photoRender').textContent = T('photoRender'); $('photoSave').textContent = T('photoSave');
     $('photoClose').textContent = T('photoClose'); $('photoPreview').alt = T('photoPreview');
@@ -726,7 +730,7 @@
   function bloomFor(b) {
     if (!b) return;
     b.enabled = true;
-    if (S.night) { b.strength = 0.75; b.threshold = 0.88; b.radius = 0.55; }
+    if (S.night) { b.strength = 0.32; b.threshold = 0.95; b.radius = 0.45; }
     else { b.strength = 0.28; b.threshold = 0.93; b.radius = 0.6; b.enabled = S.ao; } // a slow device (AO turned off) keeps day bloom off too
   }
   // Walk mode post-processing: full-resolution render, ambient occlusion computed at HALF
@@ -735,13 +739,13 @@
   // (on by default, turned off automatically on slow devices) removes the AO step.
   var compLite = null, compAO = null, aoHalf = null;
   var AO_MIX = {
-    uniforms: { tDiffuse: { value: null }, tAO: { value: null }, strength: { value: 0.85 } }, // was 1.35: the user found the shadows too dark (2026-12-08)
+    uniforms: { tDiffuse: { value: null }, tAO: { value: null }, strength: { value: 0.65 } },
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'uniform sampler2D tDiffuse; uniform sampler2D tAO; uniform float strength; varying vec2 vUv;\nvoid main() { vec4 c = texture2D(tDiffuse, vUv); float ao = texture2D(tAO, vUv).r; float oc = max(0.0, (1.0 - ao) - 0.12) / 0.88; gl_FragColor = vec4(c.rgb * (1.0 - min(0.4, oc * strength)), c.a); }'
+    fragmentShader: 'uniform sampler2D tDiffuse; uniform sampler2D tAO; uniform float strength; varying vec2 vUv;\nvoid main() { vec4 c = texture2D(tDiffuse, vUv); float ao = texture2D(tAO, vUv).r; float oc = max(0.0, (1.0 - ao) - 0.12) / 0.88; gl_FragColor = vec4(c.rgb * (1.0 - min(0.24, oc * strength)), c.a); }'
   };
   function halfAOPass() {
     var sa = new THREE.SSAOPass(scene, camera, 2, 2);
-    sa.kernelRadius = 0.5; sa.minDistance = 0.00008; sa.maxDistance = 0.006; // 0.7 in the realism pass left dark smudges round armchairs and in wall corners; back to 0.5 (user, 2026-12-08) // depth over 160 m: 1.3 cm to 1 m; smaller steps are ignored, so flat floors stay clean
+    sa.kernelRadius = 0.4; sa.minDistance = 0.00008; sa.maxDistance = 0.0025; // keep the effect near surface contacts
     sa.normalMaterial.flatShading = true; sa.normalMaterial.needsUpdate = true;
     var dt = new THREE.DepthTexture(); dt.type = renderer.capabilities.isWebGL2 ? THREE.UnsignedIntType : THREE.UnsignedShortType; // 16-bit depth blotches flat floors
     sa.normalRenderTarget.depthTexture = dt; sa.ssaoMaterial.uniforms.tDepth.value = dt; // depth from the normals pass: no beauty pass
@@ -802,6 +806,171 @@
     if (c._fxaa) c._fxaa.material.uniforms.resolution.value.set(1 / (w * ratio), 1 / (h * ratio));
     if (c._fin) c._fin.material.uniforms.texel.value.set(1 / (w * ratio), 1 / (h * ratio));
   }
+  var videoRecorder = null, videoLimit = null;
+  function videoText(ar, en) { return S.lang === 'ar' ? ar : en; }
+  function updateVideoControls() {
+    var btn = $('btnVideo'), recording = !!videoRecorder;
+    btn.hidden = typeof MediaRecorder !== 'function' || typeof renderer.domElement.captureStream !== 'function';
+    btn.disabled = recording ? videoRecorder.state === 'inactive' : (!!D.mesh && !meshReady) || !!photoPending;
+    btn.setAttribute('aria-pressed', String(recording));
+    btn.textContent = recording ? videoText('إيقاف وتنزيل', 'Stop and download') : videoText('تسجيل فيديو', 'Record video');
+    $('btnPhoto').disabled = recording || (!!D.mesh && !meshReady);
+  }
+  $('btnVideo').onclick = function () {
+    if (videoRecorder) {
+      if (videoRecorder.state !== 'inactive') videoRecorder.stop();
+      updateVideoControls();
+      return;
+    }
+    var stream, recorder, chunks = [], failed = false;
+    function closeCapture() {
+      clearTimeout(videoLimit);
+      if (stream) stream.getTracks().forEach(function (track) { track.stop(); });
+      videoRecorder = null;
+      updateVideoControls();
+    }
+    function showFailure() {
+      failed = true;
+      $('videoStatus').textContent = videoText('تعذّر حفظ الفيديو', 'Could not save video');
+      $('btnVideo').textContent = videoText('أعد محاولة التسجيل', 'Retry recording');
+    }
+    try {
+      stream = renderer.domElement.captureStream(30);
+      var mime = ['video/mp4', 'video/webm;codecs=vp8', 'video/webm'].find(function (type) {
+        return MediaRecorder.isTypeSupported(type);
+      });
+      var options = { videoBitsPerSecond: 6000000 };
+      if (mime) options.mimeType = mime;
+      recorder = new MediaRecorder(stream, options);
+      recorder.ondataavailable = function (event) { if (event.data.size) chunks.push(event.data); };
+      recorder.onerror = function () { closeCapture(); showFailure(); };
+      recorder.onstop = function () {
+        if (failed) return;
+        closeCapture();
+        if (!chunks.length) { showFailure(); return; }
+        var type = recorder.mimeType || chunks[0].type || 'video/webm';
+        var href = URL.createObjectURL(new Blob(chunks, { type: type }));
+        var link = document.createElement('a');
+        link.href = href;
+        link.download = (D.project.ref || 'NITAQ').replace(/[^\w-]+/g, '-') + '-walk.' + (type.includes('mp4') ? 'mp4' : 'webm');
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(function () { URL.revokeObjectURL(href); }, 60000);
+        $('videoStatus').textContent = videoText('الفيديو جاهز للتنزيل', 'Video ready to download');
+      };
+      recorder.start(1000);
+      videoRecorder = recorder;
+      videoLimit = setTimeout(function () { if (recorder.state !== 'inactive') recorder.stop(); }, 120000);
+      $('videoStatus').textContent = videoText('التسجيل شغّال · حد أقصى دقيقتين', 'Recording · two-minute limit');
+      updateVideoControls();
+    } catch (err) {
+      closeCapture();
+      showFailure();
+      console.warn('Showcase video recording:', err);
+    }
+  };
+
+  // Model coordinates survive a different viewer origin after a Revit export.
+  var routeParams = new URLSearchParams(location.search);
+  var routeKey = 'nitaq.cameraRoute.v1.' + (routeParams.get('v') || routeParams.get('p') || D.project.ref || 'sample');
+  var routePoints = [], routePlaying = null, routeSaveFailed = false;
+  var routeDialog = $('cameraRouteDialog');
+  try {
+    var savedRoute = JSON.parse(localStorage.getItem(routeKey) || '[]');
+    if (Array.isArray(savedRoute)) routePoints = savedRoute.filter(function (point) {
+      return Array.isArray(point) && point.length === 7 && point.every(Number.isFinite);
+    }).slice(0, 40);
+  } catch (_) {}
+  function saveCameraRoute() {
+    try { localStorage.setItem(routeKey, JSON.stringify(routePoints)); routeSaveFailed = false; }
+    catch (_) { routeSaveFailed = true; }
+    updateCameraRoute();
+  }
+  function updateCameraRoute() {
+    var t = videoText, ready = !!meshReady && !!MESH;
+    $('btnCameraRoute').textContent = routePlaying ? t('إيقاف الجولة', 'Stop tour') : t('مسار الكاميرا', 'Camera route');
+    $('btnCameraRoute').disabled = !ready;
+    $('cameraRouteHint').textContent = t('أضف نقطة من مكانك واتجاه نظرك في التجوّل. المسار بيتحفظ تلقائيًا في المتصفح.', 'Add your position and view direction in walk mode. The route is saved in this browser.');
+    $('cameraRouteStatus').textContent = routePoints.length + t(' نقطة', ' points') + (routeSaveFailed ? t(' · تعذّر الحفظ', ' · Save unavailable') : '');
+    $('cameraRouteAdd').textContent = t('أضف نقطة', 'Add point');
+    $('cameraRouteUndo').textContent = t('احذف آخر نقطة', 'Remove last point');
+    $('cameraRoutePlay').textContent = t('شغّل الجولة', 'Play tour');
+    $('cameraRouteRecord').textContent = t('شغّل وسجّل فيديو', 'Play and record');
+    $('cameraRouteClose').textContent = t('إغلاق', 'Close');
+    $('cameraRouteAdd').disabled = !S.walk || routePoints.length >= 40;
+    $('cameraRouteUndo').disabled = !routePoints.length;
+    $('cameraRoutePlay').disabled = routePoints.length < 2;
+    $('cameraRouteRecord').disabled = routePoints.length < 2 || !!videoRecorder || $('btnVideo').hidden;
+  }
+  $('btnCameraRoute').onclick = function () {
+    if (routePlaying) { stopCameraRoute(); return; }
+    updateCameraRoute(); routeDialog.showModal();
+  };
+  $('cameraRouteAdd').onclick = function () {
+    if (!S.walk || routePoints.length >= 40) return;
+    routePoints.push([W.pos.x + CX, CY - W.pos.z, W.floor, W.eye.y, W.vy, W.vp, S.lens].map(r3));
+    saveCameraRoute(); routeDialog.close();
+  };
+  $('cameraRouteUndo').onclick = function () { routePoints.pop(); saveCameraRoute(); };
+  $('cameraRoutePlay').onclick = function () { startCameraRoute(false); };
+  $('cameraRouteRecord').onclick = function () { startCameraRoute(true); };
+  function startCameraRoute(record) {
+    if (routePoints.length < 2 || !meshReady || (record && videoRecorder)) return;
+    var blocked = routePoints.slice(1).some(function (point, i) {
+      var from = routePoints[i];
+      var start = new THREE.Vector3(from[0] - CX, from[3], CY - from[1]);
+      var direction = new THREE.Vector3(point[0] - CX, point[3], CY - point[1]).sub(start);
+      var length = direction.length();
+      return length > 0.05 && blockedAt(start, direction.divideScalar(length), length) < length - 0.02;
+    });
+    if (blocked) {
+      $('cameraRouteStatus').textContent = videoText('فيه حاجز بين نقطتين. احفظ نقاط عند اللفات والفتحات.', 'A wall blocks part of the route. Save points at turns and openings.');
+      return;
+    }
+    if (!S.walk) setWalk(true);
+    if (!S.walk) return;
+    endArrival();
+    W.keys = {}; W.target = null; W.vel.set(0, 0, 0);
+    routeDialog.close();
+    routePlaying = { index: 0, elapsed: 0, recorder: null };
+    routeFrame(0);
+    if (record) {
+      $('btnVideo').click();
+      if (!videoRecorder) { stopCameraRoute(); return; }
+      routePlaying.recorder = videoRecorder;
+    }
+    updateCameraRoute();
+  }
+  function stopCameraRoute() {
+    var recorder = routePlaying && routePlaying.recorder;
+    routePlaying = null;
+    if (recorder && recorder.state !== 'inactive') recorder.stop();
+    W.keys = {}; W.target = null; W.vel.set(0, 0, 0);
+    updateCameraRoute();
+  }
+  function routeFrame(dt) {
+    var r = routePlaying, a = routePoints[r.index], b = routePoints[r.index + 1];
+    var turn = Math.atan2(Math.sin(b[4] - a[4]), Math.cos(b[4] - a[4]));
+    var duration = Math.max(1, Math.hypot(b[0] - a[0], b[1] - a[1], b[3] - a[3]) / 1.2, Math.abs(turn));
+    r.elapsed += dt;
+    var p = Math.min(1, r.elapsed / duration), t = p * p * (3 - 2 * p);
+    function mix(i) { return a[i] + (b[i] - a[i]) * t; }
+    W.floor = mix(2);
+    W.pos.set(mix(0) - CX, W.floor, CY - mix(1));
+    W.eye.set(W.pos.x, mix(3), W.pos.z);
+    W.lift = W.eye.y - W.floor - EYE; W.crouch = false;
+    W.yaw = W.vy = a[4] + turn * t; W.pitch = W.vp = mix(5);
+    camera.position.copy(W.eye); camera.rotation.set(-W.vp, -W.vy, 0, 'YXZ');
+    camera.setFocalLength(mix(6));
+    var li = D.levels.indexOf(levelAt(W.floor + 0.2));
+    if (li >= 0 && li !== S.level) { S.level = li; applyLevel(); renderUI(); }
+    if (p === 1) {
+      if (r.index === routePoints.length - 2) stopCameraRoute();
+      else { r.index++; r.elapsed = 0; }
+    }
+  }
+
   var photoDialog = $('photoDialog'), photoUrl = null, photoPending = false, photoSession = 0;
   function clearPhoto() {
     $('photoPreview').hidden = $('photoSave').hidden = true;
@@ -814,19 +983,19 @@
     photoSession++; photoDialog.showModal();
   };
   $('photoClose').onclick = function () { photoDialog.close(); };
-  $('photoSize').onchange = clearPhoto;
+  $('photoSize').onchange = $('photoFrame').onchange = clearPhoto;
   photoDialog.addEventListener('close', clearPhoto);
   $('photoRender').onclick = async function () {
     if (photoPending) return;
-    photoPending = true; clearPhoto();
-    $('photoRender').disabled = $('photoSize').disabled = true;
+    photoPending = true; clearPhoto(); updateVideoControls();
+    $('photoRender').disabled = $('photoSize').disabled = $('photoFrame').disabled = true;
     $('photoStatus').textContent = T('photoBusy');
-    var longSide = +$('photoSize').value, session = photoSession;
+    var longSide = +$('photoSize').value, session = photoSession, frame = $('photoFrame').value;
     try {
       // Give the browser a paint to announce progress before submitting the GPU work.
       await new Promise(function (ready) { requestAnimationFrame(function () { requestAnimationFrame(ready); }); });
       if (!photoDialog.open || session !== photoSession) return;
-      var size = photoDimensions(stage.clientWidth, stage.clientHeight, longSide);
+      var size = photoDimensions(stage.clientWidth, stage.clientHeight, longSide, frame);
       var png = await renderPhoto(size.width, size.height);
       if (!photoDialog.open || session !== photoSession) return;
       photoUrl = URL.createObjectURL(png);
@@ -839,11 +1008,13 @@
       if (photoDialog.open && session === photoSession) $('photoStatus').textContent = T('photoError');
       console.warn('Showcase image export:', err);
     } finally {
-      photoPending = false;
-      $('photoRender').disabled = $('photoSize').disabled = false;
+      photoPending = false; updateVideoControls();
+      $('photoRender').disabled = $('photoSize').disabled = $('photoFrame').disabled = false;
     }
   };
-  function photoDimensions(w, h, longSide) {
+  function photoDimensions(w, h, longSide, frame) {
+    var fixed = { wide: [16, 9], portrait: [4, 5], square: [1, 1] }[frame];
+    if (fixed) { w = fixed[0]; h = fixed[1]; }
     var scale = longSide / Math.max(w, h);
     return { width: Math.max(1, Math.round(w * scale)), height: Math.max(1, Math.round(h * scale)) };
   }
@@ -854,11 +1025,14 @@
     var size = renderer.getSize(new THREE.Vector2()), ratio = renderer.getPixelRatio();
     var background = renderer.getClearColor(new THREE.Color()).clone(), alpha = renderer.getClearAlpha();
     var marker = walkMarker.visible, target = renderer.getRenderTarget(), photoComposer = null;
+    var originalAspect = camera.aspect;
     try {
       if (S.walk && meshReady && THREE.EffectComposer && THREE.RenderPass && THREE.ShaderPass && THREE.GammaCorrectionShader) {
         if (!compAO) compAO = buildComposer(true);
         photoComposer = compAO;
       }
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
       renderer.setDrawingBufferSize(w, h, 1);
       if (gl.drawingBufferWidth !== w || gl.drawingBufferHeight !== h) throw new Error('Image buffer could not be allocated');
       renderer.setRenderTarget(null);
@@ -876,6 +1050,8 @@
         }, 'image/png');
       });
     } finally {
+      camera.aspect = originalAspect;
+      camera.updateProjectionMatrix();
       renderer.setDrawingBufferSize(size.x, size.y, ratio);
       renderer.setRenderTarget(target);
       renderer.setClearColor(background, alpha);
@@ -1676,6 +1852,7 @@
     if (!S.walk || photoDialog.open || /input|textarea/i.test(e.target.tagName)) return;
     var k = keyOf(e);
     if (k === 'escape') {
+      if (routePlaying) { stopCameraRoute(); return; }
       if (mapBig) { setMapBig(false); return; }
       if (document.pointerLockElement || performance.now() - lockEnded < 400) return; // Esc first frees the mouse
       mode(false); return;
@@ -1780,11 +1957,13 @@
     perfT = 0; perfF = [];
   }
   function frame() {
-    if (photoDialog.open) { clock.getDelta(); requestAnimationFrame(frame); return; }
+    if (photoDialog.open || routeDialog.open) { clock.getDelta(); requestAnimationFrame(frame); return; }
     var real = Math.min(clock.getDelta(), 0.4), dt = Math.min(real, 0.1);
     swingDoors(dt); updateExteriorGates(); nightLights(performance.now());
     [compLite, compAO].forEach(function (cmp) { if (cmp && cmp._fin) { var fu = cmp._fin.material.uniforms; fu.live.value = S.walk ? 1 : 0; fu.time.value = performance.now() / 1000; } });
-    if (S.walk && introOn) droneFrame(real);
+    if (routePlaying && !S.walk) stopCameraRoute();
+    if (S.walk && routePlaying) routeFrame(real);
+    else if (S.walk && introOn) droneFrame(real);
     else if (S.walk && fly) flyFrame(real);
     else if (S.walk) {
       walkFrame(real);
@@ -2332,12 +2511,19 @@
     if (!wallTiles[style]) {
       var cv = document.createElement('canvas'); cv.width = cv.height = 1024;
       var c = cv.getContext('2d'), r = rng(style === 'warm' ? 53 : style === 'calm' ? 59 : 47), n = 1024;
-      c.fillStyle = style === 'warm' ? '#E6DCCB' : style === 'calm' ? '#D9D7D3' : '#F4F2EE'; c.fillRect(0, 0, n, n);
+      c.fillStyle = style === 'warm' ? '#F1E7D8' : style === 'calm' ? '#D9D7D3' : '#F4F2EE'; c.fillRect(0, 0, n, n);
       var i;
       if (style === 'classic') veins(c, n, r, 18, '110,110,118');
-      else if (style === 'warm') for (i = 0; i < 46; i++) { c.fillStyle = 'rgba(180,160,130,' + (0.05 + r() * 0.08) + ')'; c.fillRect(0, r() * n, n, 1 + r() * 8); }
+      if (style === 'warm') {
+        var shades = ['#F1E7D8', '#EFE5D6', '#F3E9DA', '#F0E6D7'];
+        for (var row = 0; row < 2; row++) for (var col = 0; col < 4; col++) {
+          c.fillStyle = shades[(col + row * 3) % shades.length];
+          c.fillRect(col * n / 4, row * n / 2, n / 4, n / 2);
+        }
+      }
       for (i = 0; i < 14000; i++) { c.fillStyle = 'rgba(' + (r() < 0.5 ? '0,0,0,.025' : '255,255,255,.05') + ')'; c.fillRect(r() * n, r() * n, 1.5, 1.5); }
-      c.strokeStyle = 'rgba(160,155,148,.85)'; c.lineWidth = 2.5; // 60 wide x 120 high, 2 mm joints
+      c.strokeStyle = style === 'warm' ? '#CDC2B4' : 'rgba(160,155,148,.85)';
+      c.lineWidth = style === 'warm' ? 3 : 2.5; // visible joints after mip filtering on the 60 x 120 cm grid
       for (var gx = 0; gx <= n; gx += n / 4) { c.beginPath(); c.moveTo(gx, 0); c.lineTo(gx, n); c.stroke(); }
       for (var gy = 0; gy <= n; gy += n / 2) { c.beginPath(); c.moveTo(0, gy); c.lineTo(n, gy); c.stroke(); }
       var t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; t.anisotropy = renderer.capabilities.getMaxAnisotropy();
@@ -2395,7 +2581,8 @@
             '    float f2 = dot(texture2D(extPl, vExtPos.zy / 7.0 + 0.37).rgb * tf.x + texture2D(extPl, vExtPos.xz / 7.0 + 0.37).rgb * tf.y + texture2D(extPl, vExtPos.xy / 7.0 + 0.37).rgb * tf.z, vec3(0.333));',
             '    diffuseColor.rgb *= clamp(1.0 + (f1 - extPlMean) * 3.0 + (f2 - extPlMean) * 2.0, 0.85, 1.08);',
             '  } }'].join('\n'))
-          .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.92, extPaint); roughnessFactor = mix(roughnessFactor, 0.22, extTile);');
+          .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.92, extPaint); roughnessFactor = mix(roughnessFactor, 0.20, extTile);')
+          .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectSpecular *= mix(1.0, 1.35, extTile);');
       };
       mat.customProgramCacheKey = function () { return (prevKey ? prevKey.call(this) : '') + (paintFacade ? 'ext-paint' : 'ext-source'); };
       mat.extensions = { derivatives: true };
@@ -2409,8 +2596,8 @@
      colour, honey oak doors and woodwork, brushed champagne brass for the metal. */
   var SCHEMES = [
     { id: 'warm', tint: '#F1EDE7', zoneFloor: [porcelainSmall, 1.2], zoneWall: [ceramic, 1.2], rough: { floor: 0.27 }, ar: 'مودرن دافئ', en: 'Warm modern', floor: [floorMarble, 2.4], wall: '#EDE7DD', ceil: '#FAF7F2', sw: ['#F3F1EC', '#EDE7DD', '#B08D57'],
-      arD: 'أرضيات رخام أبيض دافئ بعروق رمادية 120×120 · دهان ليم ووش بيج رمادي (Greige) ووزرات بلون الحائط · أسقف بيضاء دافئة بشريط ساقط وإنارة مخفية · أبواب وخشب بلوط عسلي · معادن نحاس شامبين مطفي · الحمامات والمطبخ: بورسلين 60×60 وسيراميك جدران 30×60',
-      enD: 'Warm white veined marble 120×120 · greige limewash, skirting in the wall colour · warm white ceilings with a dropped band and hidden light · honey oak doors and woodwork · brushed champagne brass · wet areas and kitchen: porcelain 60×60, ceramic wall tiles 30×60' }
+      arD: 'أرضيات رخام أبيض دافئ بعروق رمادية 120×120 · دهان ليم ووش بيج رمادي (Greige) ووزرات بلون الحائط · أسقف بيضاء دافئة بشريط ساقط وإنارة مخفية · أبواب وخشب بلوط عسلي · معادن نحاس شامبين مطفي · الحمامات والمطبخ: بورسلين 60×60 وسيراميك جدران 60×120',
+      enD: 'Warm white veined marble 120×120 · greige limewash, skirting in the wall colour · warm white ceilings with a dropped band and hidden light · honey oak doors and woodwork · brushed champagne brass · wet areas and kitchen: porcelain 60×60, ceramic wall tiles 60×120' }
   ];
   var texCache = {};
   var ROUGH = { wall: 0.92, ceil: 0.95, floor: 0.6, zoneFloor: 0.45, zoneWall: 0.22 }; // matte porcelain, satin ceramic (were 0.32 / 0.18)
@@ -2969,7 +3156,7 @@
       v *= Math.min(1, (0.5 * Wm - Math.abs(x)) / 0.12); // soft side edges
       vals.push(v); peak = Math.max(peak, v);
     }
-    for (var k = 0; k < vals.length; k++) { var a = Math.pow(vals[k] / peak, 0.75); img.data[k * 4] = img.data[k * 4 + 1] = img.data[k * 4 + 2] = Math.round(255 * a); img.data[k * 4 + 3] = 255; }
+    for (var k = 0; k < vals.length; k++) { var a = Math.pow(vals[k] / peak, 1.05); img.data[k * 4] = img.data[k * 4 + 1] = img.data[k * 4 + 2] = Math.round(255 * a); img.data[k * 4 + 3] = 255; }
     x2.putImageData(img, 0, 0);
     var tx = new THREE.CanvasTexture(cv); tx.encoding = THREE.sRGBEncoding; tx.wrapS = tx.wrapT = THREE.ClampToEdgeWrapping; return tx;
   }
@@ -3005,10 +3192,7 @@
     // the grid downlights near a washer give way to it
     for (var i = spots.length - 1; i >= 0; i--) { var sp = spots[i]; if (suspendedCeilings.some(function (c) { return c.mesh === sp.ceiling; })) continue; /* a dropped ceiling keeps its own light */ if (made.some(function (m) { return m.level === sp.level && Math.hypot(m.p.x - sp.p.x, m.p.z - sp.p.z) < 0.7; })) spots.splice(i, 1); }
     made.forEach(function (m) { spots.push({ p: m.p, level: m.level, wash: true }); });
-    if (spotMesh) { ceilGroup.remove(spotMesh); spotMesh.dispose(); }
-    spotMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.055, 0.055, 0.02, 16), ledMat, spots.length);
-    var mm = new THREE.Matrix4(); spots.forEach(function (s, i) { spotMesh.setMatrixAt(i, mm.makeTranslation(s.p.x, s.p.y, s.p.z)); });
-    ceilGroup.add(spotMesh);
+    buildSpotFixtures();
     var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
     // flipY canvas: v = 1 is the top row (just under the ceiling)
     washMat = new THREE.MeshBasicMaterial({ map: washTexture(), color: 0xFFCF96, transparent: true, opacity: 0.15, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, clippingPlanes: [cutPlane], polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
@@ -3714,7 +3898,6 @@
     if (contactTex) return contactTex;
     var n = 128, cv = document.createElement('canvas'); cv.width = cv.height = n; var c = cv.getContext('2d');
     c.filter = 'blur(10px)'; c.fillStyle = '#000'; c.fillRect(n * 0.2, n * 0.2, n * 0.6, n * 0.6);
-    c.filter = 'blur(4px)'; c.globalAlpha = 0.3; c.fillRect(n * 0.27, n * 0.27, n * 0.46, n * 0.46); c.globalAlpha = 1; c.filter = 'none'; // a tight core: grounded, not floating
     contactTex = new THREE.CanvasTexture(cv); return contactTex;
   }
   function buildContactShadows() {
@@ -3745,9 +3928,9 @@
       if (G.userData.shadowRects) G.userData.shadowRects.forEach(function (q) { // an L or U run: one soft shadow per straight part, not one over the whole box
         items.push(new THREE.Matrix4().multiplyMatrices(G.matrixWorld, new THREE.Matrix4().compose(new THREE.Vector3((q.u0 + q.u1) / 2, 0.017, (q.v0 + q.v1) / 2), new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)), new THREE.Vector3((q.u1 - q.u0 + 0.18) / 0.6, (q.v1 - q.v0 + 0.18) / 0.6, 1))));
       });
-      else if (G.userData.kind === 'dining') subs.forEach(function (C) { add(C, 1); }); else add(G, 1.0);
-      if (G.userData.kind === 'dining') { var t = G.userData.table; if (t) {
-        items.push(new THREE.Matrix4().multiplyMatrices(G.matrixWorld, new THREE.Matrix4().compose(new THREE.Vector3((t.rect.u0 + t.rect.u1) / 2, 0.017, (t.rect.v0 + t.rect.v1) / 2), new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)), new THREE.Vector3((t.rect.u1 - t.rect.u0 + 0.3) / 0.6, (t.rect.v1 - t.rect.v0 + 0.3) / 0.6, 1)))); } }
+      // The full tabletop footprint darkens open space between the legs.
+      else if (G.userData.kind === 'dining') subs.forEach(function (C) { add(C, 0.65); });
+      else if (G.userData.kind !== 'table') add(G, G.userData.kind === 'chair' ? 0.65 : 1);
     });
     if (!items.length) return;
     /* each patch lies on the floor that is really under it (116's dining chairs had theirs 48 cm
@@ -3760,7 +3943,7 @@
       var h = fr.intersectObjects(floorsF, false)[0];
       if (h && h.point.y > fp.y - 0.15 && Math.abs(h.point.y + 0.012 - fp.y) > 0.02) { /* up onto the floor, or down at most 15 cm (a platform that is not floor keeps it) */ contactMoved.push([+fp.x.toFixed(2), +fp.y.toFixed(2), +fp.z.toFixed(2), +h.point.y.toFixed(2)]); fp.y = h.point.y + 0.012; m.compose(fp, fq, fs); }
     });
-    var mat = new THREE.MeshBasicMaterial({ color: 0x000000, map: contactTexture(), transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, clippingPlanes: [cutPlane] });
+    var mat = new THREE.MeshBasicMaterial({ color: 0x000000, map: contactTexture(), transparent: true, opacity: 0.26, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, clippingPlanes: [cutPlane] });
     var im = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mat, items.length);
     items.forEach(function (m, i) { im.setMatrixAt(i, m); });
     im.renderOrder = 1; realGroup.add(im);
@@ -4385,7 +4568,7 @@
            "Pantry" upstairs) gets a run of cabinets on its longest solid wall, a second one facing
            it when the room is wide enough for a galley (user, 2026-12-05: "anything named pantry
            is treated like the kitchen cabinets"). */
-        if (!heights.length && /kitchen|pantry|مطبخ|بانتري|تحضير/i.test((room.name || '') + ' ' + (room.nameAr || ''))) {
+        if ((!heights.length || (room.kitchenAnchor && !code.some(function (value) { return value === 1; }))) && /kitchen|pantry|مطبخ|بانتري|تحضير/i.test((room.name || '') + ' ' + (room.nameAr || ''))) {
           var edges = [], ro = new THREE.Vector3(), rd = new THREE.Vector3();
           wp.forEach(function (q, i) {
             var q2 = wp[(i + 1) % wp.length], dx = q2[0] - q[0], dz = q2[1] - q[1], len = Math.hypot(dx, dz);
@@ -4401,7 +4584,45 @@
               if (!ok && s0 != null) { if (s - 0.05 - s0 >= 1.0) edges.push({ q: [q[0] + tx * s0, q[1] + tz * s0], tx: tx, tz: tz, nx: nx, nz: nz, len: s - 0.05 - s0 }); s0 = null; }
             }
           });
-          edges.sort(function (a, b) { return b.len - a.len; });
+          if (room.kitchenAnchor) {
+            var marker = P(room.kitchenAnchor[0], room.kitchenAnchor[1]);
+            edges = edges.filter(function (edge) {
+              var dx = marker.x - edge.q[0], dz = marker.z - edge.q[1];
+              var along = Math.max(0, Math.min(edge.len, dx * edge.tx + dz * edge.tz));
+              return Math.hypot(dx - along * edge.tx, dz - along * edge.tz) <= 0.85;
+            });
+          }
+          // A pantry label can sit over casework, inside the inferred rectangle
+          // but offset from its edges. Find the actual backing wall there.
+          if (!edges.length && room.kitchenAnchor) {
+            [A, C].forEach(function (axis) {
+              [-1, 1].forEach(function (sign) {
+                var back = axis.clone().multiplyScalar(sign), tangent = new THREE.Vector3(-back.z, 0, back.x);
+                function wallAt(offset, height) {
+                  ro.copy(marker).addScaledVector(tangent, offset); ro.y = fy + height;
+                  rc.set(ro, back); rc.near = 0.04; rc.far = 0.85;
+                  return rc.intersectObjects(walls, false)[0];
+                }
+                var center = wallAt(0, 1.0);
+                if (!center) return;
+                var lo = 0, hi = 0;
+                function supported(offset) {
+                  return [0.4, 1.0, 1.65].every(function (height) {
+                    var hit = wallAt(offset, height);
+                    return hit && Math.abs(hit.distance - center.distance) <= 0.08;
+                  });
+                }
+                if (!supported(0)) return;
+                while (lo > -0.75 && supported(lo - 0.1)) lo -= 0.1;
+                while (hi < 0.75 && supported(hi + 0.1)) hi += 0.1;
+                if (hi - lo < 0.8) return;
+                var start = center.point.clone().addScaledVector(tangent, lo);
+                edges.push({ q: [start.x, start.z], tx: tangent.x, tz: tangent.z,
+                  nx: -back.x, nz: -back.z, len: hi - lo, distance: center.distance });
+              });
+            });
+          }
+          edges.sort(function (a, b) { return (a.distance || 0) - (b.distance || 0) || b.len - a.len; });
           var runEdges = edges.slice(0, 1);
           if (edges[0]) edges.slice(1).some(function (e2) { // the facing wall, 2.2 m or more across
             if (e2.nx * edges[0].nx + e2.nz * edges[0].nz > -0.95) return false;
@@ -5077,18 +5298,27 @@
           if (len < 0.06) return;
           var tx = dx / len, tz = dz / len, nx = -tz, nz = tx;
           if (!inPoly((p[0] + q[0]) / 2 + nx * 0.15 + CX, CY - ((p[1] + q[1]) / 2 + nz * 0.15), r.poly)) { nx = -nx; nz = -nz; }
-          var run = null, runs = [];
-          var st0 = Math.min(0.05, len / 2); // a short return beside a column gets one sample in its middle
-          for (var s0 = st0; s0 <= len - st0 + 1e-6; s0 += 0.1) {
-            var x = p[0] + tx * s0 + nx * 0.12, z = p[1] + tz * s0 + nz * 0.12, h = ceilingAbove(x, fy + 1.6, z), ok = plainCeiling(h, fy) && (!run || Math.abs(h.point.y - run.y) < 0.03);
-            // a wall (or glass) right there under the ceiling: an open side to the next space has no gap
-            // ...and on the room's edge: where Revit's boundary runs in front of the wall (a column, a
-            // set-back face, a separation line) the 75 cm wash hung in the air like a pale panel under
-            // a dark line (user, 2026-12-06, villa 4006 first-floor living)
-            if (ok) { cr.set(o.set(x, h.point.y - 0.1, z), hz.set(-nx, 0, -nz)); cr.near = 0; cr.far = 0.35; var wh = cr.intersectObjects(encl, false)[0]; ok = !!wh && Math.abs(wh.distance - 0.12) < 0.04; }
-            if (ok && !run) runs.push(run = { a: Math.max(0, s0 - 0.05), b: Math.min(len, s0 + 0.05), y: h.point.y });
-            else if (ok) run.b = Math.min(len, s0 + 0.05);
-            else run = null;
+          var runs = [];
+          function wallAtOffset(x, y, z) {
+            cr.set(o.set(x, y, z), hz.set(-nx, 0, -nz));
+            cr.near = 0; cr.far = 0.35;
+            var wh = cr.intersectObjects(encl, false)[0];
+            return !!wh && Math.abs(wh.distance - 0.12) < 0.04;
+          }
+          // Sample cell centres and cover the full edge, even when its length is not a multiple of 10 cm.
+          var count = Math.ceil(len / 0.1), step = len / count;
+          for (var cell = 0; cell < count; cell++) {
+            var s0 = (cell + 0.5) * step;
+            var x = p[0] + tx * s0 + nx * 0.12, z = p[1] + tz * s0 + nz * 0.12;
+            var h = ceilingAbove(x, fy + 1.6, z);
+            if (!plainCeiling(h, fy)) continue;
+            var y = h.point.y;
+            // Revit can split the same wall horizontally at a window head or lintel.
+            // Require a face near the ceiling at either probe height.
+            if (!wallAtOffset(x, y - 0.05, z) && !wallAtOffset(x, y - 0.18, z)) continue;
+            var run = runs[runs.length - 1], start = cell * step, end = (cell + 1) * step;
+            if (run && start - run.b < 1e-6 && Math.abs(y - run.y) < 0.008) run.b = end;
+            else runs.push({ a: start, b: end, y: y });
           }
           runs.forEach(function (rn) {
             if (rn.b - rn.a < 0.06) return;
@@ -5178,12 +5408,26 @@
       var px = s.p.x + CX, py = CY - s.p.z;
       return !trackRooms.some(function (q) { return q.li === s.level && inPoly(px, py, q.r.poly); });
     });
-    if (spots.length) {
-      spotMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.055, 0.055, 0.02, 16), ledMat, spots.length);
-      var m = new THREE.Matrix4();
-      spots.forEach(function (s, i) { spotMesh.setMatrixAt(i, m.makeTranslation(s.p.x, s.p.y, s.p.z)); });
-      ceilGroup.add(spotMesh);
+    buildSpotFixtures();
+  }
+  var spotTrim = new THREE.MeshStandardMaterial({ color: 0x514d47, roughness: 0.72, clippingPlanes: [cutPlane] });
+  var spotLens = new THREE.MeshStandardMaterial({ color: 0xbab2a3, emissive: 0xffdbb2, roughness: 0.6, clippingPlanes: [cutPlane] });
+  function buildSpotFixtures() {
+    if (spotMesh) {
+      ceilGroup.remove(spotMesh);
+      spotMesh.children.forEach(function (mesh) { mesh.geometry.dispose(); mesh.dispose(); });
     }
+    spotMesh = null;
+    if (!spots.length) return;
+    spotMesh = new THREE.Group();
+    var trim = new THREE.RingGeometry(0.026, 0.046, 20).rotateX(Math.PI / 2);
+    var lens = new THREE.CircleGeometry(0.028, 20).rotateX(Math.PI / 2);
+    [[trim, spotTrim, 0], [lens, spotLens, 0.006]].forEach(function (part) {
+      var mesh = new THREE.InstancedMesh(part[0], part[1], spots.length), matrix = new THREE.Matrix4();
+      spots.forEach(function (s, i) { mesh.setMatrixAt(i, matrix.makeTranslation(s.p.x, s.p.y + part[2], s.p.z)); });
+      spotMesh.add(mesh);
+    });
+    ceilGroup.add(spotMesh);
   }
   // Night: the downlights nearest the visitor light the space (a few real lights, reused).
   var pool = [];
@@ -5211,7 +5455,7 @@
         pool[i].position.set(s.p.x, s.p.y - (s.chand ? 0 : 0.05), s.p.z);
         pool[i].target.position.set(s.p.x, s.p.y - 3, s.p.z); pool[i].target.updateMatrixWorld();
         pool[i].angle = s.chand ? Math.PI * 0.45 : Math.PI / 3;
-        pool[i].intensity = (S.walk ? 1.6 : 0.9) * (s.chand ? 1.8 : s.band ? 0.6 : 1); pool[i].distance = s.chand ? 9 : 8;
+        pool[i].intensity = (S.walk ? 0.9 : 0.65) * (s.chand ? 1.25 : s.wash ? 0.45 : s.band ? 0.6 : 1); pool[i].distance = s.chand ? 9 : 8;
       });
     for (var k = picked.length; k < pool.length; k++) pool[k].intensity = 0;
   }
@@ -5226,10 +5470,11 @@
   function applyCeiling() {
     var sc = CEILS.filter(function (c) { return c.id === S.ceil; })[0] || CEILS[0];
     if (spotMesh) spotMesh.visible = sc.id !== 'flat';
-    if (washMesh) { washMesh.visible = sc.id !== 'flat'; washMat.opacity = S.night ? 0.95 : 0.16; }
+    if (washMesh) { washMesh.visible = sc.id !== 'flat'; washMat.opacity = S.night ? 0.32 : 0.10; }
     coveGroup.visible = sc.id === 'cove';
     chandGroup.visible = sc.id !== 'flat';
-    ledMat.emissiveIntensity = S.night ? 2.2 : 0.5;
+    ledMat.emissiveIntensity = S.night ? 1.25 : 0.5;
+    spotLens.emissiveIntensity = S.night ? 0.85 : 0.08;
     glowMat.opacity = S.night ? 0.55 : 0.15; // a soft wash, not a stripe of light
     [].forEach.call($('ceils').children, function (b) { b.classList.toggle('on', b.dataset.id === sc.id); });
     $('ceilNote').textContent = S.lang === 'ar' ? sc.arD : sc.enD;
@@ -5545,7 +5790,8 @@
             '  zoneW = (zoneEnabled > 0.5 && abs(zn.y) < 0.5) ? max(step(0.5, zm.r), step(0.5, zm.g)) : 0.0;',
             '  vec4 zt = texture2D(zoneTile, vTriPos.zy / 2.4) * triW.x + texture2D(zoneTile, vTriPos.xz / 2.4) * triW.y + texture2D(zoneTile, vTriPos.xy / 2.4) * triW.z;',
             '  diffuseColor.rgb = mix(diffuseColor.rgb, sRGBToLinear(zt).rgb, zoneW); }'].join('\n') : ''].join('\n'));
-      if (zones) sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.22, zoneW);');
+      if (zones) sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.20, zoneW);')
+          .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectSpecular *= mix(1.0, 1.35, zoneW);');
       if (variation) sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>',
         '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + triRoughness * (1.0 - triT.g), 0.0, 1.0);');
       /* Relief and sheen (user, 2026-12-05: "more realism in the furniture and the materials", against
@@ -6456,7 +6702,7 @@
     c.fillStyle = '#E4DDD1'; c.fillRect(0, 0, W, H);
     var m = Math.min(W, H), b = m * 0.06;
     c.strokeStyle = 'rgba(150,135,115,.35)'; c.lineWidth = m * 0.012; c.strokeRect(b, b, W - 2 * b, H - 2 * b);
-    c.strokeStyle = 'rgba(150,135,115,.5)'; c.lineWidth = 8; c.strokeRect(4, 4, W - 8, H - 8);
+    c.strokeStyle = 'rgba(147,133,115,.28)'; c.lineWidth = m * 0.004; c.strokeRect(m * 0.006, m * 0.006, W - m * 0.012, H - m * 0.012);
   }
   function rugPersian(c, W, H, r) { // bordered medallion rug in mocha, camel, gold and ivory (the majlis palette)
     var navy = '#5E4C3D', gold = '#B8955A', ivory = '#E8DFCC', rust = '#A07A57', m = Math.min(W, H);
@@ -6970,7 +7216,7 @@
     var r = occRect(m, function () { return true; }); if (!r) return false;
     var s = back, along2 = along(r, s), a0 = along2[0], a1 = along2[1], len = a1 - a0, dep = s < 2 ? r.u1 - r.u0 : r.v1 - r.v0;
     dep = Math.min(Math.max(dep, 0.38), 0.46);
-    function box(off, depth, h, y, w, mat, center) {
+    function box(off, depth, h, y, w, mat) {
       var fr = sideRect(r, s, off, depth, (a0 + a1) / 2 - w / 2, (a0 + a1) / 2 + w / 2);
       return put(G, rboxGeo(fr.du, h, fr.dv, Math.min(0.01, h / 2)), mat, fr.u, y, fr.v);
     }
@@ -6981,14 +7227,17 @@
       cons = Math.min(len, tvW + 0.6); a0 = (a0 + a1) / 2 - cons / 2; a1 = a0 + cons; // console 30 cm past the TV each side
     } else {
       tvW = Math.min(1.45, len * 0.65);
-      box(0.06, 0.04, tvW * 9 / 16, 0.62 + tvW * 9 / 32 + 0.04, tvW, mt.tv);
+      box(0.06, 0.04, tvW * 9 / 16, 0.53 + tvW * 9 / 32, tvW, mt.tv);
+      box(0.04, 0.18, 0.018, 0.489, tvW * 0.32, mt.plinth);
+      box(0.07, 0.035, 0.041, 0.51, 0.08, mt.plinth);
+      box(0.04, dep - 0.08, 0.18, 0.09, cons - 0.05, mt.plinth);
     }
-    box(0, dep, 0.3, 0.18 + 0.15, cons, mt.wood); // floating console
+    box(0, dep - 0.021, 0.3, 0.33, cons, mt.wood);
     len = cons;
     var nd = Math.max(2, Math.round(len / 0.6)), dw = len / nd;
-    for (var k = 1; k < nd; k++) { // drawer seams on the front
-      var x = a0 + dw * k, fr = sideRect(r, s, dep, 0.004, x - 0.002, x + 0.002);
-      put(G, new THREE.BoxGeometry(fr.du, 0.26, fr.dv), mt.plinth, fr.u, 0.33, fr.v);
+    for (var k = 0; k < nd; k++) {
+      var x = a0 + dw * (k + 0.5), panel = sideRect(r, s, dep - 0.02, 0.02, x - dw / 2 + 0.003, x + dw / 2 - 0.003);
+      put(G, rboxGeo(panel.du, 0.268, panel.dv, 0.002), mt.wood, panel.u, 0.326, panel.v);
     }
     // two ceramic vases on the console
     [0.22, 0.32].forEach(function (f, i) {
@@ -7808,7 +8057,7 @@
       });
       planZones(L, cutsL, planAxis(), function (nm) { return /kitchen|pantry|مطبخ|بانتري|تحضير/i.test(nm) ? 'kitchen' : zoneType(nm); }).forEach(function (z) {
         if (z.type !== 'kitchen') return;
-        var note = L.notes.filter(isK)[0];
+        var note = z.note;
         var pz = z.poly, ar = 0; pz.forEach(function (q, i) { var q2 = pz[(i + 1) % pz.length]; ar += q[0] * q2[1] - q2[0] * q[1]; });
         // a strip under 1 m wide is a serving counter in an open room, not a kitchen (4067: "Pantry /
         // تحضير" by the dining counter grew into 0.8 x 5.7 m and tiled the dining wall full height, user 2026-12-05; 4006's first-floor pantry, 1.3 m wide between walls, stays)
@@ -7816,7 +8065,7 @@
         if (narrow < 1.0) { kitchenSkipped.push({ level: L.id, poly: pz, width: +narrow.toFixed(2) }); return; }
         // kept apart from L.rooms (those are the Revit rooms the panel lists and outlines); read by
         // roomAt / roomTypeAt, the wall tile mask and buildKitchen through allRooms(L)
-        (L._labelRooms || (L._labelRooms = [])).push({ id: 'label-kitchen-' + L.id, name: z.name, nameAr: note && note.nameAr || 'المطبخ', type: 'kitchen', poly: pz, area: Math.round(Math.abs(ar) / 2 * 100) / 100, fromLabel: true });
+        (L._labelRooms || (L._labelRooms = [])).push({ id: 'label-kitchen-' + L.id, name: z.name, nameAr: note && note.nameAr || 'المطبخ', type: 'kitchen', poly: pz, area: Math.round(Math.abs(ar) / 2 * 100) / 100, fromLabel: true, kitchenAnchor: [note.x, note.y] });
         kitchenFromLabel.push({ level: L.id, poly: z.poly });
       });
     });
@@ -7889,7 +8138,15 @@
       if (!Rb || bestA * GZ * GZ < (type === 'kitchen' ? 2 : 9)) { planSkipped.push( // a pantry is small (116: 3 m2) and still gets its cabinets
         L.id + ' ' + n.name + ': space too small, kept Revit furniture'); return; }
       var cu0 = u0 + Rb[0] * GZ - 0.1, cu1 = u0 + Rb[1] * GZ + 0.1, cv0 = v0 + Rb[2] * GZ - 0.1, cv1 = v0 + Rb[3] * GZ + 0.1; // the free cells stop 10-20 cm short of a wall face (one cell grown round walls): out to the face
-      out.push({ name: n.name, type: type, zone: true, poly: [rev(cu0, cv0), rev(cu1, cv0), rev(cu1, cv1), rev(cu0, cv1)] });
+      if (type === 'kitchen') {
+        var anchor = toUV(n.x, n.y);
+        if (anchor[0] < cu0 || anchor[0] > cu1 || anchor[1] < cv0 || anchor[1] > cv1) return;
+        if (/pantry|\u0628\u0627\u0646\u062a\u0631\u064a|\u062a\u062d\u0636\u064a\u0631/i.test((n.name || '') + ' ' + (n.nameAr || ''))) {
+          cu0 = Math.max(cu0, anchor[0] - 1.2); cu1 = Math.min(cu1, anchor[0] + 1.2);
+          cv0 = Math.max(cv0, anchor[1] - 1.2); cv1 = Math.min(cv1, anchor[1] + 1.2);
+        }
+      }
+      out.push({ name: n.name, note: n, type: type, zone: true, poly: [rev(cu0, cv0), rev(cu1, cv0), rev(cu1, cv1), rev(cu0, cv1)] });
     });
     return out;
   }
