@@ -297,3 +297,11 @@ option.status-option.closed {background-color:#34465a;color:#ffffff}
 option.status-option.not-applicable {background-color:#f0f1f2;color:#606773}
 /* Header text is white; white action buttons need their own foreground. */
 header > .btn {color:var(--ink,#132a46)}
+
+/* Crosshair stays behind status badges and sticky identity cells. No print decoration. */
+@media screen {
+ #table :is(thead,tbody,tfoot) > tr > :is(td,th).grid-hover-row {background:#e1edf9}
+ #table :is(thead,tbody,tfoot) > tr > :is(td,th).grid-hover-column {background:#fff0d2}
+ #table :is(thead,tbody,tfoot) > tr > :is(td,th).grid-hover-row.grid-hover-column,
+ #table :is(thead,tbody,tfoot) > tr > :is(td,th).grid-hover-cell {background:#c9dff5;box-shadow:inset 0 0 0 2px #3d6f9f}
+}
