@@ -84,11 +84,14 @@ assert.deepEqual(skirtSpans(1.8, () => true), [[0, 1]]);
 assert.deepEqual(skirtSpans(1.8, t => t < 0.3 || t > 0.7), [[0, 0.3], [0.7, 1]]);
 
 const woodSettings = viewer.match(/  var HONEY_OAK = .*?;/)[0];
-const woodMaterial = new Function('rmat', woodSettings + source('woodMaterial', 'M') +
-  '\nreturn woodMaterial;')((kind, lightness, color, roughness, texture, scale) => ({kind, color, roughness, texture, scale}));
+const readWoodMaterial = new Function('rmat', 'debugParams', woodSettings + source('woodMaterial', 'M') +
+  '\nreturn woodMaterial;');
+const materialStub = (kind, lightness, color, roughness, texture, scale) => ({kind, color, roughness, texture, scale});
+const woodMaterial = readWoodMaterial(materialStub, new URLSearchParams());
 const oakBoards = woodMaterial(false), oakFrames = woodMaterial(true);
 assert.deepEqual(oakBoards, {kind: 'honeyOak', color: '#8C5C30', roughness: 0.42, texture: 'wood', scale: 0.5});
 assert.deepEqual(oakFrames, {...oakBoards, texture: 'woodV'});
+assert.equal(readWoodMaterial(materialStub, new URLSearchParams('oak=dark'))(true).color, '#60452C');
 
 const dir = await mkdtemp(join(tmpdir(), 'nitaq-furniture-check-'));
 try {
@@ -246,7 +249,8 @@ assert.match(source('fitBedsToStands', 'loadFurniturePilot'), /s0 >= 0\.8 \* p\.
 assert.match(viewer, /bedClash: bedClash }/, 'the audit reports any bed that still runs into a nightstand');
 // Kitchen board 05: oak fronts without handles, travertine on the wall runs, Calacatta on a real island, enamel range, plaster hood
 const kitchen = source('buildKitchen', 'supportedSkirtSpans');
-assert.match(kitchen, /get\('kitchen'\) !== 'classic'/, '?kitchen=classic shows the earlier lacquer kitchen');
+assert.match(kitchen, /kitchenPreset !== 'classic'/, '?kitchen=classic shows the earlier lacquer kitchen');
+assert.match(kitchen, /oakFronts = KS && kitchenPreset !== 'white'/, '?kitchen=white changes the cabinet finish only');
 assert.match(kitchen, /if \(KS\) return box\(G, groove/, 'base fronts get a finger groove, no bar handle');
 assert.match(kitchen, /if \(!KS\) handle\(G, x2/, 'uppers open with a push');
 assert.match(kitchen, /var topMat = island \? quartz : wallTop;/, 'travertine on wall runs, Calacatta only on an island');

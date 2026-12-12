@@ -24,3 +24,7 @@ Measurements use the visible in-app desktop browser and the local Node preview o
 | New programs when changing day/dusk/scheme | 0 | 0 |
 
 Chrome emulation at 375×812 with 4× CPU slowdown is pending. A real-phone run is reserved for the owner. The live overlay is available in walk mode with `?debug&perf`.
+
+## 2026-12-12 — المرحلة 1
+
+المحاولة الأولى قللت تخصيص الذاكرة في حلقة الرسم؛ المحاولة الثانية شالت كمان السبوتات المطفية من حساب الإضاءة نهارًا. في 116 المدى نزل من 7.4–9.5 إلى 6.9–8.7 ms. في 4006 زاوية المعيشة ارتفعت من 18.1 إلى 24.2 ms مع تبدل حمل الرسم، فمعيار الأداء ما اتحققش واترجعت التعديلات. نتائج المحاولتين محفوظة برّه الريبو.

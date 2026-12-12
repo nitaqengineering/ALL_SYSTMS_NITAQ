@@ -150,6 +150,18 @@
   var stage = $('stage'), canvas = $('cv');
   var renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });
   if (perfEnabled) renderer.info.autoReset = false;
+  var contextLost = false;
+  canvas.addEventListener('webglcontextlost', function (event) {
+    event.preventDefault();
+    contextLost = true;
+    var status = $('loading');
+    status.hidden = false;
+    status.style.backgroundImage = '';
+    status.textContent = S.lang === 'ar' ? 'العرض وقف مؤقتًا. جاري استعادة الرسوم…' : 'Rendering paused. Restoring graphics…';
+  });
+  canvas.addEventListener('webglcontextrestored', function () {
+    if (contextLost) location.reload();
+  });
   var PR_MAX = Math.min(window.devicePixelRatio || 1, 1.5);
   renderer.setPixelRatio(PR_MAX);
   renderer.outputEncoding = THREE.sRGBEncoding;
@@ -2013,6 +2025,7 @@
   }
   if (perfEnabled && window.__walk) {
     window.__walk.perf = perf;
+    window.__walk.furnitureReport = furnitureReport;
     window.__walk.measurePerf = measurePerf;
     if (debugParams.has('perf')) {
       perfPanel = document.createElement('button');
@@ -2031,6 +2044,7 @@
     }
   }
   function frame() {
+    if (contextLost) { finishPerfFrame(null); return; }
     var perfStart = perfPending && S.walk && !document.hidden ? performance.now() : null;
     if (photoDialog.open || routeDialog.open) { finishPerfFrame(null); clock.getDelta(); requestAnimationFrame(frame); return; }
     var real = Math.min(clock.getDelta(), 0.4), dt = Math.min(real, 0.1);
@@ -2255,8 +2269,12 @@
     perfMark('model-download-start');
     var note = $('loading'); note.hidden = false; note.textContent = T('loading');
     var MB = S.lang === 'ar' ? ' م.ب' : ' MB';
-    (function tryFetch(url, progress, left) { // two retries before giving up
-      return fetchModel(url, progress).catch(function (e) { if (left <= 0) throw e; return new Promise(function (r) { setTimeout(r, 1500); }).then(function () { return tryFetch(url, progress, left - 1); }); });
+    (function tryFetch(url, progress, left) { // two retries with increasing delay
+      return fetchModel(url, progress).catch(function (e) {
+        if (left <= 0) throw e;
+        return new Promise(function (resolve) { setTimeout(resolve, 750 * Math.pow(2, 2 - left)); })
+          .then(function () { return tryFetch(url, progress, left - 1); });
+      });
     })(MESH.file, function (p, got) {
       note.textContent = T('loading') + ' ' + (p ? Math.round(p * 100) + '%' : (got / 1048576).toFixed(1) + MB);
       note.style.backgroundImage = p ? 'linear-gradient(90deg,rgba(201,162,93,.55) ' + (p * 100) + '%,transparent ' + (p * 100) + '%)' : '';
@@ -4526,8 +4544,10 @@
        Calacatta, the range in off-white enamel with brass knobs, a gas top and a black glass oven, and
        a tapered plaster hood over a travertine backsplash. Runs keep their Revit lengths;
        ?kitchen=classic shows the earlier white lacquer kitchen. */
-    var KS = new URLSearchParams(location.search).get('kitchen') !== 'classic';
-    var front = KS ? woodMaterial(true) : lacq, carcass = KS ? woodMaterial(false) : lacq;
+    var kitchenPreset = debugParams.get('kitchen');
+    var KS = kitchenPreset !== 'classic';
+    var oakFronts = KS && kitchenPreset !== 'white';
+    var front = oakFronts ? woodMaterial(true) : lacq, carcass = oakFronts ? woodMaterial(false) : lacq;
     var wallTop = KS ? KX.travertine : quartz, groove = rmat('groove', 0.1, '#2E2924', 0.8);
     var enamel = KS ? rmat('enamel', 0.9, '#ECE6DA', 0.3) : lacq, hoodPlaster = rmat('plasterHood', 0.92, '#EEEAE3', 0.88, 'plaster', 0.6);
     var iron = rmat('castIron', 0.08, '#1E1F21', 0.55, null, 1, 0.35), fluteG = null;
@@ -5924,7 +5944,7 @@
      original lightness choosing between light/dark variants, so bedding stays lighter than a
      headboard and cushions stay darker than a sofa. 'revit' keeps the per-piece proposal. */
   var furnMats = [];
-  var HONEY_OAK = { color: '#8C5C30', rough: 0.42, scale: 0.5 }; // golden honey oak, satin oil (user 2026-12-06: doors to match the project; Codex door study + Gemini reference). Was #5C2C10: mahogany in shade, orange in the sun (r128 reads the hex as linear); before that #A67246
+  var HONEY_OAK = { color: debugParams.get('oak') === 'dark' ? '#60452C' : '#8C5C30', rough: 0.42, scale: 0.5 };
   var PALETTES = {
     classic: { fabL: '#EFE8DC', fabM: '#CDBFA8', fabD: '#6B5A4A', accent: '#7A5C3A', metal: '#B8955A', rug: '#5F5245' },
     warm: { fabL: '#EDE6D9', fabM: '#C4B9A8', boucle: '#F3EEE6', fabD: '#6E5747', accent: '#A99B89', metal: '#B89C70', metalRough: 0.4, rug: '#8A7560', wood: true },
@@ -8449,6 +8469,39 @@
     planFinishLoose();
     applyRealFurniture();
     return made;
+  }
+  function furnitureReport() {
+    var builders = new Map(), library = new Map(), generatedCabinets = new Set();
+    realGroup.children.forEach(function (root) {
+      if (root.visible && root.userData.elem != null) builders.set(String(root.userData.elem), root);
+    });
+    furniturePilot.loaded.forEach(function (entry) {
+      for (var root = entry.target; root && root !== realGroup; root = root.parent) {
+        if (root.userData.elem == null) continue;
+        var id = String(root.userData.elem), codes = library.get(id) || [];
+        if (codes.indexOf(entry.code) === -1) codes.push(entry.code);
+        library.set(id, codes);
+        break;
+      }
+    });
+    kitchenParts.forEach(function (part) {
+      if ((part.replaced || part.rangeReplacement) && part.bucket.elem != null) generatedCabinets.add(String(part.bucket.elem));
+    });
+    var rows = (D.furniture || []).map(function (f) {
+      var id = String(f.id), root = builders.get(id), kind = redressKind(f), b = f.bb;
+      var size = b && b.length === 6 ? [b[3] - b[0], b[4] - b[1], b[5] - b[2]].map(function (n) { return +n.toFixed(3); }) : null;
+      var room = size && roomTypeAt((b[0] + b[3]) / 2 - CX, b[2] + 0.2, CY - (b[1] + b[4]) / 2);
+      var assets = library.get(id) || [];
+      var dressed = S.realFurn && S.furn;
+      var path = dressed && assets.length ? 'library' :
+        dressed && (root || planReplacedIds.has(id) || generatedCabinets.has(id)) ? 'builder' : 'raw';
+      return { id: id, family: f.name || '', kind: kind || null,
+        confidence: kind ? (f.kind === kind ? 'exported' : 'name') : 'unknown',
+        size: size, room: room || null, path: path, assets: assets };
+    });
+    var counts = { library: 0, builder: 0, raw: 0 };
+    rows.forEach(function (row) { counts[row.path]++; });
+    return { libraryStatus: furniturePilot.status, counts: counts, rows: rows };
   }
   function applyRealFurniture() {
     dirtyShadow();
