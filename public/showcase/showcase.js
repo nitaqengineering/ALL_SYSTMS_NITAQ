@@ -500,6 +500,10 @@
   }
   var HEMI_SKY = new THREE.Color(0xD9E5F2);
   var EX_IN = +(debugParams.get('ex') || 0.7);
+  // window light (owner, 2026-12-12: "natural light from the windows"): indoors the sun was 1.1, its patches
+  // through the glass faint against the room light; at 3.2 they read as real sun on the floor and walls,
+  // and the room probe carries their bounce into the room (?sunIn to tune)
+  var SUN_IN = +(debugParams.get('sunIn') || 3.2);
   function dayLight(dt, snap) {
     if (S.night) { scene.fog.near = 25; scene.fog.far = 170; skyFill.intensity = 0; return; }
     outT -= dt;
@@ -513,9 +517,8 @@
     // the bounce from the far side is 0.45 of the window light (was 0.62): each face of a piece and
     // each wall of a room reads apart, like a photographed interior (realism pass, user 2026-12-08)
     keyLight.intensity = 0.6 + (0.12 - 0.6) * o; fillLight.intensity = keyLight.intensity * (0.45 + 0.4 * o);
-    // Under a roof the sun only reaches a room through its windows and lights one wall far brighter
-    // than the next (two paints, to the eye); indoors it is turned down so the even window light leads.
-    sun.intensity = 1.1 + (2.5 - 1.1) * o;
+    // Under a roof the sun only reaches a room through its windows: its patches are the window light (SUN_IN).
+    sun.intensity = SUN_IN + (2.5 - SUN_IN) * o;
     hemi.color.setRGB(1, 0.93, 0.84).lerp(HEMI_SKY, o); // warm bounce under a roof (was neutral: the shade read grey), sky blue only outdoors
     hemi.intensity = 0.11 + (0.24 - 0.11) * o; // less shadowless fill indoors (was 0.14)
     skyFill.intensity = 0.55 * o;
@@ -3009,6 +3012,7 @@
   // The sun stands out in front of the entrance (the widest gate in the boundary wall, else the
   // first exterior view) and 62 degrees to one side, so the facade the visitor walks up to is in
   // light, raked across, with long shadows beside it.
+  var SUN_OFF = (+(debugParams.get('sunOff') || 40)) * Math.PI / 180;
   function aimSun() {
     var c = plotBounds.getCenter(new THREE.Vector3()), a;
     var gate = exteriorGates.slice().sort(function (p, q) { return (q.max - q.min) - (p.max - p.min); })[0];
@@ -3019,10 +3023,24 @@
        one facade lit it flat and left the next one in plain shade. The sun now stands 35 degrees off
        the building's own axis, on the side nearest the old aim: every facade face takes a different
        share of light, and reveals, ledges and returns throw their shadows across the face. */
-    var ax = planAxis(), phi = Math.atan2(ax[0], -ax[1]), bestA = a, bestD = 9;
-    for (var k = 0; k < 4; k++) { var cand = phi + 35 * Math.PI / 180 + k * Math.PI / 2, dd = Math.abs(Math.atan2(Math.sin(cand - a), Math.cos(cand - a))); if (dd < bestD) { bestD = dd; bestA = cand; } }
-    a = bestA;
-    var el = 36 * Math.PI / 180, R = SIZE * 1.5;
+    /* Outdoor shadows (owner, 2026-12-12: "work on the exterior shadows", a villa whose canopy shaded
+       nothing): a sun near the visitor's back throws every shadow behind its own object, so from the
+       way in the house reads flat. The sun now stands about 40 degrees off the back of the arrival
+       view (SUN_OFF), on whichever side a 35-degree facade candidate is nearer: canopies, returns and
+       the house itself throw their shadows across the facade and the paving the visitor sees. */
+    var targets = [a];
+    try { var av = arrival(), vz = Math.atan2(av.look.x - av.p.x, av.look.z - av.p.z); targets = [vz + Math.PI + SUN_OFF, vz + Math.PI - SUN_OFF]; } catch (e) { /* no arrival: the old aim */ }
+    var ax = planAxis(), phi = Math.atan2(ax[0], -ax[1]), bestA = a, bestS = -1, MIN = 22 * Math.PI / 180;
+    if (targets.length === 1) { // the old aim: 35 degrees off the facade candidate nearest it
+      var bestD = 9; for (var k = 0; k < 4; k++) { var cand = phi + 35 * Math.PI / 180 + k * Math.PI / 2, dd = Math.abs(Math.atan2(Math.sin(cand - a), Math.cos(cand - a))); if (dd < bestD) { bestD = dd; bestA = cand; } }
+    } else targets.forEach(function (t) {
+      // never square on a facade (one face flat, the next in plain shade): at least MIN off every facade normal
+      var q = ((t - phi) % (Math.PI / 2) + Math.PI / 2) % (Math.PI / 2), off = Math.min(q, Math.PI / 2 - q);
+      var u = off >= MIN ? t : t + (q < Math.PI / 4 ? MIN - q : (Math.PI / 2 - MIN) - q);
+      if (off > bestS) { bestS = off; bestA = u; } // of the two sides, the one that rakes the facades more
+    });
+    a = bestA + (+(debugParams.get('sunA') || 0)) * Math.PI / 180;
+    var el = (+(debugParams.get('sunEl') || 36)) * Math.PI / 180, R = SIZE * 1.5;
     sun.position.set(Math.sin(a) * Math.cos(el) * R, Math.sin(el) * R, Math.cos(a) * Math.cos(el) * R);
     if (sunGlow) sunGlow.position.copy(sun.position).normalize().multiplyScalar(130);
     skyFill.position.set(-Math.sin(a), 1.2, -Math.cos(a));
