@@ -34,6 +34,18 @@ export async function testReadyStages(c,actor){
  assert.equal(reviewSaved.stages.munStruct.status,'rev');
  const reviewPermit=structuredClone(reviewSaved);reviewPermit.contract=true;reviewPermit.permit='تم التقديم';
  await assert.rejects(save(reviewSaved,reviewPermit),e=>e.code==='22023');
+ const paymentMigration=await readFile('database/engineering/20261208130814_payment_waiting_status.sql','utf8');
+ await c.query(paymentMigration);await c.query(paymentMigration);
+ const payment=structuredClone(reviewSaved);
+ for(const [key,stage] of Object.entries(payment.stages))if(!['design','coordination'].includes(key))stage.status='payment';
+ assert.equal((await save(reviewSaved,payment)).result,'saved');
+ const paymentSaved=(await c.query('select nitaq_engineering.project_document($1) d',[doc.id])).rows[0].d;
+ assert.equal(paymentSaved.stages.munStruct.status,'payment');
+ const paymentPermit=structuredClone(paymentSaved);paymentPermit.contract=true;paymentPermit.permit='تم التقديم';
+ await assert.rejects(save(paymentSaved,paymentPermit),e=>e.code==='22023','Waiting for payment is not approval');
+ const paymentDesign=structuredClone(paymentSaved);paymentDesign.stages.design.status='payment';
+ await assert.rejects(save(paymentSaved,paymentDesign),e=>e.code==='22023','Design does not accept payment');
+ console.log('PASS payment SQL: saves/reloads department stages, idempotent migration, waiting for payment cannot authorize permits or design');
  console.log('PASS rev SQL: saves/reloads drafting stages, idempotent migration, review required is not approval');
  console.log('PASS Egypt drafting SQL: save/reload, idempotent migration, not approval');
  console.log('PASS READY SQL: saves/reloads across every non-design stage including coordination, design rejects it, permit still requires approvals, migration reapply is safe');

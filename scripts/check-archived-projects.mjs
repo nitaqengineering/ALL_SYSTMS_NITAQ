@@ -20,3 +20,21 @@ controls['#filter'].value='all';controls['#stagefilter'].value='';controls['#sta
 fixtures[0].stages.design.status='DONE';assert.deepEqual(ids(),['2','3'],'closing archives immediately without a separate move');
 assert.equal(fixtures.length,3,'no project removed from the database model');
 console.log('PASS automatic archive: DONE hidden by default, HOLD retained, explicit all/archived/status/focus requests, search/filter composition, immediate close/reopen, no data deletion');
+
+// Workflow phase filters compose with search/stage/engineer filters and never expose stopped projects.
+const phases=[
+ {id:'design',name:'Villa A',owner:'Engineer A',stages:{design:{status:'REQ'},planning:{status:'REQ'}},permit:'بانتظار المتطلبات'},
+ {id:'approval',name:'Villa A',owner:'Engineer A',stages:{design:{status:'OK'},planning:{status:'SUB'}},permit:'تم التقديم'},
+ {id:'ready-permit',name:'Villa B',owner:'Engineer B',stages:{design:{status:'OK'},planning:{status:'OK'}},permit:'جاهز للإصدار'},
+ {id:'issued',name:'Villa A',owner:'Engineer A',stages:{design:{status:'OK'},planning:{status:'OK'}},permit:'صدرت'},
+ {id:'hold',name:'Villa A',stages:{design:{status:'HOLD'},planning:{status:'HOLD'}},permit:'بانتظار المتطلبات'},
+ {id:'closed',name:'Villa A',stages:{design:{status:'DONE'},planning:{status:'DONE'}},permit:'بانتظار المتطلبات'}
+];
+ctx.projects=phases;ctx.projectAssignedTo=(p,name)=>p.owner===name;
+controls['#filter'].value='designPhase';assert.deepEqual(ids(),['design']);
+controls['#filter'].value='approvalPhase';assert.deepEqual(ids(),['approval','ready-permit']);
+controls['#search'].value='Villa A';assert.deepEqual(ids(),['approval']);
+controls['#search'].value='';controls['#engineer'].value='Engineer B';assert.deepEqual(ids(),['ready-permit']);
+controls['#engineer'].value='';controls['#stagefilter'].value='planning';controls['#statefilter'].value='SUB';assert.deepEqual(ids(),['approval']);
+controls['#statefilter'].value='DONE';assert.deepEqual(ids(),[],'explicit archived state cannot override phase restriction');
+console.log('PASS project phase filters: REQ design, OK awaiting permit approvals, issued/HOLD/DONE excluded, search/engineer/stage filters intersect');

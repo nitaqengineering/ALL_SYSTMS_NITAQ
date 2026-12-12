@@ -8,6 +8,7 @@ try { hiddenColumnGroups = new Set(JSON.parse(localStorage.getItem('nitaq-eng-hi
 catch { hiddenColumnGroups = new Set(); }
 if (!(hiddenColumnGroups instanceof Set)) hiddenColumnGroups = new Set();
 function saveHiddenColumnGroups() {
+  if(typeof window!=='undefined'&&window.NitaqView){window.NitaqView.save({hiddenGroups:[...hiddenColumnGroups]});return;}
   try { localStorage.setItem('nitaq-eng-hidden-cols', JSON.stringify([...hiddenColumnGroups])); } catch {}
 }
 
@@ -16,9 +17,10 @@ function tableGroups() {
   const columns = [...keys, ...Object.keys(layout.fields||{})];
   const order=layout.order||[];
   columns.sort((a,b)=>(order.indexOf(a)<0?Infinity:order.indexOf(a))-(order.indexOf(b)<0?Infinity:order.indexOf(b)));
-  return columnGroups().map(([id,title])=>[id,title,columns.filter(key=>
+  const result=columnGroups().map(([id,title])=>[id,title,columns.filter(key=>
     (layout.moves?.[key] ?? layout.fields?.[key]?.group ?? groups.find(g=>g[2].includes(key))?.[0])===id
   )]).filter(group=>group[2].length && !hiddenColumnGroups.has(group[0]));
+  return typeof window!=='undefined'&&window.NitaqView?window.NitaqView.sortGroups(result):result;
 }
 
 function columnVisibilityTitle(id, title) {
@@ -35,13 +37,15 @@ function openColumnVisibility() {
     '<div class="colvis-actions"><button type="button" class="btn" id="colvisAll">إظهار الكل</button>' +
     (hiddenCount ? '<span class="sub">مخفي حاليًا: ' + hiddenCount + '</span>' : '') + '</div>' +
     '<div class="colvis-grid">' + rows + '</div>' +
+    (typeof window!=='undefined'&&window.NitaqView?window.NitaqView.settingsHtml():'') +
     '<p class="sub">ده عرض فقط — مابيأثرش على البيانات، وكل مستخدم ليه إعداده على متصفحه.</p>', 'columnVis');
   const allBtn = document.getElementById('colvisAll');
   if (allBtn) allBtn.onclick = () => {
     hiddenColumnGroups.clear();
+    if(typeof window!=='undefined')window.NitaqView?.save({hidden:[]});
     saveHiddenColumnGroups();
     render();
-    document.querySelectorAll('[data-colvis]').forEach(cb => { cb.checked = true; });
+    document.querySelectorAll('[data-colvis],[data-personal-column]').forEach(cb => { cb.checked = true; });
     const note = document.querySelector('.colvis-actions .sub');
     if (note) note.remove();
   };

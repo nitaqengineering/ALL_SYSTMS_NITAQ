@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFile} from 'node:fs/promises';
 const app=await readFile('public/engineering/app.js','utf8'),css=await readFile('public/engineering/tools-ui.css','utf8'),report=await readFile('public/engineering/report.js','utf8');
-const codes=['REQ','dwg','dwg egy','rev','READY','SUB','COM','SUB COM','OK','HOLD','DONE','N/A'];
+const codes=['REQ','dwg','dwg egy','rev','payment','READY','SUB','COM','SUB COM','OK','HOLD','DONE','N/A'];
 const cls=app.split('\n').find(line=>line.startsWith('const cls='));
 const classes=vm.runInNewContext(cls+'\n'+JSON.stringify(codes)+'.map(cls)');
 assert.equal(new Set(classes).size,codes.length,'Every basic status must have its own class');
@@ -20,7 +20,7 @@ for(let i=0;i<codes.length;i++){
 }
 assert.equal(backgrounds.size,codes.length,'Every status needs a distinct background');
 assert.ok(!app.includes("item('HOLD · DONE'"),'HOLD and DONE must be separate legend entries');
-console.log('PASS 12 distinct status colours: unique classes/backgrounds, text contrast >=4.5, matching report and menu colours, separate HOLD/DONE legend');
+console.log('PASS 13 distinct status colours: unique classes/backgrounds, text contrast >=4.5, matching report and menu colours, separate HOLD/DONE legend');
 
 const aliasHelpers=app.split('\n').filter(line=>line.startsWith('function statusCodeText(')||line.startsWith('function inlineOptions(')).join('\n');
 const aliasContext=vm.createContext({esc:value=>String(value),cls:()=> 'egy'});

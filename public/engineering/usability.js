@@ -140,7 +140,7 @@ function projectMatchesSearch(project,query){
   return entry.normalized.some(value=>value.includes(q));
 }
 function dialogHasChanges(){
-  if(!$('#edit').open || editing?.mode==='documentHub')return false;
+  if(!$('#edit').open || ['documentHub','columnVis'].includes(editing?.mode))return false;
   return [...$('#fields').querySelectorAll('input,select,textarea')].some(input=>{
     if(['checkbox','radio'].includes(input.type))return input.checked!==input.defaultChecked;
     if(input.tagName==='SELECT'){const options=[...input.options];const initial=options.find(option=>option.defaultSelected)||options[0];return input.value!==(initial?.value||'');}
