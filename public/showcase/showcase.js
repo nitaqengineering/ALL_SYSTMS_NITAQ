@@ -4677,7 +4677,7 @@
         var nu = Math.ceil((U1 - U0) / CELLK), nv = Math.ceil((V1 - V0) / CELLK);
         var code = new Uint8Array(nu * nv), blocked = new Uint8Array(nu * nv), heights = [];
         function inRoom(x, z) { return inPoly(x + CX, -z + CY, room.poly); }
-        var replaceable = [], roomParts = [], devices = [], sinks = [], triangles = [], hoodPlans = [], hasTallCasework = false;
+        var replaceable = [], roomParts = [], devices = [], sinks = [], triangles = [], hoodPlans = [], hasTallCasework = false, occupied = [];
         kitchenParts.forEach(function (part) {
           var p = part.mesh.geometry.attributes.position, mw = part.mesh.matrixWorld;
           var hits = 0, faces = [], bounds = new THREE.Box3(), horizontal = new Map();
@@ -4716,7 +4716,7 @@
               }
             }
           }
-          if (hits) roomParts.push(part);
+          if (hits) { roomParts.push(part); occupied.push({ b: bounds.clone(), cook: part.role === 'device' && /hob|cook|range|stove|oven|hood|extract/i.test(part.materialName) }); }
           if (part.role === 'device' && hits && hits * 3 === p.count) {
             devices.push({ part: part, bounds: bounds, size: bounds.getSize(new THREE.Vector3()) });
           }
@@ -4937,6 +4937,14 @@
         function wallAt(G, x, y, z, far) { // solid wall straight behind a local point?
           var o = new THREE.Vector3(x, y, z).applyMatrix4(G.matrix), d = new THREE.Vector3(0, 0, -1).transformDirection(G.matrix);
           rc.set(o, d); rc.near = 0; rc.far = far; return rc.intersectObjects(walls, false)[0];
+        }
+        function upperTaken(G, x0, x1, z0, z1) {
+          var ub = new THREE.Box3();
+          [x0, x1].forEach(function (x) { [1.45, 2.17].forEach(function (y) { [z0, z1].forEach(function (z) { ub.expandByPoint(new THREE.Vector3(x, y, z).applyMatrix4(G.matrix)); }); }); });
+          return occupied.some(function (o) {
+            if (o.cook) return o.b.max.x > ub.min.x && o.b.min.x < ub.max.x && o.b.max.z > ub.min.z && o.b.min.z < ub.max.z; // anything above a hob or a hood
+            return o.b.intersectsBox(ub);
+          });
         }
         function group(f, h) { var G = new THREE.Group(); G.matrixAutoUpdate = false; G.matrix.makeBasis(f.X, up, f.F).setPosition(f.ctr.x, fy, f.ctr.z); kitchenGroup.add(G); G.updateMatrixWorld(true); return G; }
         function box(G, mat, w, h, d, x, y, z, r) { var m = new THREE.Mesh(r ? rboxGeo(w, h, d, r) : new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; G.add(m); return m; }
@@ -5222,8 +5230,11 @@
           }
           // Upper cabinets read as a row. Keep windows, tall gaps and isolated modules clear.
           var upper = win.map(function (windowAtModule, index) {
-            if (MESH.furnitureCategories || f.island || windowAtModule) return false;
+            if (f.island || windowAtModule) return false;
             var x = -Lr / 2 + (index + 0.5) * wm;
+            // A Revit export with categories: the uppers the model left out (the owner, 2026-12-12), only
+            // where nothing of the model's kitchen is in the way, and never over the cooker.
+            if (MESH.furnitureCategories && upperTaken(G, x - wm / 2 + 0.02, x + wm / 2 - 0.02, zb, zb + 0.33)) return false;
             return [x - wm / 2 + 0.06, x, x + wm / 2 - 0.06].every(function (xx) {
               return [1.5, 1.85, 2.15].every(function (height) { return !!wallAt(G, xx, height, zb + 0.05, 0.3); });
             });

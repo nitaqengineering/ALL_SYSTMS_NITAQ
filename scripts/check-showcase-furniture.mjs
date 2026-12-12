@@ -310,4 +310,9 @@ assert.match(across, /bx\.max\.y - bx\.min\.y > 3\.2\) return/, 'only pieces wit
 assert.match(across, /L\.userData\.level = li/, 'one merged group per floor');
 assert.match(across, /mv\.push\(o\);[\s\S]{0,80}mv\.forEach/, 'parts are collected before they move (no edits while traversing)');
 assert.match(across, /a !== realGroup; a = a\.parent\) if \(!a\.visible\) return/, 'a part of a hidden group is never merged into view');
+// Uppers where the Revit model left them out (owner, 2026-12-12): only where nothing of the model is in the way
+assert.match(viewer, /if \(MESH\.furnitureCategories && upperTaken\(G, x - wm \/ 2 \+ 0\.02, x \+ wm \/ 2 - 0\.02, zb, zb \+ 0\.33\)\) return false;/, 'model uppers, hoods and tall units keep their place');
+assert.match(viewer, /cook: part\.role === 'device' && \/hob\|cook\|range\|stove\|oven\|hood\|extract\/i/, 'never over the cooker');
+assert.match(viewer, /if \(o\.cook\) return o\.b\.max\.x > ub\.min\.x && o\.b\.min\.x < ub\.max\.x && o\.b\.max\.z > ub\.min\.z && o\.b\.min\.z < ub\.max\.z;/, 'a cooker blocks the whole height above it');
+assert.doesNotMatch(viewer, /if \(MESH\.furnitureCategories \|\| f\.island \|\| windowAtModule\) return false;/, 'a categories export no longer drops every upper');
 console.log('PASS furniture: ambiguous family names, equipment with cabinet finishes, category survival through publish packing, plan furniture against its walls, bedroom and kitchen boards');

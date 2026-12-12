@@ -15,7 +15,8 @@ Branch `feat/showcase-plan-2026-12` in this folder, not pushed. Rollback tag `sh
 | 138bcc8 | Phones: plain-box books, lighter clothes, roundings ≤ 2.5 mm are plain boxes, olive leaves lighter on phones only. Curtains' furniture test only near the ray |
 | 57a1b1f | `mergeStatic` / `mergeFurniture`: door frames (6 m cells) and every built or library furniture piece drawn as one mesh per material, after building and again after the library loads |
 | a31620f | Phones draw only the walker's floor (`floorCull`); after the library, sub-groups merge into their piece |
-| this commit | Kitchens: built kitchen runs merge like furniture; a door leaf's roses and levers merge; leaves join the floor cull; after the library, furniture merges across pieces (one group per floor, `userData.level`, 6 m cells) |
+| this commit | Upper cabinets for Revit exports with categories, where the model has none (the owner, 2026-12-12): a module only where no model casework, hood or tall unit is in the way and never above a hob or hood; windows and the row rule as before |
+| e0658e3 | Kitchens: built kitchen runs merge like furniture; a door leaf's roses and levers merge; leaves join the floor cull; after the library, furniture merges across pieces (one group per floor, `userData.level`, 6 m cells) |
 
 Rules for whoever touches this next:
 - A mesh that must stay on its own (it is moved, hidden or recoloured alone later) needs a key in its
