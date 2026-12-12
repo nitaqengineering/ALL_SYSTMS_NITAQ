@@ -499,13 +499,14 @@
     return upRay.intersectObjects(roofList, false).length === 0;
   }
   var HEMI_SKY = new THREE.Color(0xD9E5F2);
+  var EX_IN = +(debugParams.get('ex') || 0.7);
   function dayLight(dt, snap) {
     if (S.night) { scene.fog.near = 25; scene.fog.far = 170; skyFill.intensity = 0; return; }
     outT -= dt;
     if (outT <= 0 || snap) { outT = 0.25; outGoal = meshReady && openSkyAbove() ? 1 : 0; }
     outAmt = snap ? outGoal : outAmt + (outGoal - outAmt) * (1 - Math.exp(-dt * 1.8));
     var o = outAmt;
-    renderer.toneMappingExposure = 0.7 + (0.5 - 0.7) * o; // indoors a touch lower (was 0.72): whites stay white, not glare (realism pass, 2026-12-08)
+    renderer.toneMappingExposure = EX_IN + (0.5 - EX_IN) * o; // indoors a touch lower (was 0.72): whites stay white, not glare (realism pass, 2026-12-08)
     // the window light leads and the bounce from the far side is softer (0.62 of it, was 0.85): a
     // cushion's top, front and side now read apart, as in the board renders (user, 2026-12-05: more
     // realistic light), while two walls of a room stay close enough to read as one paint
@@ -535,7 +536,7 @@
       sun.color.set(S.walk && !S.night ? 0xFFE6C4 : 0xfff1dc); // warm afternoon sun against a blue sky fill
       if (S.walk && !S.night) { hemi.color.set(0xD9E5F2); hemi.groundColor.set(0xF2E6D6); } // sky above, light bouncing up from the floors
       else hemi.groundColor.set(0xcfc8bb);
-      renderer.toneMappingExposure = S.walk ? (S.night ? 1.12 : 0.84) : 0.82;
+      renderer.toneMappingExposure = S.walk ? (S.night ? 1.12 : +(debugParams.get('ex') || 0.84)) : 0.82;
       if (scene.fog) { scene.fog.color.set(S.night ? 0x2A3654 : 0xD6E1EA).convertSRGBToLinear(); if (!S.walk) { scene.fog.near = 1e4; scene.fog.far = 2e4; } }
       if (S.walk) dayLight(0, true);
       if (sunGlow) sunGlow.visible = !S.night;
@@ -793,13 +794,13 @@
   // Final grade, like a film grade: richer colour, shade a touch cool and light a touch warm
   // (split toning), a filmic contrast curve and a soft vignette.
   var GRADE = {
-    uniforms: { tDiffuse: { value: null }, vig: { value: 0.48 } }, // was 0.3: the frame's edges fall off like a real lens
+    uniforms: { tDiffuse: { value: null }, vig: { value: +(debugParams.get('vig') || 0.48) }, sat: { value: +(debugParams.get('gS') || 1.16) }, con: { value: +(debugParams.get('gC') || 0.6) }, lift: { value: +(debugParams.get('gL') || 0.035) } }, // con was 0.42, lift new: deeper shade and real blacks, the milky haze gone (?gC ?gL ?gS ?vig to tune) // was 0.3: the frame's edges fall off like a real lens
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: ['uniform sampler2D tDiffuse; uniform float vig; varying vec2 vUv;',
+    fragmentShader: ['uniform sampler2D tDiffuse; uniform float vig; uniform float sat; uniform float con; uniform float lift; varying vec2 vUv;',
       'void main() { vec4 c = texture2D(tDiffuse, vUv); vec3 x = c.rgb;',
-      'float l = dot(x, vec3(0.2126, 0.7152, 0.0722)); x = mix(vec3(l), x, 1.16);',
+      'float l = dot(x, vec3(0.2126, 0.7152, 0.0722)); x = mix(vec3(l), x, sat);',
       'x *= mix(vec3(0.965, 0.99, 1.04), vec3(1.045, 1.0, 0.94), smoothstep(0.08, 0.8, l));',
-      'x = clamp(x, 0.0, 1.0); x = mix(x, x * x * (3.0 - 2.0 * x), 0.42); vec2 d = vUv - 0.5; x *= 1.0 - vig * dot(d, d) * 1.6;',
+      'x = clamp(x, 0.0, 1.0); x = max(x - lift, 0.0) / (1.0 - lift); x = mix(x, x * x * (3.0 - 2.0 * x), con); vec2 d = vUv - 0.5; x *= 1.0 - vig * dot(d, d) * 1.6;',
       'gl_FragColor = vec4(clamp(x, 0.0, 1.0), c.a); }'].join('\n')
   };
   // Last pass, after FXAA: a light unsharp mask gives back the crispness FXAA takes, and a
@@ -834,13 +835,13 @@
   // (on by default, turned off automatically on slow devices) removes the AO step.
   var compLite = null, compAO = null, aoHalf = null;
   var AO_MIX = {
-    uniforms: { tDiffuse: { value: null }, tAO: { value: null }, strength: { value: 0.65 } },
+    uniforms: { tDiffuse: { value: null }, tAO: { value: null }, strength: { value: +(debugParams.get('aoK') || 1.3) }, cap: { value: +(debugParams.get('aoCap') || 0.42) } }, // effects pass 2026-12-12 (was 0.65 / 0.24): furniture sits on the floor, sofas shade the wall behind
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'uniform sampler2D tDiffuse; uniform sampler2D tAO; uniform float strength; varying vec2 vUv;\nvoid main() { vec4 c = texture2D(tDiffuse, vUv); float ao = texture2D(tAO, vUv).r; float oc = max(0.0, (1.0 - ao) - 0.12) / 0.88; gl_FragColor = vec4(c.rgb * (1.0 - min(0.24, oc * strength)), c.a); }'
+    fragmentShader: 'uniform sampler2D tDiffuse; uniform sampler2D tAO; uniform float strength; uniform float cap; varying vec2 vUv;\nvoid main() { vec4 c = texture2D(tDiffuse, vUv); float ao = texture2D(tAO, vUv).r; float oc = max(0.0, (1.0 - ao) - 0.12) / 0.88; gl_FragColor = vec4(c.rgb * (1.0 - min(cap, oc * strength)), c.a); }'
   };
   function halfAOPass() {
     var sa = new THREE.SSAOPass(scene, camera, 2, 2);
-    sa.kernelRadius = 0.4; sa.minDistance = 0.00008; sa.maxDistance = 0.0025; // keep the effect near surface contacts
+    sa.kernelRadius = +(debugParams.get('aoR') || 0.7); sa.minDistance = 0.00008; sa.maxDistance = +(debugParams.get('aoMax') || 0.005); // was 0.4 / 0.0025: a wider soft shade, still no halos // keep the effect near surface contacts
     sa.normalMaterial.flatShading = true; sa.normalMaterial.needsUpdate = true;
     var dt = new THREE.DepthTexture(); dt.type = renderer.capabilities.isWebGL2 ? THREE.UnsignedIntType : THREE.UnsignedShortType; // 16-bit depth blotches flat floors
     sa.normalRenderTarget.depthTexture = dt; sa.ssaoMaterial.uniforms.tDepth.value = dt; // depth from the normals pass: no beauty pass

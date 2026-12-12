@@ -65,7 +65,8 @@ assert.ok(js.includes('function enterVilla()') && js.includes('function droneFra
   assert.ok(js.includes('if (!calm) drone.th') && js.includes('if (!calm) fly = {'), 'reduced motion: no orbit, no flight');
 }
 // softer shadows (user, 2026-12-08: "the shadows are too dark"): AO capped at 40 %, radius 0.5, lighter contact core
-assert.ok(js.includes('min(0.24, oc * strength)') && js.includes('sa.maxDistance = 0.0025;') && js.includes("G.userData.kind !== 'table'") && js.includes('map: contactTexture(), transparent: true, opacity: 0.26'), 'contact shading stays local and does not paint the whole tabletop footprint on the floor');
+assert.ok(js.includes('min(cap, oc * strength)') && js.includes("cap: { value: +(debugParams.get('aoCap') || 0.42) }") && js.includes("sa.maxDistance = +(debugParams.get('aoMax') || 0.005);") && js.includes("G.userData.kind !== 'table'") && js.includes('map: contactTexture(), transparent: true, opacity: 0.26'), 'contact shading stays local and does not paint the whole tabletop footprint on the floor');
+assert.ok(js.includes('x = max(x - lift, 0.0) / (1.0 - lift); x = mix(x, x * x * (3.0 - 2.0 * x), con);') && js.includes("lift: { value: +(debugParams.get('gL') || 0.035) }"), 'the walk grade sets a black level and a filmic contrast (effects pass 2026-12-12)');
 // shortcomings after the realism pass (2026-12-05): brass shoes on the dining chair, metals stay bright, AO on by default on a desktop
 assert.ok(/legs4\(.*sabot='metal', sabot_h=\.065\)/.test(readFileSync('tools/revit/build-furniture-library.py', 'utf8')), 'the dining chair stands on 6.5 cm brass shoes, as on board 02');
 assert.ok(js.includes('m2.metalness > 0.5 ? Math.max(k, 0.85) : dark ? 0.15 : k'), 'brass and chrome keep their reflections indoors (dark glosses: little of the room light, 2026-12-12)');
