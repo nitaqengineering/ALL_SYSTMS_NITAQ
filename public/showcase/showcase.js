@@ -3889,6 +3889,26 @@
     var glassList = [];
     function covered(x, y, z) { rc.set(new THREE.Vector3(x, y, z), up); rc.near = 0; rc.far = 9; return rc.intersectObjects(cover, false).length > 0; } // a slab, roof or ceiling overhead: not under the sky
     var furnSolid = [realGroup].concat(meshGroups.furn ? [meshGroups.furn] : []);
+    /* The furniture-in-front test below cast its rays at every piece (and every instanced leaf) of the
+       villa: 0.7 s of the 4006 load. The same objects are tested, but only those whose box the short
+       ray can reach (boxes from the matrices as they stand, as the raycaster uses them). */
+    var furnFlat = null, segBox = new THREE.Box3(), tmpBox = new THREE.Box3(), tmpM = new THREE.Matrix4();
+    function furnBlocked(o, dir, far) {
+      if (!furnFlat) {
+        furnFlat = [];
+        furnSolid.forEach(function (root) { root.traverse(function (ob) {
+          if (!ob.geometry || !ob.raycast) return;
+          var g = ob.geometry; if (!g.boundingBox) g.computeBoundingBox();
+          var box = new THREE.Box3();
+          if (ob.isInstancedMesh) for (var i = 0; i < ob.count; i++) { ob.getMatrixAt(i, tmpM); box.union(tmpBox.copy(g.boundingBox).applyMatrix4(tmpM.premultiply(ob.matrixWorld))); }
+          else box.copy(g.boundingBox).applyMatrix4(ob.matrixWorld);
+          furnFlat.push({ ob: ob, box: box });
+        }); });
+      }
+      segBox.makeEmpty().expandByPoint(o).expandByPoint(o.clone().addScaledVector(dir, far)).expandByScalar(0.01);
+      var near = furnFlat.filter(function (e) { return e.box.intersectsBox(segBox); }).map(function (e) { return e.ob; });
+      return near.length > 0 && rc.intersectObjects(near, false).length > 0;
+    }
     curtainProbe = function (px, py, lvl, ax, az) { var L = D.levels.filter(function (l) { return l.id === lvl; })[0], fy = L.elevation + (L._slabTop || 0), x = px - CX, z = -(py - CY); return { ceil: ceilAt(x, fy + 1.5, z), side: enclosed(x, fy + 1.3, z, ax, -az), ahead: ahead(x, fy + 1.3, z, ax, -az) }; };
     function enclosed(x, y, z, a, b) { return [[a, b], [-a, -b]].every(function (q) { return hits(q[0], q[1]); }); function hits(dx, dz) { rc.set(new THREE.Vector3(x, y, z), hd.set(dx, 0, dz).normalize()); rc.near = 0; rc.far = 20; return rc.intersectObjects(encl, false).length > 0; } }
     function ahead(x, y, z, dx, dz) { rc.set(new THREE.Vector3(x, y, z), hd.set(dx, 0, dz).normalize()); rc.near = 0; rc.far = 20; return rc.intersectObjects(encl, false).length > 0; }
@@ -3969,7 +3989,7 @@
         // a tall piece standing against the glass on the room side (a wardrobe run along the window, villa 4006) gets no drape behind it
         if (!inner) {
           var blk = 0; [-0.3, 0, 0.3].forEach(function (f) { var tq = tm + f * wd, sx = pl.n.x * pl.d - pl.n.z * tq + nrm.x * 0.9, sz = pl.n.z * pl.d + pl.n.x * tq + nrm.z * 0.9;
-            rc.set(new THREE.Vector3(sx, fy + 1.6, sz), hd.set(-nrm.x, 0, -nrm.z)); rc.near = 0; rc.far = 0.85; if (rc.intersectObjects(furnSolid, true).length) blk++; });
+            var so = new THREE.Vector3(sx, fy + 1.6, sz); rc.set(so, hd.set(-nrm.x, 0, -nrm.z)); rc.near = 0; rc.far = 0.85; if (furnBlocked(so, hd, 0.85)) blk++; });
           if (blk >= 2) inner = { type: 'furniture in front' };
         }
         if (inner) { curtainLog.push({ level: pl.L.id, at: [+(c.x + CX).toFixed(2), +(-c.z + CY).toFixed(2)], w: +wd.toFixed(2), skip: 'interior glass (' + inner.type + ')' }); return; }
@@ -4190,7 +4210,10 @@
     [[soft, 0.95, 0.06], [hard, 0.7, 0.004]].forEach(function (set) {
       var list = set[0]; if (!list.length) return;
       var mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: set[1], clippingPlanes: [cutPlane] });
-      var im = new THREE.InstancedMesh(rboxGeo(1, 1, 1, set[2]), mat, list.length);
+      /* Books and boxes: the 4 mm rounding on a unit box shrank under 0.1 mm once scaled to a book,
+         so a plain box looks the same at 12 triangles instead of 300 (579 books were 174k triangles
+         in one 4006 view). Folded clothes keep a visible softness on a coarser rounded box. */
+      var im = new THREE.InstancedMesh(set[0] === hard ? new THREE.BoxGeometry(1, 1, 1) : rboxGeo(1, 1, 1, set[2], 3), mat, list.length);
       list.forEach(function (it, i) { Q.setFromAxisAngle(up, it.r); M4.compose(it.p, Q, it.s); im.setMatrixAt(i, M4); im.setColorAt(i, it.c); });
       im.castShadow = false; im.receiveShadow = true; realGroup.add(im);
     });
@@ -6281,11 +6304,13 @@
   }
   // Rounded box: a segmented box whose corners are pushed onto spheres of radius r.
   var rbCache = {};
-  function rboxGeo(w, h, d, r) {
-    r = Math.max(0.002, Math.min(r, w / 2 - 1e-4, h / 2 - 1e-4, d / 2 - 1e-4));
-    var key = [w, h, d, r].map(function (x) { return x.toFixed(3); }).join(',');
+  function rboxGeo(w, h, d, r, segs) {
+    r = Math.max(0.002, Math.min(r, w / 2 - 1e-4, h / 2 - 1e-4, d / 2 - 1e-4)); segs = segs || 5;
+    var key = [w, h, d, r].map(function (x) { return x.toFixed(3); }).join(',') + (segs !== 5 ? '/' + segs : '');
     if (rbCache[key]) return rbCache[key];
-    var g = new THREE.BoxGeometry(w, h, d, 5, 5, 5), p = g.attributes.position, v = new THREE.Vector3(), c = new THREE.Vector3();
+    // a rounding of 2.5 mm or less (strips, reveals, thin plates) does not show: a plain box, 12 triangles instead of 300
+    if (r <= 0.0025) return (rbCache[key] = new THREE.BoxGeometry(w, h, d));
+    var g = new THREE.BoxGeometry(w, h, d, segs, segs, segs), p = g.attributes.position, v = new THREE.Vector3(), c = new THREE.Vector3();
     var lo = new THREE.Vector3(-w / 2 + r, -h / 2 + r, -d / 2 + r), hi = new THREE.Vector3(w / 2 - r, h / 2 - r, d / 2 - r);
     for (var i = 0; i < p.count; i++) {
       v.fromBufferAttribute(p, i); c.copy(v).clamp(lo, hi); v.sub(c);
@@ -7625,7 +7650,8 @@
       tips.push(new THREE.Vector3(Math.sin(ang) * lean * len, ph + len, Math.cos(ang) * lean * len));
     }
     if (!tips.length) tips.push(new THREE.Vector3(0, crown, 0));
-    if (!leafGeo) { leafGeo = new THREE.SphereGeometry(1, 6, 4); leafGeo.scale(0.008, 0.0025, 0.032); leafGeo.translate(0, 0, 0.03); }
+    // phones (the furniture library's LOD1 test): an 8-triangle leaf, 54k -> 9k triangles a tree; desktops keep the fuller leaf
+    if (!leafGeo) { leafGeo = PILOT_LOD1 ? new THREE.SphereGeometry(1, 4, 2) : new THREE.SphereGeometry(1, 6, 4); leafGeo.scale(0.008, 0.0025, 0.032); leafGeo.translate(0, 0, 0.03); }
     // foliage in clumps at the ends of twigs, as an olive grows: silvery grey-green, denser outside
     var spread = Math.min(Math.max(Math.min(w, d) * 0.45, 0.25), 0.55), canopyH = tall ? (H - crown) + 0.25 : (H - ph) * 0.7;
     var nClump = tall ? 16 : 9, per = tall ? 70 : 60, n = nClump * per, leaves = new THREE.InstancedMesh(leafGeo, mt.leaf, n), M4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), col = new THREE.Color(), k2 = 0;

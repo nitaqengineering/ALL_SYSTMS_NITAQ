@@ -277,4 +277,9 @@ assert.match(kitchen, /KX\.travertine, hw, base - h\.y/, 'a travertine backsplas
 assert.match(kitchen, /part\.mesh\.material = steel; part\.mesh\.userData\.appliance = 'fridge'/, 'the fridge stays steel');
 for (const kind of ['enamel', 'steel', 'glass']) assert.match(source('libMaterials', 'placePilotModel'), new RegExp("f\\.kind === '" + kind + "'"), 'library finish ' + kind);
 assert.match(source('libMaterials', 'placePilotModel'), /rmat\('libBoucle'[\s\S]*rmat\('libFabric'/, 'catalogue fabrics keep their board colour under every finish scheme');
+// Plan 2026-12 load/phone pass: curtains test only furniture near the ray; plain boxes where a rounding never shows
+assert.match(viewer, /if \(furnBlocked\(so, hd, 0\.85\)\) blk\+\+/, 'the curtain test casts only against furniture whose box meets the ray');
+assert.match(viewer, /set\[0\] === hard \? new THREE\.BoxGeometry\(1, 1, 1\) : rboxGeo\(1, 1, 1, set\[2\], 3\)/, 'books and boxes are plain boxes, folded clothes a light rounded box');
+assert.match(viewer, /a rounding of 2\.5 mm or less[\s\S]{0,200}if \(r <= 0\.0025\) return/, 'a rounding too small to see costs a plain box');
+assert.match(viewer, /leafGeo = PILOT_LOD1 \? new THREE\.SphereGeometry\(1, 4, 2\) : new THREE\.SphereGeometry\(1, 6, 4\)/, 'olive leaves lighter on phones only');
 console.log('PASS furniture: ambiguous family names, equipment with cabinet finishes, category survival through publish packing, plan furniture against its walls, bedroom and kitchen boards');
