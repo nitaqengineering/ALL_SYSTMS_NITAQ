@@ -90,3 +90,23 @@ Draws per room on a phone, counted on one frame (scene draws only, no post passe
 Left over 400: 4067's kitchen (424) and one 116 kitchen view (475). Both look across their own
 open-plan ground floor; what is left there is the Revit building itself (walls, floors, ceilings
 per category and material).
+
+## 2026-12-12 (later) — the kitchens left over 400
+
+Phone emulation, walking, draw calls on one frame (`drawCount`), library loaded:
+
+| Villa | Before | After |
+|---|---|---|
+| 4067 | living 136, kitchen 424, bedrooms 103/120/311/221/193 | living 118, kitchen 317, bedrooms 103/114/281/211/189 |
+| 116 | kitchen view 458 | living 196, majlis 163, bedroom 179, living 101, kitchens 351/86/50, bedrooms 112/69/97/111/89, living 110 |
+
+What did it:
+- Built kitchen runs (~50 parts each) merge per material like furniture pieces.
+- A door leaf's roses and levers merge into one mesh (they swing together); door leaves join the phone floor cull.
+- After the library loads, furniture merges across pieces: 116's majlis is 61 modules whose parts all
+  differ in material inside one module, so nothing merged before. One group per floor (pieces up to one
+  storey tall), one mesh per material per 6 m cell. The pieces stay as empty groups with their tags.
+
+Checked: `__walk.audit()` ok on 116, 4006 and 4067; triangles unchanged (116 1,013,402; 4006 1,294,627;
+4067 1,167,423); renders of every room view in 116 and 4067 against the previous code match except
+one-pixel edges (door leaves held closed while rendering, since a swinging door changes the picture).

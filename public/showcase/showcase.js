@@ -8682,7 +8682,9 @@
   // (a library model still swaps out a piece's body), and anything special keeps its own mesh.
   function mergeFurniture(final) {
     var groups = [];
-    realGroup.traverse(function (o) { if (o !== realGroup && !o.isMesh && o.children.length > 1) groups.push(o); });
+    [realGroup, kitchenGroup].forEach(function (root) { // built kitchens too: a run was ~50 parts
+      root.traverse(function (o) { if (o !== root && !o.isMesh && o.children.length > 1) groups.push(o); });
+    });
     groups.forEach(function (g) { mergeStatic(g, 0); }); // no cells: a piece is small, and its parts sit both sides of its origin
     if (!final) return;
     // Once the library is in nothing swaps any more: a piece's sub-groups (a dining set's eight chairs) merge
@@ -8703,6 +8705,26 @@
       deep.forEach(function (m) { m.matrix.multiplyMatrices(inv, m.matrixWorld); m.matrixAutoUpdate = false; m.parent.remove(m); G.add(m); });
       mergeStatic(G, 0);
     });
+    // Then across pieces: a majlis is 20-60 modules in the same few fabrics (116: 61 seat pieces, ~150 draws
+    // from its kitchen). One group per floor, one mesh per material per 6 m cell, so a far cell is still
+    // culled and phones still hide other floors. The pieces stay as empty groups with their tags: the
+    // self-check and the report read those, not meshes.
+    scene.updateMatrixWorld(true);
+    var rinv = new THREE.Matrix4().copy(realGroup.matrixWorld).invert(), byLevel = {}, bx = new THREE.Box3();
+    realGroup.children.slice().forEach(function (G) {
+      if (G.isMesh || keep.has(G) || G.userData.level != null) return;
+      bx.setFromObject(G); if (bx.isEmpty() || bx.max.y - bx.min.y > 3.2) return; // as floorCull: taller pieces stay apart
+      var li = levelOfY((bx.min.y + bx.max.y) / 2 - 0.4), L = byLevel[li];
+      if (!L) { L = byLevel[li] = new THREE.Group(); L.userData.level = li; L.userData.kind = 'merged'; }
+      var mv = [];
+      G.traverse(function (o) {
+        if (o === G || !mergeable(o)) return;
+        for (var a = o.parent; a !== realGroup; a = a.parent) if (!a.visible) return;
+        mv.push(o);
+      });
+      mv.forEach(function (o) { o.matrix.multiplyMatrices(rinv, o.matrixWorld); o.matrixAutoUpdate = false; o.parent.remove(o); L.add(o); });
+    });
+    Object.keys(byLevel).forEach(function (li) { realGroup.add(byLevel[li]); mergeStatic(byLevel[li], 6); });
   }
   /* Phones only: while walking, furniture and door frames on the other floors are not drawn. They sat
      behind the ceiling yet were ~40% of the draw calls in 4067's busiest rooms. Seen up a stair or a
@@ -8718,6 +8740,7 @@
     var out = [], b = new THREE.Box3();
     scene.updateMatrixWorld(true);
     function piece(G) {
+      if (G.userData.level != null) { var lm = []; G.traverse(function (o) { if (o.isMesh) lm.push(o); }); out.push({ li: G.userData.level, meshes: lm }); return; } // furniture merged per floor
       b.setFromObject(G); if (b.isEmpty()) return;
       if (b.max.y - b.min.y > 3.2) return; // taller than a storey (villa-wide decor, a stair piece): always drawn
       var li = levelOfY((b.min.y + b.max.y) / 2 - 0.4); // by its middle: a part can reach below its floor (villa-wide decor, a stair piece): always drawn
@@ -8726,6 +8749,7 @@
     }
     [realGroup, kitchenGroup, curtainGroup, chandGroup, doorDetail].forEach(function (grp) { grp.children.forEach(piece); });
     Object.keys(elemGroups).forEach(function (id) { piece(elemGroups[id]); }); // furniture still shown as Revit drew it
+    leafPivots.forEach(function (lf) { piece(lf.inner); }); // door leaves
     return out;
   }
   function floorCullReset() {
@@ -9394,6 +9418,7 @@
     });
     applyDoorWood();
     mergeStatic(doorDetail, 6); // ~400 frame pieces were ~400 draw calls: one mesh per wood/metal per 6 m cell
+    leafPivots.forEach(function (lf) { mergeStatic(lf.inner, 0); }); // a leaf's two roses and two levers: one mesh (it swings as one)
   }
 
   /* ---------- presentation tools (2026-12-05, from the GPT review of what the office lacks) ----------

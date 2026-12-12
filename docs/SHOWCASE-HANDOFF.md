@@ -14,7 +14,8 @@ Branch `feat/showcase-plan-2026-12` in this folder, not pushed. Rollback tag `sh
 | 694c3a0 | 4067's 15 potted plants appear (their elements have no geometry in the export; the stand-in no longer needs it). Load: `timed()` build timings in `perf().build`; sanitary, curtains and idless passes test only nearby triangles. 4006 first interactive 11.0 → ~7.5 s |
 | 138bcc8 | Phones: plain-box books, lighter clothes, roundings ≤ 2.5 mm are plain boxes, olive leaves lighter on phones only. Curtains' furniture test only near the ray |
 | 57a1b1f | `mergeStatic` / `mergeFurniture`: door frames (6 m cells) and every built or library furniture piece drawn as one mesh per material, after building and again after the library loads |
-| this commit | Phones draw only the walker's floor (`floorCull`); after the library, sub-groups merge into their piece |
+| a31620f | Phones draw only the walker's floor (`floorCull`); after the library, sub-groups merge into their piece |
+| this commit | Kitchens: built kitchen runs merge like furniture; a door leaf's roses and levers merge; leaves join the floor cull; after the library, furniture merges across pieces (one group per floor, `userData.level`, 6 m cells) |
 
 Rules for whoever touches this next:
 - A mesh that must stay on its own (it is moved, hidden or recoloured alone later) needs a key in its
@@ -28,7 +29,7 @@ Rules for whoever touches this next:
 Still open (details and numbers in `docs/SHOWCASE-PERF.md`):
 1. Done the same day with the owner's OK: on a phone, walking one floor, the other floors' furniture,
    kitchens, curtains, chandeliers and door frames are not drawn (`floorCull`; desktop and orbit draw all).
-   Left over 400 draws: 4067's kitchen (424) and one 116 kitchen view (475), both the building itself.
+   Every measured phone room is now under 400 draws (4067 kitchen 424 -> 317, 116 kitchen 458 -> 351).
    A part hidden for its own reason must be hidden through `applyRealFurniture`-style code that calls
    `floorCullReset()` first, or the floor cull may show it again.
 2. The first frame takes ~2.5 s compiling 70–90 shader programs.

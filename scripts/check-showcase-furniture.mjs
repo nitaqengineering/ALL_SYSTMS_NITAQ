@@ -300,4 +300,14 @@ assert.match(cull, /b\.max\.y - b\.min\.y > 3\.2\) return/, 'a piece taller than
 assert.match(viewer, /for \(var a = o\.parent; a !== G; a = a\.parent\) if \(!a\.visible\) return/, 'a part of a hidden sub-group is never moved into view');
 assert.match(viewer, /function applyRealFurniture\(\) \{\s*floorCullReset\(\);/, 'furniture toggles start from what is really shown');
 assert.match(viewer, /\r?\n    floorCull\(\);\r?\n    perfWatch\(dt\);/, 'checked every frame (cheap: only acts when the floor changes)');
+// Kitchen views still over 400 on phones (4067 424, 116 458 -> 317, 351)
+assert.match(viewer, /\[realGroup, kitchenGroup\]\.forEach\(function \(root\) \{/, 'built kitchen runs merge like furniture');
+assert.match(viewer, /leafPivots\.forEach\(function \(lf\) \{ mergeStatic\(lf\.inner, 0\); \}\)/, 'a leaf\'s roses and levers merge (they swing as one)');
+assert.match(cull, /leafPivots\.forEach\(function \(lf\) \{ piece\(lf\.inner\); \}\)/, 'door leaves of other floors are hidden on phones too');
+assert.match(cull, /if \(G\.userData\.level != null\) \{[^\n]*out\.push\(\{ li: G\.userData\.level/, 'furniture merged per floor is culled by its floor');
+const across = source('mergeFurniture', 'levelOfY');
+assert.match(across, /bx\.max\.y - bx\.min\.y > 3\.2\) return/, 'only pieces within one storey merge across pieces');
+assert.match(across, /L\.userData\.level = li/, 'one merged group per floor');
+assert.match(across, /mv\.push\(o\);[\s\S]{0,80}mv\.forEach/, 'parts are collected before they move (no edits while traversing)');
+assert.match(across, /a !== realGroup; a = a\.parent\) if \(!a\.visible\) return/, 'a part of a hidden group is never merged into view');
 console.log('PASS furniture: ambiguous family names, equipment with cabinet finishes, category survival through publish packing, plan furniture against its walls, bedroom and kitchen boards');
