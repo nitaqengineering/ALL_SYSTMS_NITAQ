@@ -23,7 +23,8 @@ function projectPrintColumns(){
     {id:'permit',title:'إجازة البناء',value:p=>permit(p)},
     {id:'supervision',title:'الإشراف',value:p=>stopped(p)?p.stages.design.status:p.permit==='صدرت'?(p.supervision?.status||'لم يبدأ'):'بانتظار إجازة البناء'}
   );
-  return columns.map(column=>({...column,title:englishColumnHeading(column.title)}));
+  const visibleColumns=window.NitaqView?window.NitaqView.printColumns(columns):columns;
+  return visibleColumns.map(column=>({...column,title:englishColumnHeading(column.title)}));
 }
 function projectPrintFilters(){
   const parts=[];

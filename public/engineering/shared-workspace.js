@@ -143,6 +143,7 @@ function applySharedWorkspace(state,revision,permissions=sharedWorkspacePermissi
   saveWarning='';
   storageReadFailed=false;
   previewUser=permissions?.manager?'':permissions?.name||'';
+  window.NitaqView?.syncActor(sharedWorkspaceActor,accountingCloudConfig.url);
   syncUserChoices();
   if(!permissions?.manager) {
     previewUser=permissions?.name||'';
