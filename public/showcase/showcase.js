@@ -6304,6 +6304,49 @@
   }
   // Rounded box: a segmented box whose corners are pushed onto spheres of radius r.
   var rbCache = {};
+  // Static pieces that never move or change one by one (door frames, hinges) drawn as one mesh per
+  // material, shadow flags and cell of the plan (so a far cell is still culled): same look, far fewer
+  // draw calls. Material swaps by identity (applyDoorWood) keep working on the merged mesh.
+  var plainHook = THREE.Object3D.prototype.onBeforeRender;
+  function mergeable(m) {
+    if (!m.isMesh || m.isInstancedMesh || m.isSkinnedMesh || !m.visible || m.children.length || Array.isArray(m.material) || m.material.transparent) return false;
+    if (m.onBeforeRender !== plainHook || !m.frustumCulled || m.renderOrder || Object.keys(m.userData).some(function (k) { return k !== 'merged'; })) return false; // face groups only matter with a material array
+    var a = m.geometry.attributes, names = Object.keys(a);
+    return !!(a.position && a.normal) && !m.geometry.morphAttributes.position && names.every(function (n) { return (n === 'position' || n === 'normal' || n === 'uv') && !a[n].normalized; }); // r128 reads packed values raw
+  }
+  function mergeStatic(group, cell) {
+    var buckets = {}, c = new THREE.Vector3();
+    group.children.slice().forEach(function (m) {
+      if (!mergeable(m)) return;
+      var a = m.geometry.attributes;
+      if (m.matrixAutoUpdate) m.updateMatrix(); c.setFromMatrixPosition(m.matrix);
+      var key = m.material.uuid + '|' + (cell ? Math.floor(c.x / cell) + ',' + Math.floor(c.y / 3) + ',' + Math.floor(c.z / cell) : '') + '|' + (m.castShadow ? 1 : 0) + (m.receiveShadow ? 1 : 0);
+      (buckets[key] = buckets[key] || []).push(m);
+    });
+    var v = new THREE.Vector3(), nm = new THREE.Matrix3();
+    Object.keys(buckets).forEach(function (k) {
+      var list = buckets[k]; if (list.length < 2) return;
+      var nv = 0, ni = 0, uv = list.some(function (m) { return !!m.geometry.attributes.uv; }); // a part without uv reads (0,0) in WebGL anyway
+      list.forEach(function (m) { var g = m.geometry; nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; });
+      var P3 = new Float32Array(nv * 3), N3 = new Float32Array(nv * 3), U2 = uv ? new Float32Array(nv * 2) : null, I = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni), ov = 0, oi = 0;
+      list.forEach(function (m) {
+        var g = m.geometry, p = g.attributes.position, n = g.attributes.normal, t = g.attributes.uv; nm.getNormalMatrix(m.matrix);
+        for (var i = 0; i < p.count; i++) {
+          v.fromBufferAttribute(p, i).applyMatrix4(m.matrix); P3[(ov + i) * 3] = v.x; P3[(ov + i) * 3 + 1] = v.y; P3[(ov + i) * 3 + 2] = v.z;
+          v.fromBufferAttribute(n, i).applyMatrix3(nm).normalize(); N3[(ov + i) * 3] = v.x; N3[(ov + i) * 3 + 1] = v.y; N3[(ov + i) * 3 + 2] = v.z;
+          if (uv && t) { U2[(ov + i) * 2] = t.getX(i); U2[(ov + i) * 2 + 1] = t.getY(i); }
+        }
+        if (g.index) for (var j = 0; j < g.index.count; j++) I[oi++] = g.index.getX(j) + ov; else for (var j2 = 0; j2 < p.count; j2++) I[oi++] = j2 + ov;
+        ov += p.count; group.remove(m);
+      });
+      var G = new THREE.BufferGeometry();
+      G.setAttribute('position', new THREE.BufferAttribute(P3, 3)); G.setAttribute('normal', new THREE.BufferAttribute(N3, 3));
+      if (uv) G.setAttribute('uv', new THREE.BufferAttribute(U2, 2));
+      G.setIndex(new THREE.BufferAttribute(I, 1)); G.computeBoundingSphere(); G.computeBoundingBox();
+      var M = new THREE.Mesh(G, list[0].material); M.castShadow = list[0].castShadow; M.receiveShadow = list[0].receiveShadow; M.userData.merged = list.reduce(function (n, m) { return n + (m.userData.merged || 1); }, 0);
+      group.add(M);
+    });
+  }
   function rboxGeo(w, h, d, r, segs) {
     r = Math.max(0.002, Math.min(r, w / 2 - 1e-4, h / 2 - 1e-4, d / 2 - 1e-4)); segs = segs || 5;
     var key = [w, h, d, r].map(function (x) { return x.toFixed(3); }).join(',') + (segs !== 5 ? '/' + segs : '');
@@ -8630,7 +8673,16 @@
     timed('buildContactShadows', function () { buildContactShadows(); });
     timed('planFinishLoose', function () { planFinishLoose(); });
     timed('applyRealFurniture', function () { applyRealFurniture(); });
+    timed('mergeFurniture', function () { mergeFurniture(); });
     return made;
+  }
+  // Each built piece was 5-60 small meshes, one draw call each (4067 on a phone: 600-900 calls in a
+  // room). Inside every group, its own plain meshes become one mesh per material; sub-groups stay
+  // (a library model still swaps out a piece's body), and anything special keeps its own mesh.
+  function mergeFurniture() {
+    var groups = [];
+    realGroup.traverse(function (o) { if (o !== realGroup && !o.isMesh && o.children.length > 1) groups.push(o); });
+    groups.forEach(function (g) { mergeStatic(g, 0); }); // no cells: a piece is small, and its parts sit both sides of its origin
   }
   function furnitureReport() {
     var builders = new Map(), library = new Map(), generatedCabinets = new Set(), integratedChairs = new Set();
@@ -8933,7 +8985,7 @@
             });
           }));
         });
-      }).then(function () { fitBedsToStands(); pilot.status = 'ready'; perfMark('library-ready'); }).catch(function (e) {
+      }).then(function () { fitBedsToStands(); mergeFurniture(); pilot.status = 'ready'; perfMark('library-ready'); }).catch(function (e) {
         pilot.status = 'fallback';
         console.warn('showcase furniture:', e);
       }).finally(function () { pilot.jobs.length = 0; });
@@ -9281,6 +9333,7 @@
       });
     });
     applyDoorWood();
+    mergeStatic(doorDetail, 6); // ~400 frame pieces were ~400 draw calls: one mesh per wood/metal per 6 m cell
   }
 
   /* ---------- presentation tools (2026-12-05, from the GPT review of what the office lacks) ----------
