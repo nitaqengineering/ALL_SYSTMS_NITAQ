@@ -7505,6 +7505,55 @@
   // Potted olive tree (reference) from the plant's bounding box: textured stone planter, a few
   // slender trunks and a canopy of instanced leaves (one draw call per tree).
   var leafGeo = null;
+  var broadleafGeo = null;
+  function pottedPlantStyle(f) {
+    var name = (f.name || '').replace(/[_-]+/g, ' ');
+    var b = f.bb;
+    if (f.kind != null || !Array.isArray(b) || b.length !== 6 || !b.every(Number.isFinite)) return '';
+    var w = b[3] - b[0], d = b[4] - b[1], h = b[5] - b[2];
+    if (Math.min(w, d) < 0.25 || Math.max(w, d) > 1.6 || h < 0.5 || h > 1.65) return '';
+    if (/\bvase with rubber plant\b/i.test(name) && Math.max(w, d) <= 0.9) return 'rubber';
+    if (/\bfoliage ceramic vase\b/i.test(name)) return 'ceramic';
+    if (/\bcyclant leaves glass vase\b/i.test(name)) return 'glass';
+    return '';
+  }
+  function buildPottedPlant(f, mt, style) {
+    var b = f.bb, w = b[3] - b[0], d = b[4] - b[1], h = b[5] - b[2];
+    var center = P((b[0] + b[3]) / 2, (b[1] + b[4]) / 2), G = new THREE.Group();
+    G.position.set(center.x, b[2], center.z);
+    var rubber = style === 'rubber', glass = style === 'glass';
+    var radius = Math.min(w, d) * (rubber ? 0.28 : 0.19), potHeight = h * (rubber ? 0.29 : 0.37);
+    var pot = put(G, new THREE.CylinderGeometry(radius, radius * (glass ? 0.78 : 0.82), potHeight, 24, 1, glass),
+      glass ? glassMat : mt.planter, 0, potHeight / 2, 0);
+    if (glass) pot.castShadow = false;
+    else put(G, new THREE.CylinderGeometry(radius * 0.9, radius * 0.9, 0.012, 24), mt.soil, 0, potHeight, 0);
+    var stemHeight = h * 0.62;
+    put(G, new THREE.CylinderGeometry(0.004, 0.009, stemHeight, 7), mt.trunk, 0, potHeight + stemHeight / 2, 0);
+    broadleafGeo = broadleafGeo || new THREE.SphereGeometry(1, 10, 6);
+    var leaves = new THREE.InstancedMesh(broadleafGeo, mt.leaf, rubber ? 12 : glass ? 9 : 24), pose = new THREE.Object3D(), color = new THREE.Color();
+    var stems = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.002, 0.003, 1, 5), mt.trunk, leaves.count);
+    var stemPose = new THREE.Object3D(), up = new THREE.Vector3(0, 1, 0), branch = new THREE.Vector3();
+    for (var i = 0; i < leaves.count; i++) {
+      var angle = i * 2.39996, t = i / (leaves.count - 1), spread = 1 - t * 0.55;
+      var reach = (rubber ? 0.18 : 0.31) * spread;
+      pose.position.set(Math.sin(angle) * w * reach, h * (0.46 + 0.44 * t), Math.cos(angle) * d * reach);
+      pose.rotation.set(-0.22 - 0.3 * t, angle, 0, 'YXZ');
+      pose.scale.set(radius * (glass ? 0.67 : 0.49) * spread, 0.005, radius * 0.95 * spread);
+      pose.updateMatrix();
+      leaves.setMatrixAt(i, pose.matrix);
+      leaves.setColorAt(i, color.setHSL(0.28 + i % 3 * 0.012, 0.33, 0.23 + i % 4 * 0.022));
+      branch.copy(pose.position);
+      branch.y = Math.min(h * 0.065, pose.position.y - potHeight);
+      stemPose.position.copy(pose.position).addScaledVector(branch, -0.5);
+      stemPose.scale.y = branch.length();
+      stemPose.quaternion.setFromUnitVectors(up, branch.normalize());
+      stemPose.updateMatrix();
+      stems.setMatrixAt(i, stemPose.matrix);
+    }
+    leaves.castShadow = true;
+    G.add(stems, leaves);
+    return G;
+  }
   function buildPlant(f, mt) {
     var bb = f.bb; if (!bb) return null;
     var w = bb[3] - bb[0], d = bb[4] - bb[1], H = Math.max(0.6, bb[5] - bb[2]), G = new THREE.Group(), rnd = rng(f.id % 2147483646 || 7);
@@ -8402,7 +8451,21 @@
     (D.furniture || []).forEach(function (f) {
       if (kitchenElements[f.id] || planReplacedIds.has(String(f.id))) return; // furnished from the plan
       var kind = redressKind(f);
-      if (kind === 'plant') { var pg = buildPlant(f, mt); if (pg) { pg.userData.elem = f.id; realGroup.add(pg); made++; } return; }
+      if (kind === 'plant') {
+        var pg = buildPlant(f, mt);
+        if (pg) { pg.userData.elem = f.id; realGroup.add(pg); made++; }
+        return;
+      }
+      var plantStyle = !kind && elemGroups[f.id] && pottedPlantStyle(f);
+      if (plantStyle) {
+        var potted = buildPottedPlant(f, mt, plantStyle);
+        potted.userData.elem = f.id;
+        potted.userData.kind = 'plant';
+        realGroup.add(potted);
+        elemGroups[f.id].userData.replaced = true;
+        made++;
+        return;
+      }
       var tris = elemTris[f.id]; if (!tris || !kind) return;
       var al = Math.hypot(f.ax[0], f.ax[1]) || 1, A = new THREE.Vector3(f.ax[0] / al, 0, -f.ax[1] / al), Cv = new THREE.Vector3().crossVectors(A, up);
       var O = P(f.p[0], f.p[1]), m = heightMap(tris, O, A, Cv), G = new THREE.Group();
@@ -8471,9 +8534,12 @@
     return made;
   }
   function furnitureReport() {
-    var builders = new Map(), library = new Map(), generatedCabinets = new Set();
+    var builders = new Map(), library = new Map(), generatedCabinets = new Set(), integratedChairs = new Set();
     realGroup.children.forEach(function (root) {
       if (root.visible && root.userData.elem != null) builders.set(String(root.userData.elem), root);
+      if (root.visible && root.userData.sourceChairs) {
+        root.userData.sourceChairs.forEach(function (chair) { integratedChairs.add(String(chair.id)); });
+      }
     });
     furniturePilot.loaded.forEach(function (entry) {
       for (var root = entry.target; root && root !== realGroup; root = root.parent) {
@@ -8489,15 +8555,27 @@
     });
     var rows = (D.furniture || []).map(function (f) {
       var id = String(f.id), root = builders.get(id), kind = redressKind(f), b = f.bb;
+      var preserved = keepsRevitChair(f) ? 'chair' : keepsRevitDesk(f) ? 'desk' : '';
+      var plantStyle = pottedPlantStyle(f);
       var size = b && b.length === 6 ? [b[3] - b[0], b[4] - b[1], b[5] - b[2]].map(function (n) { return +n.toFixed(3); }) : null;
       var room = size && roomTypeAt((b[0] + b[3]) / 2 - CX, b[2] + 0.2, CY - (b[1] + b[4]) / 2);
       var assets = library.get(id) || [];
       var dressed = S.realFurn && S.furn;
       var path = dressed && assets.length ? 'library' :
-        dressed && (root || planReplacedIds.has(id) || generatedCabinets.has(id)) ? 'builder' : 'raw';
-      return { id: id, family: f.name || '', kind: kind || null,
-        confidence: kind ? (f.kind === kind ? 'exported' : 'name') : 'unknown',
-        size: size, room: room || null, path: path, assets: assets };
+        dressed && (root || integratedChairs.has(id) || planReplacedIds.has(id) || generatedCabinets.has(id)) ? 'builder' : 'raw';
+      var detected = kind || preserved || (plantStyle ? 'plant' : '');
+      var reason = null;
+      if (path === 'raw') {
+        if (!dressed) reason = 'realistic-furniture-off';
+        else if (!elemGroups[id]) reason = 'no-element-geometry';
+        else if (preserved) reason = 'revit-shape-preserved';
+        else if (!detected) reason = 'unclassified';
+        else if (!elemTris[id]) reason = 'no-buildable-triangles';
+        else reason = 'builder-kept-source';
+      }
+      return { id: id, family: f.name || '', kind: detected || null,
+        confidence: f.kind === detected ? 'exported' : plantStyle ? 'name and size' : detected ? 'name' : 'unknown',
+        size: size, room: room || null, path: path, reason: reason, assets: assets };
     });
     var counts = { library: 0, builder: 0, raw: 0 };
     rows.forEach(function (row) { counts[row.path]++; });

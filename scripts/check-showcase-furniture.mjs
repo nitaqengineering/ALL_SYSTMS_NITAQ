@@ -41,6 +41,16 @@ assert.equal(classification.diningChairCount('Dining Table (8 Chairs)'), 8);
 assert.ok(classification.keepsRevitDesk({name: 'Study Table with 2 Chairs'}));
 assert.ok(classification.keepsRevitChair({name: 'كرسي مكتب', kind: 'chair'}));
 assert.equal(classification.redressKind({name: 'Lounge Sofa'}), 'seat');
+const pottedPlantStyle = new Function(source('pottedPlantStyle', 'buildPottedPlant') +
+  '\nreturn pottedPlantStyle;')();
+const potted = {name: 'Concrete Vase with Rubber Plant', bb: [1, 2, 0, 1.42, 2.41, 0.79]};
+assert.equal(pottedPlantStyle(potted), 'rubber');
+assert.equal(pottedPlantStyle({name: 'Foliage Ceramic Vase', bb: [0, 0, 0, 1.32, 1.31, 1.35]}), 'ceramic');
+assert.equal(pottedPlantStyle({name: 'Cyclant Leaves Glass Vase', bb: [0, 0, 0, 1.08, 1.08, 0.86]}), 'glass');
+assert.equal(pottedPlantStyle({...potted, kind: 'desk'}), '');
+assert.equal(pottedPlantStyle({...potted, name: 'Concrete Vase'}), '');
+assert.equal(pottedPlantStyle({...potted, bb: [0, 0, 0, 0.15, 0.15, 0.79]}), '');
+assert.equal(pottedPlantStyle({...potted, bb: [0, 0, 0, 0.42, NaN, 0.79]}), '');
 
 const visibleWood = new Function(source('nameKind', 'colourKind') + '\nreturn isVisibleWood;')();
 assert.ok(visibleWood({name: 'WOOD10'}));
