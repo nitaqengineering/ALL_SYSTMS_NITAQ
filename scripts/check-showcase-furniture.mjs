@@ -51,6 +51,13 @@ assert.equal(pottedPlantStyle({...potted, kind: 'desk'}), '');
 assert.equal(pottedPlantStyle({...potted, name: 'Concrete Vase'}), '');
 assert.equal(pottedPlantStyle({...potted, bb: [0, 0, 0, 0.15, 0.15, 0.79]}), '');
 assert.equal(pottedPlantStyle({...potted, bb: [0, 0, 0, 0.42, NaN, 0.79]}), '');
+// 4067's pots carry no element geometry: the stand-in must not wait for a Revit mesh
+assert.match(viewer, /var plantStyle = !kind && pottedPlantStyle\(f\);/, 'potted plants are built from their box even without Revit geometry');
+assert.match(viewer, /if \(elemGroups\[f\.id\]\) elemGroups\[f\.id\]\.userData\.replaced = true;/, 'a Revit pot mesh, when there is one, hides behind the stand-in');
+// load time: bathroom probes cast against a local copy of nearby triangles, not whole-level buckets
+assert.match(viewer, /hosts = localProxy\(mirrorHosts, ctrW, 3\.2\)/, 'mirror edges are probed on nearby triangles only');
+assert.match(viewer, /nearWalls = localProxy\(walls,/, 'the vanity reach is probed on nearby walls only');
+assert.match(viewer, /new Float64Array\(n \* 3\)/, 'loose triangles are read once in world space for every level');
 
 const visibleWood = new Function(source('nameKind', 'colourKind') + '\nreturn isVisibleWood;')();
 assert.ok(visibleWood({name: 'WOOD10'}));

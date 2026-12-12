@@ -12,6 +12,13 @@
   var debugParams = new URLSearchParams(location.search);
   var perfEnabled = debugParams.has('debug');
   var perfSamples = [], perfPending = null, perfPanel = null;
+  var buildTimes = {};
+  function timed(name, fn) { // debug only: where the furniture build spends its time (perf().build)
+    if (!perfEnabled) return fn();
+    var t0 = performance.now(), out = fn();
+    buildTimes[name] = Math.round((buildTimes[name] || 0) + performance.now() - t0);
+    return out;
+  }
   function perfMark(name) {
     if (perfEnabled) performance.mark('showcase:' + name);
   }
@@ -32,7 +39,7 @@
       calls: info.render.calls, triangles: info.render.triangles,
       programs: info.programs.length, geometries: info.memory.geometries,
       textures: info.memory.textures, visibleMeshes: meshes, materials: materials.size,
-      lights: lights, heapBytes: performance.memory ? performance.memory.usedJSHeapSize : null,
+      lights: lights, build: buildTimes, heapBytes: performance.memory ? performance.memory.usedJSHeapSize : null,
       timeline: Object.fromEntries(performance.getEntriesByType('mark').filter(function (entry) {
         return entry.name.startsWith('showcase:');
       }).map(function (entry) { return [entry.name.slice(9), Math.round(entry.startTime)]; }))
@@ -2088,6 +2095,7 @@
     perfWatch(dt);
     if (S.walk && MESH) dayLight(dt);
     if (perfEnabled) renderer.info.reset();
+    if (perfEnabled && meshReady && !firstInteractiveMarked) perfMark('first-frame-start');
     if (useAO()) composer.render(); else renderer.render(scene, camera);
     $('labels').style.visibility = S.walk ? 'hidden' : '';
     if (!S.walk) placeLabels();
@@ -2386,14 +2394,15 @@
         if (!glass && !water && ARCH.indexOf(b.grp) >= 0) edgeQueue.push({ g: g, grp: parent, k: b.grp });
       });
       scene.add(root); buildOutsideGround(); buildExteriorGates(); if (plotBounds) aimSun(); applyLevel(); note.hidden = true;
-      setupInterior(root);
+      timed('setupInterior', function () { setupInterior(root); });
       perfMark('geometry-built');
       buildRealFurniture();
       perfMark('furniture-built');
-      maskWashAreas();
-      dressStairs();
-      dressDoors();
-      meshReady = true; mapLevel = -1; loadSeconds = +(performance.now() / 1000).toFixed(1); renderUI(); applyFinish(); dirtyShadow(); loadFurniturePilot();
+      timed('maskWashAreas', maskWashAreas);
+      timed('dressStairs', dressStairs);
+      timed('dressDoors', dressDoors);
+      perfMark('scene-ready');
+      meshReady = true; mapLevel = -1; loadSeconds = +(performance.now() / 1000).toFixed(1); renderUI(); timed('applyFinish', applyFinish); dirtyShadow(); loadFurniturePilot();
       if (firstSpin && !S.walk) { S.auto = true; syncDock(); } // a slow turn on first open
       showIntro();
       [meshGroups.leaf, doorDetail].forEach(function (g) { if (g) g.traverse(function (o) { if (o.isMesh) o.castShadow = false; }); }); // doors swing: no shadows to redraw
@@ -4201,6 +4210,43 @@
     var brass = mt.brass, walls = [], up = new THREE.Vector3(0, 1, 0), rc = new THREE.Raycaster();
     ['wall', 'ext', 'arch'].forEach(function (k) { if (meshGroups[k]) meshGroups[k].traverse(function (o) { if (o.isMesh && o.material !== glassMat && o.material.side !== THREE.BackSide) walls.push(o); }); });
     var T = [], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), counterMeshes = [], mirrorHosts = [];
+    /* Only the meshes whose world box comes within r of a point: every probe below (mirror edges,
+       counter edges, the wall reach) cast up to 200 rays one after another against every wall and
+       furniture mesh of the villa, 3 s of the 4006 load. The boxes are measured once. */
+    function nearMeshes(list, p, r) {
+      return list.filter(function (o) {
+        var wb = o.userData.sanBox || (o.userData.sanBox = new THREE.Box3().setFromObject(o));
+        return p.x > wb.min.x - r && p.x < wb.max.x + r && p.y > wb.min.y - r && p.y < wb.max.y + r && p.z > wb.min.z - r && p.z < wb.max.z + r;
+      });
+    }
+    /* The triangles of those meshes inside the cube of half-size r round p, copied in world space
+       into one or two small meshes (front-sided and double-sided kept apart, so a ray sees exactly
+       the faces it saw before). A wall bucket holds a whole level: 200 rays on the full bucket
+       took seconds, on the copy a few milliseconds. */
+    var pxA = new THREE.Vector3(), pxB = new THREE.Vector3(), pxC = new THREE.Vector3();
+    function localProxy(list, p, r) {
+      var sides = { front: [], both: [] };
+      nearMeshes(list, p, r).forEach(function (o) {
+        var g = o.geometry, pa = g.attributes.position, ix = g.index, n = ix ? ix.count : pa.count;
+        var flip = o.matrixWorld.determinant() < 0, out = o.material.side === THREE.DoubleSide ? sides.both : sides.front;
+        for (var i = 0; i + 2 < n; i += 3) {
+          pxA.fromBufferAttribute(pa, ix ? ix.getX(i) : i).applyMatrix4(o.matrixWorld);
+          pxB.fromBufferAttribute(pa, ix ? ix.getX(i + 1) : i + 1).applyMatrix4(o.matrixWorld);
+          pxC.fromBufferAttribute(pa, ix ? ix.getX(i + 2) : i + 2).applyMatrix4(o.matrixWorld);
+          if (Math.max(pxA.x, pxB.x, pxC.x) < p.x - r || Math.min(pxA.x, pxB.x, pxC.x) > p.x + r ||
+            Math.max(pxA.y, pxB.y, pxC.y) < p.y - r || Math.min(pxA.y, pxB.y, pxC.y) > p.y + r ||
+            Math.max(pxA.z, pxB.z, pxC.z) < p.z - r || Math.min(pxA.z, pxB.z, pxC.z) > p.z + r) continue;
+          var q = flip ? [pxA, pxC, pxB] : [pxA, pxB, pxC];
+          for (var k = 0; k < 3; k++) out.push(q[k].x, q[k].y, q[k].z);
+        }
+      });
+      return [['front', THREE.FrontSide], ['both', THREE.DoubleSide]].filter(function (e) { return sides[e[0]].length; }).map(function (e) {
+        var gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(sides[e[0]], 3));
+        var mm = new THREE.Mesh(gg, new THREE.MeshBasicMaterial({ side: e[1] })); mm.updateMatrixWorld(true);
+        return mm;
+      });
+    }
+    function freeProxy(list) { list.forEach(function (mm) { mm.geometry.dispose(); mm.material.dispose(); }); }
     ['wall', 'ext', 'arch', 'furn'].forEach(function (k) { if (meshGroups[k]) meshGroups[k].traverse(function (o) { if (o.isMesh && o.visible && o.material !== glassMat && o.material.side !== THREE.BackSide) mirrorHosts.push(o); }); });
     meshGroups.furn.traverse(function (o) { if (o.isMesh && o.visible && !o.userData.keepRevit && !o.userData.kitchenSource && o.material.side !== THREE.BackSide && !wetMeshes.some(function (w2) { return w2.m === o; })) counterMeshes.push(o); });
     // bathrooms that Revit only labels (no room polygon): within 3.5 m of a bath / WC label
@@ -4322,9 +4368,9 @@
         if (!THREE.Reflector) return;
         var ctrW = new THREE.Vector3(lx, y0 + h / 2, 0).applyMatrix4(Gp.matrix);
         if (mirrorGroup.children.some(function (mm) { return mm.position.distanceTo(ctrW) < 1.0; })) return; // one is there already
-        var back = F.clone().negate();
-        function depthAt(x, y) { rc.set(new THREE.Vector3(x, y, 0.7).applyMatrix4(Gp.matrix), back); rc.far = 1.2; var hh = rc.intersectObjects(mirrorHosts, false)[0]; return hh ? hh : null; }
-        var c0 = depthAt(lx, y0 + h / 2); if (!c0) return;
+        var back = F.clone().negate(), hosts = localProxy(mirrorHosts, ctrW, 3.2);
+        function depthAt(x, y) { rc.set(new THREE.Vector3(x, y, 0.7).applyMatrix4(Gp.matrix), back); rc.far = 1.2; var hh = rc.intersectObjects(hosts, false)[0]; return hh ? hh : null; }
+        var c0 = depthAt(lx, y0 + h / 2); if (!c0) { freeProxy(hosts); return; }
         // a panel modelled where the mirror goes: follow its face to its edges
         var x0 = lx, x1 = lx, ya = y0 + h / 2, yb = ya, d0 = c0.distance, st;
         function same(hh) { return hh && Math.abs(hh.distance - d0) < 0.008; }
@@ -4332,6 +4378,7 @@
         for (st = 0; st < 60 && same(depthAt(x1 + 0.04, ya)); st++) x1 += 0.04;
         for (st = 0; st < 40 && same(depthAt((x0 + x1) / 2, ya - 0.04)); st++) ya -= 0.04;
         for (st = 0; st < 40 && same(depthAt((x0 + x1) / 2, yb + 0.04)); st++) yb += 0.04;
+        freeProxy(hosts);
         var panel = x1 - x0 > 0.4 && yb - ya > 0.4 && x1 - x0 < 3.5;
         if (panel) { lx = (x0 + x1) / 2; w = x1 - x0 - 0.01; y0 = ya; h = yb - ya - 0.01; framed = false; }
         var pr = Math.min(1, 2 / Math.max(w, h));
@@ -4361,9 +4408,10 @@
         // the walls around the basin so it never runs past a corner into the next room
         // measured at 1.3 m and again at 2.35 m (above door heads: a doorway is no gap in the room)
         var wo = new THREE.Vector3(O.x + X.x * xm + F.x * 0.3, 0, O.z + X.z * xm + F.z * 0.3);
+        var nearWalls = localProxy(walls, new THREE.Vector3(wo.x, fy + 1.8, wo.z), 2.2); // rays reach at most 1.8 m
         var reach = function (dv, cap) {
           var best = cap;
-          [1.3, 2.35].forEach(function (hh0) { wo.y = fy + hh0; rc.set(wo, dv); rc.near = 0; rc.far = cap + 0.3; var hh = rc.intersectObjects(walls, false)[0]; if (hh) best = Math.min(best, hh.distance - 0.05); });
+          [1.3, 2.35].forEach(function (hh0) { wo.y = fy + hh0; rc.set(wo, dv); rc.near = 0; rc.far = cap + 0.3; var hh = rc.intersectObjects(nearWalls, false)[0]; if (hh) best = Math.min(best, hh.distance - 0.05); });
           return Math.max(0, best);
         };
         washSpots.push({ x: O.x + X.x * xm, y: fy, z: O.z + X.z * xm, fx: F.x, fz: F.z,
@@ -4392,6 +4440,7 @@
         var vx = Math.min(Math.max(0, Wv / 2 - capL), capR - Wv / 2);
         vx = Math.max(-(Wv / 2 - 0.2), Math.min(Wv / 2 - 0.2, vx));
         var Dv = reach(F, 1.5) + 0.3 < 1.1 ? 0.4 : 0.47;
+        freeProxy(nearWalls);
         vanityLog.push({ x: bc.x, z: bc.z, y: fy, Wv: Wv, Dv: Dv, vx: vx, capL: capL, capR: capR, W: W });
         if (!counter) mirrorOver(vx, Wv - 0.05, top + 0.4, 0.8, true);
         if (!counter) { // floating walnut vanity with a Calacatta top
@@ -4402,7 +4451,8 @@
         var bz = counter ? Math.max(0.18, (d0 + d1) / 2) : Dv * 0.57;
         if (cTop != null) { // on an existing counter: a Calacatta top over the whole counter, the vessel and a brass mixer on it
           var cy0 = fy + cTop, here = Gp.matrix.clone(), inv = new THREE.Matrix4().copy(here).invert();
-          function onCounter(lx, lz) { var w3 = new THREE.Vector3(lx, cTop + 0.1, lz).applyMatrix4(here); rc.set(w3, new THREE.Vector3(0, -1, 0)); rc.far = 0.16; var hh = rc.intersectObjects(counterMeshes, false)[0]; return hh && Math.abs(hh.point.y - cy0) < 0.03; }
+          var nearCounters = null;
+          function onCounter(lx, lz) { nearCounters = nearCounters || localProxy(counterMeshes, new THREE.Vector3(0, cTop, 0.5).applyMatrix4(here), 2.6); var w3 = new THREE.Vector3(lx, cTop + 0.1, lz).applyMatrix4(here); rc.set(w3, new THREE.Vector3(0, -1, 0)); rc.far = 0.16; var hh = rc.intersectObjects(nearCounters, false)[0]; return hh && Math.abs(hh.point.y - cy0) < 0.03; }
           var midz = (d0 + d1) / 2, slab = slabs.filter(function (sl) { var q2 = new THREE.Vector3(0, 0, midz).applyMatrix4(here).applyMatrix4(sl.inv); return Math.abs(q2.x - sl.cx) < sl.w / 2 && q2.z > 0 && q2.z < sl.d; })[0];
           if (!slab) {
             var xa2 = -W / 2, xb2 = W / 2, dz2 = d1;
@@ -4410,6 +4460,7 @@
             for (st = 0; st < 40 && onCounter(xb2 + 0.05, Math.min(midz, 0.2)); st++) xb2 += 0.05;
             for (st = 0; st < 20 && onCounter(xa2 + 0.1, dz2 + 0.03); st++) dz2 += 0.03;
             slab = { cx: (xa2 + xb2) / 2, w: xb2 - xa2 + 0.04, d: dz2 + 0.015, inv: inv };
+            freeProxy(nearCounters || []);
             slabs.push(slab);
             add(rboxGeo(slab.w, 0.07, slab.d + 0.015, 0.004), mt.calacatta, slab.cx, cTop - 0.005, (slab.d + 0.015) / 2); // deep edge hides the old top
             add(rboxGeo(slab.w, 0.1, 0.02, 0.003), mt.calacatta, slab.cx, cTop + 0.03 + 0.05, 0.01); // upstand
@@ -7505,7 +7556,7 @@
   // Potted olive tree (reference) from the plant's bounding box: textured stone planter, a few
   // slender trunks and a canopy of instanced leaves (one draw call per tree).
   var leafGeo = null;
-  var broadleafGeo = null;
+  var broadleafGeo = null, twigGeo = null;
   function pottedPlantStyle(f) {
     var name = (f.name || '').replace(/[_-]+/g, ' ');
     var b = f.bb;
@@ -7530,18 +7581,20 @@
     var stemHeight = h * 0.62;
     put(G, new THREE.CylinderGeometry(0.004, 0.009, stemHeight, 7), mt.trunk, 0, potHeight + stemHeight / 2, 0);
     broadleafGeo = broadleafGeo || new THREE.SphereGeometry(1, 10, 6);
-    var leaves = new THREE.InstancedMesh(broadleafGeo, mt.leaf, rubber ? 12 : glass ? 9 : 24), pose = new THREE.Object3D(), color = new THREE.Color();
-    var stems = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.002, 0.003, 1, 5), mt.trunk, leaves.count);
+    var leaves = new THREE.InstancedMesh(broadleafGeo, mt.leaf, rubber ? 22 : glass ? 14 : 40), pose = new THREE.Object3D(), color = new THREE.Color();
+    twigGeo = twigGeo || new THREE.CylinderGeometry(0.002, 0.003, 1, 5);
+    var stems = new THREE.InstancedMesh(twigGeo, mt.trunk, leaves.count);
     var stemPose = new THREE.Object3D(), up = new THREE.Vector3(0, 1, 0), branch = new THREE.Vector3();
     for (var i = 0; i < leaves.count; i++) {
       var angle = i * 2.39996, t = i / (leaves.count - 1), spread = 1 - t * 0.55;
       var reach = (rubber ? 0.18 : 0.31) * spread;
-      pose.position.set(Math.sin(angle) * w * reach, h * (0.46 + 0.44 * t), Math.cos(angle) * d * reach);
+      pose.position.set(Math.sin(angle) * w * reach, h * (0.42 + 0.5 * t) + (i % 2) * h * 0.03, Math.cos(angle) * d * reach);
       pose.rotation.set(-0.22 - 0.3 * t, angle, 0, 'YXZ');
       pose.scale.set(radius * (glass ? 0.67 : 0.49) * spread, 0.005, radius * 0.95 * spread);
       pose.updateMatrix();
       leaves.setMatrixAt(i, pose.matrix);
-      leaves.setColorAt(i, color.setHSL(0.28 + i % 3 * 0.012, 0.33, 0.23 + i % 4 * 0.022));
+      // deep glossy green, a little lighter on the young leaves at the top (the lime of 0.33/0.26 read as plastic)
+      leaves.setColorAt(i, color.setHSL(0.3 + i % 3 * 0.01, 0.34, (rubber ? 0.07 : 0.1) + t * 0.04 + i % 4 * 0.008));
       branch.copy(pose.position);
       branch.y = Math.min(h * 0.065, pose.position.y - potHeight);
       stemPose.position.copy(pose.position).addScaledVector(branch, -0.5);
@@ -7549,6 +7602,7 @@
       stemPose.quaternion.setFromUnitVectors(up, branch.normalize());
       stemPose.updateMatrix();
       stems.setMatrixAt(i, stemPose.matrix);
+      stems.setColorAt(i, color.setHSL(0.22, 0.3, 0.12)); // leaf stalks green-brown, not pale bark
     }
     leaves.castShadow = true;
     G.add(stems, leaves);
@@ -7880,23 +7934,38 @@
     var cuts = planSections(D.levels.map(function (L) { return L.elevation + (L._slabTop || 0); }));
     var origIndex = new Map(planLooseGeo.map(function (e) { return [e.g, e.orig]; }));
     var a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), GC = 0.05; // 5 cm cells joined only side by side: two armchairs a few cm apart stay two pieces
+    /* Every loose triangle in world space, read once for all levels (it was read again per level), and
+       each room's bounding box, so the polygon test runs only where it can succeed. Same pieces, a
+       fraction of the time (1.1 s of the 4006 load before). */
+    var world = [];
+    fixed.forEach(function (o) {
+      for (var q = o; q && q !== meshGroups.furn; q = q.parent) if (q.userData && q.userData.elemId != null) return;
+      if (o.userData.kitchenSource) return;
+      // triangle numbers always refer to the original index: planFinishLoose puts it back before cutting (with ?plan=on a
+      // room may already have cut this mesh)
+      var g = o.geometry, p = g.attributes.position, idx = origIndex.has(g) ? origIndex.get(g) : g.index, n = idx ? idx.count : p.count;
+      var V = new Float64Array(n * 3); // doubles: the same numbers the per-level read gave
+      for (var t = 0; t < n; t += 3) {
+        a.fromBufferAttribute(p, idx ? idx.getX(t) : t).applyMatrix4(o.matrixWorld); b.fromBufferAttribute(p, idx ? idx.getX(t + 1) : t + 1).applyMatrix4(o.matrixWorld); c.fromBufferAttribute(p, idx ? idx.getX(t + 2) : t + 2).applyMatrix4(o.matrixWorld);
+        V[t * 3] = a.x; V[t * 3 + 1] = a.y; V[t * 3 + 2] = a.z; V[t * 3 + 3] = b.x; V[t * 3 + 4] = b.y; V[t * 3 + 5] = b.z; V[t * 3 + 6] = c.x; V[t * 3 + 7] = c.y; V[t * 3 + 8] = c.z;
+      }
+      world.push({ o: o, n: n, V: V });
+    });
+    function polyBox(poly) { var bx = [Infinity, Infinity, -Infinity, -Infinity]; poly.forEach(function (pt) { bx[0] = Math.min(bx[0], pt[0]); bx[1] = Math.min(bx[1], pt[1]); bx[2] = Math.max(bx[2], pt[0]); bx[3] = Math.max(bx[3], pt[1]); }); return bx; }
     D.levels.forEach(function (L, li) {
       var rooms = L.rooms.filter(function (r) { return IDLESS_ROOMS[r.type]; }).concat(planZones(L, cuts[li], ax).filter(function (z) { return IDLESS_ROOMS[z.type]; }));
       if (!rooms.length) return;
+      var boxes = rooms.map(function (r) { return polyBox(r.poly); });
       var y0 = L.elevation + (L._slabTop || 0), cells = {}, tall = {}, tris = [];
-      function key(x, z) { return Math.floor(x / GC) + ',' + Math.floor(z / GC); }
-      fixed.forEach(function (o) {
-        for (var q = o; q && q !== meshGroups.furn; q = q.parent) if (q.userData && q.userData.elemId != null) return;
-        if (o.userData.kitchenSource) return;
-        // triangle numbers always refer to the original index: planFinishLoose puts it back before cutting (with ?plan=on a
-        // room may already have cut this mesh)
-        var g = o.geometry, p = g.attributes.position, idx = origIndex.has(g) ? origIndex.get(g) : g.index, n = idx ? idx.count : p.count;
-        for (var t = 0; t < n; t += 3) {
-          a.fromBufferAttribute(p, idx ? idx.getX(t) : t).applyMatrix4(o.matrixWorld); b.fromBufferAttribute(p, idx ? idx.getX(t + 1) : t + 1).applyMatrix4(o.matrixWorld); c.fromBufferAttribute(p, idx ? idx.getX(t + 2) : t + 2).applyMatrix4(o.matrixWorld);
+      world.forEach(function (wm) {
+        var o = wm.o, V = wm.V;
+        for (var t = 0; t < wm.n; t += 3) {
+          var j = t * 3;
+          a.set(V[j], V[j + 1], V[j + 2]); b.set(V[j + 3], V[j + 4], V[j + 5]); c.set(V[j + 6], V[j + 7], V[j + 8]);
           var lo = Math.min(a.y, b.y, c.y) - y0, hi = Math.max(a.y, b.y, c.y) - y0;
           if (lo < -0.05 || lo > 2.6) continue;
-          var cx = (a.x + b.x + c.x) / 3, cz = (a.z + b.z + c.z) / 3;
-          var inRoom = null; for (var ri = 0; ri < rooms.length && !inRoom; ri++) if (inPoly(cx + CX, -cz + CY, rooms[ri].poly)) inRoom = rooms[ri];
+          var cx = (a.x + b.x + c.x) / 3, cz = (a.z + b.z + c.z) / 3, px = cx + CX, py = -cz + CY;
+          var inRoom = null; for (var ri = 0; ri < rooms.length && !inRoom; ri++) { var rb = boxes[ri]; if (px >= rb[0] && px <= rb[2] && py >= rb[1] && py <= rb[3] && inPoly(px, py, rooms[ri].poly)) inRoom = rooms[ri]; }
           // the whole level is read, so a piece crossing a room's edge stays one piece (villa 4006: the arms of a U sofa stood past
           // the living room's line); it is then judged by the room most of it stands in
           var x0 = Math.min(a.x, b.x, c.x), x1 = Math.max(a.x, b.x, c.x), z0 = Math.min(a.z, b.z, c.z), z1 = Math.max(a.z, b.z, c.z), ks = [];
@@ -8403,7 +8472,7 @@
     var wrc = new THREE.Raycaster();
     // rugs already lying in the model (those of pieces that stay), and the ones placed here
     var willGo = {}, rugBoxes = [];
-    var planRecs = planFurnish(mt);
+    var planRecs = timed('planFurnish', function () { return planFurnish(mt); });
     planReplacedIds.forEach(function (id) { willGo[id] = 1; });
     (D.furniture || []).forEach(function (f) { if (!kitchenElements[f.id] && redressKind(f)) willGo[f.id] = 1; });
     Object.keys(elemGroups).forEach(function (id) {
@@ -8448,7 +8517,8 @@
       });
     }
     var tPlan = tablePlan(), SEAT_ROOMS = { living: 1, majlis: 1, bedroom: 1 };
-    (D.furniture || []).forEach(function (f) {
+    (D.furniture || []).forEach(function (f) { timed('piece:' + (redressKind(f) || 'other'), function () { buildPiece(f); }); });
+    function buildPiece(f) {
       if (kitchenElements[f.id] || planReplacedIds.has(String(f.id))) return; // furnished from the plan
       var kind = redressKind(f);
       if (kind === 'plant') {
@@ -8456,13 +8526,16 @@
         if (pg) { pg.userData.elem = f.id; realGroup.add(pg); made++; }
         return;
       }
-      var plantStyle = !kind && elemGroups[f.id] && pottedPlantStyle(f);
+      /* Named pots (4067: Rubber Plant, Foliage Ceramic, Cyclant Glass). Older exports carry no
+         geometry for them at all, so they are built from the bounding box whether or not a
+         Revit mesh exists; a mesh that does exist is hidden behind the stand-in. */
+      var plantStyle = !kind && pottedPlantStyle(f);
       if (plantStyle) {
         var potted = buildPottedPlant(f, mt, plantStyle);
         potted.userData.elem = f.id;
         potted.userData.kind = 'plant';
         realGroup.add(potted);
-        elemGroups[f.id].userData.replaced = true;
+        if (elemGroups[f.id]) elemGroups[f.id].userData.replaced = true;
         made++;
         return;
       }
@@ -8510,7 +8583,7 @@
       }
       if (elemGroups[f.id]) elemGroups[f.id].userData.replaced = true;
       (G.userData.sourceChairs || []).forEach(function (c) { elemGroups[c.id].userData.replaced = true; replacedChairIds.add(c.id); });
-    });
+    }
     scene.updateMatrixWorld(true);
     var sourceTables = realGroup.children.filter(function (g) { return g.userData.kind === 'table'; })
       .map(function (g) { return new THREE.Box3().setFromObject(elemGroups[g.userData.elem] || g); });
@@ -8518,19 +8591,19 @@
       var box = new THREE.Box3().setFromObject(stand);
       if (sourceTables.some(function (source) { return source.intersectsBox(box); })) stand.parent.remove(stand);
     });
-    groupRugs(seatRecs, rugTaken);
-    buildChandeliers();
-    buildCurtains();
-    dressWetAndKitchen();
-    buildFalseCeilings();
-    raiseWardrobes();
-    buildKitchen();
-    buildShelfDecor(mt);
-    replaceSanitary(mt);
-    furnishIdless(mt);
-    buildContactShadows();
-    planFinishLoose();
-    applyRealFurniture();
+    timed('groupRugs', function () { groupRugs(seatRecs, rugTaken); });
+    timed('buildChandeliers', function () { buildChandeliers(); });
+    timed('buildCurtains', function () { buildCurtains(); });
+    timed('dressWetAndKitchen', function () { dressWetAndKitchen(); });
+    timed('buildFalseCeilings', function () { buildFalseCeilings(); });
+    timed('raiseWardrobes', function () { raiseWardrobes(); });
+    timed('buildKitchen', function () { buildKitchen(); });
+    timed('buildShelfDecor', function () { buildShelfDecor(mt); });
+    timed('replaceSanitary', function () { replaceSanitary(mt); });
+    timed('furnishIdless', function () { furnishIdless(mt); });
+    timed('buildContactShadows', function () { buildContactShadows(); });
+    timed('planFinishLoose', function () { planFinishLoose(); });
+    timed('applyRealFurniture', function () { applyRealFurniture(); });
     return made;
   }
   function furnitureReport() {
