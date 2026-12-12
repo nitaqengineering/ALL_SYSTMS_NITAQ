@@ -14,6 +14,10 @@ import vm from 'node:vm';
 import {checkVilla, LIMITS} from '../tools/revit/showcase_check.mjs';
 
 const js = readFileSync('public/showcase/showcase.js', 'utf8'), html = readFileSync('public/showcase/index.html', 'utf8');
+assert.match(js, /if \(perfEnabled\) renderer\.info\.autoReset = false/, 'count all render passes in debug mode');
+assert.match(js, /renderer\.getContext\(\)\.finish\(\)/, 'timed frames wait for the GPU');
+assert.match(js, /perfSamples\.length === 120/, 'use 120 samples per camera view');
+assert.match(html, /dataMark\('data-fetch-start'\)/, 'mark local and remote data startup');
 
 // 1. ids: $('x') in the viewer must exist in the page (ids the viewer creates itself are listed).
 const made = new Set([]);
