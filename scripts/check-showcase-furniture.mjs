@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
@@ -315,4 +316,12 @@ assert.match(viewer, /if \(MESH\.furnitureCategories && upperTaken\(G, x - wm \/
 assert.match(viewer, /cook: part\.role === 'device' && \/hob\|cook\|range\|stove\|oven\|hood\|extract\/i/, 'never over the cooker');
 assert.match(viewer, /if \(o\.cook\) return o\.b\.max\.x > ub\.min\.x && o\.b\.min\.x < ub\.max\.x && o\.b\.max\.z > ub\.min\.z && o\.b\.min\.z < ub\.max\.z;/, 'a cooker blocks the whole height above it');
 assert.doesNotMatch(viewer, /if \(MESH\.furnitureCategories \|\| f\.island \|\| windowAtModule\) return false;/, 'a categories export no longer drops every upper');
+// Photo materials (owner, 2026-12-12): CC0 scans replace the drawn patterns in place, matched to their tones
+for (const f of ['marble-floor', 'marble-tops', 'travertine', 'oak', 'linen', 'leather', 'plaster']) assert.ok(existsSync(new URL(`../public/showcase/textures/${f}.jpg`, import.meta.url)), `textures/${f}.jpg ships`);
+assert.ok(existsSync(new URL('../public/showcase/textures/LICENSE.md', import.meta.url)), 'the textures keep their licence note');
+assert.match(viewer, /if \(PHOTO\[kind\]\) photoUpgrade\(t, PHOTO\[kind\]\);/, 'furniture and wall patterns take the photo in the same texture');
+assert.match(viewer, /if \(draw === floorMarble\) photoUpgrade\(t, PHOTO\.floorMarble\);/, 'the floor marble too');
+assert.match(viewer, /var N = PILOT_LOD1 \? 512 : 1024/, 'phones take half the size');
+assert.match(viewer, /target\[i\] \/ Math\.max\(1, m\[i\]\)/, 'each photo is brought to the drawn pattern\'s average colour');
+assert.match(viewer, /im\.onerror = function \(\) \{[^}]*ok\(null\); \}/, 'a missing photo leaves the drawn pattern');
 console.log('PASS furniture: ambiguous family names, equipment with cabinet finishes, category survival through publish packing, plan furniture against its walls, bedroom and kitchen boards');

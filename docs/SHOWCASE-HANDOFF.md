@@ -15,7 +15,8 @@ Branch `feat/showcase-plan-2026-12` in this folder, not pushed. Rollback tag `sh
 | 138bcc8 | Phones: plain-box books, lighter clothes, roundings ≤ 2.5 mm are plain boxes, olive leaves lighter on phones only. Curtains' furniture test only near the ray |
 | 57a1b1f | `mergeStatic` / `mergeFurniture`: door frames (6 m cells) and every built or library furniture piece drawn as one mesh per material, after building and again after the library loads |
 | a31620f | Phones draw only the walker's floor (`floorCull`); after the library, sub-groups merge into their piece |
-| this commit | Upper cabinets for Revit exports with categories, where the model has none (the owner, 2026-12-12): a module only where no model casework, hood or tall unit is in the way and never above a hob or hood; windows and the row rule as before |
+| d0e2aff | Upper cabinets for Revit exports with categories, where the model has none (the owner, 2026-12-12): a module only where no model casework, hood or tall unit is in the way and never above a hob or hood; windows and the row rule as before |
+| this commit | Photo materials (the owner, 2026-12-12, after comparing with a render video): CC0 ambientCG scans in `public/showcase/textures/` (marble floor and tops, travertine, oak, linen, leather, plaster; 1.1 MB, licence note there) replace the drawn patterns in the same textures, each brought to the drawn pattern's average colour; phones 512 px, desktops 1024; `?photos=off` shows the drawn ones; no draw-call change |
 | e0658e3 | Kitchens: built kitchen runs merge like furniture; a door leaf's roses and levers merge; leaves join the floor cull; after the library, furniture merges across pieces (one group per floor, `userData.level`, 6 m cells) |
 
 Rules for whoever touches this next:
