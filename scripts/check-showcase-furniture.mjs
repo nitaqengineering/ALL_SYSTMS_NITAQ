@@ -261,7 +261,7 @@ const king = beds.bedPilotPlan({size: [1.84, 2.16, 1.17]}, catalog);
 assert.ok(king.scale[0] * catalog['NQ-BED-001'].bounds[0] <= 1.84 + 0.16 + 1e-9, 'a king frame no wider than the drawn bed');
 assert.equal(beds.bedPilotPlan({size: [0.92, 1.2, 0.91]}, catalog), null, 'a bed far shorter than the design keeps its Revit look');
 assert.match(viewer, /if \(W >= 0\.8 && best > 0\.6\)/, 'single beds reach the library too');
-assert.match(viewer, /fitBedsToStands\(\); mergeFurniture\(\); pilot\.status = 'ready'/, 'every library bed is narrowed clear of its nightstands once all models are in');
+assert.match(viewer, /fitBedsToStands\(\); floorCullReset\(\); mergeFurniture\(true\); pilot\.status = 'ready'/, 'every library bed is narrowed clear of its nightstands once all models are in');
 assert.match(source('fitBedsToStands', 'loadFurniturePilot'), /s0 >= 0\.8 \* p\.scale\[0\]/, 'a bed narrows to 0.8 of its fit at most');
 assert.match(viewer, /bedClash: bedClash }/, 'the audit reports any bed that still runs into a nightstand');
 // Kitchen board 05: oak fronts without handles, travertine on the wall runs, Calacatta on a real island, enamel range, plaster hood
@@ -285,11 +285,19 @@ assert.match(viewer, /leafGeo = PILOT_LOD1 \? new THREE\.SphereGeometry\(1, 4, 2
 // Static parts merged per material (4067 on a phone: 837-896 draw calls in a room -> 546-604)
 assert.match(viewer, /mergeStatic\(doorDetail, 6\)/, 'door frames and hinges merge per material in 6 m cells');
 assert.match(viewer, /timed\('mergeFurniture', function \(\) \{ mergeFurniture\(\); \}\)/, 'built furniture merges once it is all built');
-assert.match(viewer, /fitBedsToStands\(\); mergeFurniture\(\); pilot\.status = 'ready'/, 'library models merge after they are placed and fitted');
+assert.match(viewer, /fitBedsToStands\(\); floorCullReset\(\); mergeFurniture\(true\); pilot\.status = 'ready'/, 'library models merge after they are placed and fitted, with every floor shown');
 const mergeSrc = source('mergeable', 'rboxGeo');
 assert.match(mergeSrc, /m\.onBeforeRender !== plainHook/, 'mirrors (own render hook) keep their mesh');
 assert.match(mergeSrc, /m\.material\.transparent/, 'glass keeps its own mesh and sort order');
 assert.match(mergeSrc, /!m\.visible/, 'a hidden part is never merged into view');
 assert.match(mergeSrc, /!a\[n\]\.normalized/, 'packed attributes are not merged (r128 reads them raw)');
 assert.match(mergeSrc, /k !== 'merged'/, 'a tagged part keeps its mesh; a merged one may merge again');
+// Phones walking one floor do not draw the other floors' furniture (owner's choice, 2026-12-12)
+const cull = source('levelOfY', 'furnitureReport');
+assert.match(cull, /var want = PILOT_LOD1 && S\.walk && meshReady \? levelOfY\(W\.floor\) : -1;/, 'phones in walk mode only; desktop and orbit draw every floor');
+assert.match(cull, /if \(m\.visible\) \{ m\.visible = false; floorHidden\.push\(m\); \}/, 'only meshes hidden here are shown again');
+assert.match(cull, /b\.max\.y - b\.min\.y > 3\.2\) return/, 'a piece taller than a storey is always drawn');
+assert.match(viewer, /for \(var a = o\.parent; a !== G; a = a\.parent\) if \(!a\.visible\) return/, 'a part of a hidden sub-group is never moved into view');
+assert.match(viewer, /function applyRealFurniture\(\) \{\s*floorCullReset\(\);/, 'furniture toggles start from what is really shown');
+assert.match(viewer, /\r?\n    floorCull\(\);\r?\n    perfWatch\(dt\);/, 'checked every frame (cheap: only acts when the floor changes)');
 console.log('PASS furniture: ambiguous family names, equipment with cabinet finishes, category survival through publish packing, plan furniture against its walls, bedroom and kitchen boards');

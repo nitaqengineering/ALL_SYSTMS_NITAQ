@@ -2092,6 +2092,7 @@
       });
       if (near) near.visible = true;
     }
+    floorCull();
     perfWatch(dt);
     if (S.walk && MESH) dayLight(dt);
     if (perfEnabled) renderer.info.reset();
@@ -8679,10 +8680,68 @@
   // Each built piece was 5-60 small meshes, one draw call each (4067 on a phone: 600-900 calls in a
   // room). Inside every group, its own plain meshes become one mesh per material; sub-groups stay
   // (a library model still swaps out a piece's body), and anything special keeps its own mesh.
-  function mergeFurniture() {
+  function mergeFurniture(final) {
     var groups = [];
     realGroup.traverse(function (o) { if (o !== realGroup && !o.isMesh && o.children.length > 1) groups.push(o); });
     groups.forEach(function (g) { mergeStatic(g, 0); }); // no cells: a piece is small, and its parts sit both sides of its origin
+    if (!final) return;
+    // Once the library is in nothing swaps any more: a piece's sub-groups (a dining set's eight chairs) merge
+    // into the piece too. Not beds and nightstands: the audit measures their library models.
+    var keep = new Set();
+    furniturePilot.loaded.forEach(function (f) { if (/^NQ-BED-|^NQ-TBL-007$/.test(f.code)) keep.add(f.target); });
+    realGroup.updateMatrixWorld(true);
+    realGroup.children.forEach(function (G) {
+      if (G.isMesh || keep.has(G)) return;
+      var deep = [];
+      G.traverse(function (o) {
+        if (o === G || o.parent === G || !mergeable(o)) return;
+        for (var a = o.parent; a !== G; a = a.parent) if (!a.visible) return; // inside a hidden sub-group: stays hidden there
+        deep.push(o);
+      });
+      if (!deep.length) return;
+      var inv = new THREE.Matrix4().copy(G.matrixWorld).invert();
+      deep.forEach(function (m) { m.matrix.multiplyMatrices(inv, m.matrixWorld); m.matrixAutoUpdate = false; m.parent.remove(m); G.add(m); });
+      mergeStatic(G, 0);
+    });
+  }
+  /* Phones only: while walking, furniture and door frames on the other floors are not drawn. They sat
+     behind the ceiling yet were ~40% of the draw calls in 4067's busiest rooms. Seen up a stair or a
+     double-height space they are missing too: the owner chose speed on phones (2026-12-12). Only the
+     meshes hidden here are shown again, so a part hidden for its own reason stays hidden. */
+  var floorHidden = [], floorCullLi = -1, floorPieces = null;
+  function levelOfY(y) {
+    var li = 0, best = -Infinity;
+    D.levels.forEach(function (L, i) { if (L.elevation <= y + 0.5 && L.elevation > best) { best = L.elevation; li = i; } });
+    return li;
+  }
+  function floorCullPieces() {
+    var out = [], b = new THREE.Box3();
+    scene.updateMatrixWorld(true);
+    function piece(G) {
+      b.setFromObject(G); if (b.isEmpty()) return;
+      if (b.max.y - b.min.y > 3.2) return; // taller than a storey (villa-wide decor, a stair piece): always drawn
+      var li = levelOfY((b.min.y + b.max.y) / 2 - 0.4); // by its middle: a part can reach below its floor (villa-wide decor, a stair piece): always drawn
+      var ms = []; G.traverse(function (o) { if (o.isMesh) ms.push(o); });
+      out.push({ li: li, meshes: ms });
+    }
+    [realGroup, kitchenGroup, curtainGroup, chandGroup, doorDetail].forEach(function (grp) { grp.children.forEach(piece); });
+    Object.keys(elemGroups).forEach(function (id) { piece(elemGroups[id]); }); // furniture still shown as Revit drew it
+    return out;
+  }
+  function floorCullReset() {
+    floorHidden.forEach(function (m) { m.visible = true; });
+    floorHidden = []; floorPieces = null; floorCullLi = -1;
+  }
+  function floorCull() {
+    var want = PILOT_LOD1 && S.walk && meshReady ? levelOfY(W.floor) : -1;
+    if (want === floorCullLi) return;
+    floorHidden.forEach(function (m) { m.visible = true; });
+    floorHidden = []; floorCullLi = want; dirtyShadow();
+    if (want < 0) return;
+    if (!floorPieces) floorPieces = floorCullPieces();
+    floorPieces.forEach(function (p) {
+      if (p.li !== want) p.meshes.forEach(function (m) { if (m.visible) { m.visible = false; floorHidden.push(m); } });
+    });
   }
   function furnitureReport() {
     var builders = new Map(), library = new Map(), generatedCabinets = new Set(), integratedChairs = new Set();
@@ -8733,6 +8792,7 @@
     return { libraryStatus: furniturePilot.status, counts: counts, rows: rows };
   }
   function applyRealFurniture() {
+    floorCullReset(); // it sets parts' visibility itself: start from what is really shown
     dirtyShadow();
     realGroup.visible = S.realFurn && S.furn;
     kitchenGroup.visible = S.realFurn && S.furn;
@@ -8985,7 +9045,7 @@
             });
           }));
         });
-      }).then(function () { fitBedsToStands(); mergeFurniture(); pilot.status = 'ready'; perfMark('library-ready'); }).catch(function (e) {
+      }).then(function () { fitBedsToStands(); floorCullReset(); mergeFurniture(true); pilot.status = 'ready'; perfMark('library-ready'); }).catch(function (e) {
         pilot.status = 'fallback';
         console.warn('showcase furniture:', e);
       }).finally(function () { pilot.jobs.length = 0; });

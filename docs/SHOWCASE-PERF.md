@@ -70,3 +70,23 @@ the calls in those views are things on the floor above, drawn behind the ceiling
 floors' furniture while walking would bring them under budget, but it would also hide what is
 seen up a stair or through a double-height space, so it needs the owner's decision. The rest is
 the Revit building itself (per category and material), a separate piece of work.
+
+## 2026-12-12 (later) — phones draw only the floor you walk on (owner's choice)
+
+The owner chose speed on phones: while walking on a phone, furniture, kitchens, curtains,
+chandeliers, raw Revit furniture and door frames on the other floors are not drawn (they come back
+when you change floor or leave walk mode; desktop and the orbit views draw everything). The price:
+looking up a stair or a double-height space on a phone, the other floor's furniture is missing.
+Once the library is in, a piece's sub-groups (a dining set's chairs) also merge into one mesh per
+material (not beds and nightstands; same triangles, same desktop renders on 7 rooms of 4067).
+
+Draws per room on a phone, counted on one frame (scene draws only, no post passes):
+
+| Villa | Before | After |
+|---|---|---|
+| 4067 | living 146, kitchen 590, bedrooms 139 / 174 / 529 / 458 / 469 | 136, 424, 103 / 135 / 383 / 297 / 227 |
+| 116 | living 433, kitchen view 579 (per `measurePerf`) | 271, 475; all other 11 rooms 50–212 |
+
+Left over 400: 4067's kitchen (424) and one 116 kitchen view (475). Both look across their own
+open-plan ground floor; what is left there is the Revit building itself (walls, floors, ceilings
+per category and material).
