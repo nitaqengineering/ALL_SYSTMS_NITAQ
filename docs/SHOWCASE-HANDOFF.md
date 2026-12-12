@@ -1,7 +1,35 @@
-# تسليم — العرض ثلاثي الأبعاد للفلل (NITAQ Showcase) · آخر تحديث 2026‑12‑06
+# تسليم — العرض ثلاثي الأبعاد للفلل (NITAQ Showcase) · آخر تحديث 2026‑12‑12
 
 > For the next AI assistant (Claude, ChatGPT/Codex or any other): read this whole file before changing
 > anything. The user writes in Egyptian Arabic; answer in the same language and keep it simple.
+
+## 2026-12-12 — Plan 2026-12 (docs/SHOWCASE-PLAN-2026-12.md): Claude took over when Codex's limit ran out
+
+Branch `feat/showcase-plan-2026-12` in this folder, not pushed. Rollback tag `showcase-before-plan` (cca8e4f).
+
+| Commit | What |
+|---|---|
+| 6dc5561, eded394 | Codex: Phase 0 (perf instrumentation, `docs/SHOWCASE-PERF.md`), `furnitureReport()`, `?oak=dark`, `?kitchen=white`, context-loss reload, fetch retry |
+| f7f5a3b | Codex's uncommitted WIP saved as is (potted plant stand-ins, raw reasons in the report) |
+| 694c3a0 | 4067's 15 potted plants appear (their elements have no geometry in the export; the stand-in no longer needs it). Load: `timed()` build timings in `perf().build`; sanitary, curtains and idless passes test only nearby triangles. 4006 first interactive 11.0 → ~7.5 s |
+| 138bcc8 | Phones: plain-box books, lighter clothes, roundings ≤ 2.5 mm are plain boxes, olive leaves lighter on phones only. Curtains' furniture test only near the ray |
+| 57a1b1f | `mergeStatic` / `mergeFurniture`: door frames (6 m cells) and every built or library furniture piece drawn as one mesh per material, after building and again after the library loads |
+
+Rules for whoever touches this next:
+- A mesh that must stay on its own (it is moved, hidden or recoloured alone later) needs a key in its
+  `userData` (any key except `merged`), a render hook, or a transparent material: `mergeable()` skips those.
+  Material swaps by identity (door wood) and colour edits on materials (finish schemes) keep working.
+- Measuring rooms on the right floor: click the floor in `#levels` before `__walk.place()`, which
+  stands the walker on the selected floor (not on the room's floor).
+- Each step was checked: `__walk.audit()` ok on 116, 4006 and 4067; vanities, wash spots, sanitary,
+  mirrors and curtains the same as before the plan (1 mm rounding only); 64 PASS; renders compared.
+
+Still open (details and numbers in `docs/SHOWCASE-PERF.md`):
+1. On a phone, 4067's kitchen and three bedrooms (and one 116 kitchen view) are still 460–600 draw calls
+   (budget 400). About 40% of that is the floor above drawn behind the ceiling; hiding other floors'
+   furniture would fix it but also hides what is seen up a stair or a double-height space: ask the owner.
+2. The first frame takes ~2.5 s compiling 70–90 shader programs.
+3. The plan's Phase 3 (code review) was not started. No real-phone run yet.
 
 ## 0. Continue here (Codex, 2026-12-06: Claude stopped at this point)
 

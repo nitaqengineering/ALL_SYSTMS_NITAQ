@@ -28,3 +28,45 @@ Chrome emulation at 375×812 with 4× CPU slowdown is pending. A real-phone run 
 ## 2026-12-12 — المرحلة 1
 
 المحاولة الأولى قللت تخصيص الذاكرة في حلقة الرسم؛ المحاولة الثانية شالت كمان السبوتات المطفية من حساب الإضاءة نهارًا. في 116 المدى نزل من 7.4–9.5 إلى 6.9–8.7 ms. في 4006 زاوية المعيشة ارتفعت من 18.1 إلى 24.2 ms مع تبدل حمل الرسم، فمعيار الأداء ما اتحققش واترجعت التعديلات. نتائج المحاولتين محفوظة برّه الريبو.
+
+## 2026-12-12 — load time and phone pass (Claude, commits 694c3a0, 138bcc8, 57a1b1f)
+
+**First interactive frame (desktop, local preview):**
+
+| Villa | Before (Phase 0 baseline) | After |
+|---|---:|---:|
+| 116 | 6.3 s | 5.7 s |
+| 4006 | 10.8–11.0 s | 7.1–7.7 s |
+| 4067 | 8.7 s | 6.8 s |
+
+Where the time went, 4006, from `__walk.perf().build`: the sanitary pass tested every mirror,
+wall and counter in the house for each basin (now only the triangles within 2–3 m, copied once),
+the furniture-in-front test of the curtains cast rays at every piece of furniture (now only at
+pieces whose box meets the ray: 1136 → 734 ms, same curtains), and the idless-room pass read the
+house triangles again for every level (now once). About 2.5 s of what is left is the first frame
+itself: compiling 70–90 shader programs. That is the next target and is not touched yet.
+
+**Phone, Chrome emulation 375×812 (Android UA, touch: the phone LOD is on), no CPU throttle.**
+Each living, majlis, dining, kitchen and bedroom is viewed from its centre towards its farthest
+corner, standing on that room's own floor. Calls and triangles are as `__walk.measurePerf()` reports.
+
+| Villa | Rooms | Draw calls | Triangles (k) | Within budget? |
+|---|---:|---:|---:|---|
+| 4006 | 6 | 82–135 | 276–301 | yes |
+| 116 | 8 | 55–431 (one kitchen view 579) | 95–373 | triangles yes; 2 views over 400 calls |
+| 4067 before | 7 | 138–909 | 231–628 | no: 4 views over 400 calls, 1 over 600k triangles |
+| 4067 after | 7 | 140–604 | 235–496 | triangles yes; 4 views still over 400 calls |
+
+What changed for phones:
+- Shelf decor: books and boxes are plain boxes, folded clothes a lighter rounded box, and any
+  rounding of 2.5 mm or less is a plain box. Worst 4006 view: 869k → 572k triangles.
+- Olive leaves lighter on phones only (desktop keeps its look).
+- Door frames and hinges (4067: 417 separate meshes) and every built or library furniture piece
+  are drawn as one mesh per material. Same triangles, same renders (pixel compare of 7 rooms of
+  4067, old code against new: no pixel differs by more than JPEG noise), door wood switch works.
+
+What is left over 400 calls (4067 kitchen and three bedrooms, 116 one kitchen view): about 40% of
+the calls in those views are things on the floor above, drawn behind the ceiling. Hiding other
+floors' furniture while walking would bring them under budget, but it would also hide what is
+seen up a stair or through a double-height space, so it needs the owner's decision. The rest is
+the Revit building itself (per category and material), a separate piece of work.
