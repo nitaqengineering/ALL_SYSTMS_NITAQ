@@ -324,4 +324,15 @@ assert.match(viewer, /if \(draw === floorMarble\) photoUpgrade\(t, PHOTO\.floorM
 assert.match(viewer, /var N = PILOT_LOD1 \? 512 : 1024/, 'phones take half the size');
 assert.match(viewer, /target\[i\] \/ Math\.max\(1, m\[i\]\)/, 'each photo is brought to the drawn pattern\'s average colour');
 assert.match(viewer, /im\.onerror = function \(\) \{[^}]*ok\(null\); \}/, 'a missing photo leaves the drawn pattern');
+// Room light (owner, 2026-12-12): walking by day, a cube picture of the room is the environment
+assert.match(viewer, /if \(MESH\) roomProbe\(dt\);/, 'the room light runs every frame');
+assert.match(viewer, /function probeWanted\(\) \{ return MESH && S\.walk && !S\.night && meshReady && debugParams\.get\('probe'\) !== 'off'; \}/, 'walking by day only; ?probe=off keeps the sky light');
+assert.match(viewer, /var roomPr = null/, 'its own name (the walker already has a probe function)');
+assert.match(viewer, /function albedoLum\(m\)/, 'envScale judges dark by colour times the map average');
+assert.ok(viewer.includes('albedoLum(m2) < 0.3'), 'dark glosses below 0.3 keep a low reflection');
+assert.match(viewer, /b\.grp === 'arch' && look && \/\\btv\\b\|televis\|display\/i[^\n]*archScreenMat/, 'every part of a Revit TV is one black screen (the frame won the depth test, owner 116 round two: the TV is black)');
+assert.match(viewer, /function probe\(x, z, dir\)/, 'the walker\'s probe is untouched');
+assert.match(viewer, /textureCube\(src, vec3\(-vDir\.x, vDir\.y, vDir\.z\)\)/, 'the cube is mirrored once before PMREM (r128 reads cubes mirrored)');
+assert.match(viewer, /if \(far > 1\.2 && \(!PILOT_LOD1 \|\| roomPr\.still > 0\.35\)\) probeStart\(\);/, 'phones take a picture only once the visitor stops');
+assert.match(viewer, /\(Array\.isArray\(o\.material\) \? o\.material : \[o\.material\]\)\.forEach\(function \(m2\)/, 'environment strength reaches multi-material pieces');
 console.log('PASS furniture: ambiguous family names, equipment with cabinet finishes, category survival through publish packing, plan furniture against its walls, bedroom and kitchen boards');

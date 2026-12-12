@@ -68,7 +68,7 @@ assert.ok(js.includes('function enterVilla()') && js.includes('function droneFra
 assert.ok(js.includes('min(0.24, oc * strength)') && js.includes('sa.maxDistance = 0.0025;') && js.includes("G.userData.kind !== 'table'") && js.includes('map: contactTexture(), transparent: true, opacity: 0.26'), 'contact shading stays local and does not paint the whole tabletop footprint on the floor');
 // shortcomings after the realism pass (2026-12-05): brass shoes on the dining chair, metals stay bright, AO on by default on a desktop
 assert.ok(/legs4\(.*sabot='metal', sabot_h=\.065\)/.test(readFileSync('tools/revit/build-furniture-library.py', 'utf8')), 'the dining chair stands on 6.5 cm brass shoes, as on board 02');
-assert.ok(js.includes('m2.metalness > 0.5 ? Math.max(k, 0.85) : k'), 'brass and chrome keep their reflections indoors');
+assert.ok(js.includes('m2.metalness > 0.5 ? Math.max(k, 0.85) : dark ? 0.15 : k'), 'brass and chrome keep their reflections indoors (dark glosses: little of the room light, 2026-12-12)');
 assert.ok(js.includes("ao: !(window.matchMedia && matchMedia('(pointer: coarse)').matches)"), 'AO on by default on a desktop, off on phones');
 assert.ok(js.includes('if (narrow < 1.0) { kitchenSkipped.push('), 'a "pantry" label by a dining counter (an 80 cm strip) is not a kitchen and leaves the wall untiled');
 assert.ok(js.includes("KeyQ: 'q', KeyE: 'e'") && js.includes('var rise = (W.keys.q ? 1 : 0) - (W.keys.e ? 1 : 0);'), 'Q and E raise and lower the eye while walking, as in Lumion');

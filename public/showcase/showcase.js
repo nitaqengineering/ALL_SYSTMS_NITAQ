@@ -462,13 +462,31 @@
   // Sky light from the environment reaches every interior surface equally; in walk mode it is
   // turned down so light comes through the windows (sun, sky) and contrast returns.
   var envK = 1;
+  function albedoLum(m) { // how light a surface is: its colour, times its picture's average when it has one
+    var l = m.color ? m.color.r * 0.3 + m.color.g * 0.59 + m.color.b * 0.11 : 1;
+    if (m.map && m.map.image) {
+      if (m.userData.mapLum == null) {
+        try { var c = document.createElement('canvas'); c.width = c.height = 16; var x = c.getContext('2d'); x.drawImage(m.map.image, 0, 0, 16, 16);
+          var d = x.getImageData(0, 0, 16, 16).data, t = 0; for (var i = 0; i < d.length; i += 4) t += d[i] + d[i + 1] + d[i + 2]; m.userData.mapLum = t / (d.length / 4) / 765; }
+        catch (e) { m.userData.mapLum = 1; }
+      }
+      l *= m.userData.mapLum;
+    }
+    return l;
+  }
   function envScale(k) {
     if (k === envK) return; envK = k;
     scene.traverse(function (o) {
-      if (!o.isMesh || !o.material || o.material === glassMat || !o.material.isMeshStandardMaterial) return;
-      var m2 = o.material; if (m2.userData.env0 == null) m2.userData.env0 = m2.envMapIntensity;
-      // a metal is its reflections: brass sabots, taps and handles kept 85% of theirs indoors (at half they read as dark plastic, 2026-12-05)
-      m2.envMapIntensity = m2.userData.env0 * (m2.metalness > 0.5 ? Math.max(k, 0.85) : k);
+      if (!o.isMesh || !o.material) return;
+      (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m2) { // multi-material pieces too (a screen, a hob: 2026-12-12)
+        if (m2 === glassMat || !m2.isMeshStandardMaterial) return;
+        if (m2.userData.env0 == null) m2.userData.env0 = m2.envMapIntensity;
+        // a metal is its reflections: brass sabots, taps and handles kept 85% of theirs indoors (at half they read as dark plastic, 2026-12-05)
+        // a dark gloss (a glass hob, a screen, a black sink) reflects little of the room light: the
+        // bright room in it greyed it out (2026-12-12)
+        var dark = k > 0.5 && m2.metalness <= 0.5 && albedoLum(m2) < 0.3; // 0.3: the Revit TV grey (#4A4A4A) stays a black TV
+        m2.envMapIntensity = m2.userData.env0 * (m2.metalness > 0.5 ? Math.max(k, 0.85) : dark ? 0.15 : k);
+      });
     });
   }
   /* Eye adaptation, as in a game: walking out under the open sky the exposure comes down and the
@@ -500,6 +518,7 @@
     hemi.color.setRGB(1, 0.93, 0.84).lerp(HEMI_SKY, o); // warm bounce under a roof (was neutral: the shade read grey), sky blue only outdoors
     hemi.intensity = 0.11 + (0.24 - 0.11) * o; // less shadowless fill indoors (was 0.14)
     skyFill.intensity = 0.55 * o;
+    if (roomPr && roomPr.on) { keyLight.intensity *= PROBE_K.key; fillLight.intensity *= PROBE_K.key; hemi.intensity *= PROBE_K.hemi; }
     scene.fog.near = 70 - 15 * o; scene.fog.far = 300 - 60 * o;
   }
   var lastWalkL = null;
@@ -508,7 +527,7 @@
     hemi.intensity = S.night ? 0.16 : (MESH ? 0.6 : 0.85); sun.intensity = S.night ? 0.05 : (MESH ? 0.9 : 0.75);
     hemi.color.set(S.night ? (MESH && S.walk ? 0xB08A62 : 0x7f93c9) : 0xffffff); lamps.visible = S.night && !MESH; // walking at night: the warm dusk of a lit gallery, not moonlight
     if (MESH) {
-      scene.environment = S.night ? ENV.night : ENV.day; paintSky();
+      scene.environment = roomPr && roomPr.on && probeWanted() && roomPr.env ? roomPr.env.texture : S.night ? ENV.night : ENV.day; paintSky();
       hemi.intensity = S.night ? (S.walk ? 0.15 : 0.08) : (S.walk ? 0.14 : 0.22);
       // dusk while walking: the rooms are lit by their own warm lamps (a low 2700K glow from above), not grey moonlight
       keyLight.color.set(S.night ? 0xFFC78F : 0xFFEBD4); fillLight.color.set(S.night ? 0xFFD3A6 : 0xFFE4C8); // the bounce off warm floors and walls (was 0xFFF1E2: the shade read grey)
@@ -520,7 +539,7 @@
       if (scene.fog) { scene.fog.color.set(S.night ? 0x2A3654 : 0xD6E1EA).convertSRGBToLinear(); if (!S.walk) { scene.fog.near = 1e4; scene.fog.far = 2e4; } }
       if (S.walk) dayLight(0, true);
       if (sunGlow) sunGlow.visible = !S.night;
-      envScale(S.walk ? 0.5 : 1);
+      envScale(roomPr && roomPr.on && probeWanted() ? PROBE_K.env : S.walk ? 0.5 : 1);
       if (meshReady) { applyCeiling(); queueGlassEnv(); }
       lightCeilings();
       if (bedGlow) bedGlow.opacity = S.night ? 0.85 : 0.28;
@@ -1919,7 +1938,7 @@
     out.ok = Object.keys(out).every(function (key) { return !out[key].bad || !out[key].bad.length; });
     return out;
   }
-  if (perfEnabled) window.__walk = { audit: audit, looks: function () { var out = {}; scene.traverse(function (o) { var b = o.isMesh && o.userData.bk; if (!b) return; var l = lookOf(b), k = b.grp + '|' + (l ? l.name + '|' + (l.cls || '') : '-') + '|' + b.color + '|' + (b.opacity < 1 ? 'glass' : ''); out[k] = (out[k] || 0) + (o.geometry.index ? o.geometry.index.count / 3 : 0); }); return out; }, planSkipped: function () { return planSkipped; }, idless: function () { return idlessLog; }, idlessMap: function (i) { var m = idlessLog[i].map; if (!m) return null; var rows = []; for (var j = 0; j < m.nv; j += 3) { var s = ""; for (var k = 0; k < m.nu; k += 3) { var h = m.H[k * m.nv + j]; s += h > 0.9 ? "#" : h > 0.6 ? "B" : h > 0.3 ? "s" : h > 0.02 ? "." : " "; } rows.push(s); } return rows.join("|"); }, rugs: function () { return rugLog; }, planTry: function (pid) { var e = planSkippedF.filter(function (x) { return x.pid === pid; })[0]; if (!e) return "none"; try { var p = planLiving(e.F); return p ? { s: p.s, c: p.c, Ls: p.Ls, dF: p.dF } : null; } catch (err) { return String(err) + " " + err.stack; } }, planSkippedF: function () { return planSkippedF.map(function (e) { return { pid: e.pid, R: e.F.R, blocked: e.F.blocked.filter(function (b) { return !b.keep; }), kept: e.F.blocked.filter(function (b) { return b.keep; }).length, sides: e.F.sides.map(function (sd) { return { a0: sd.a0, a1: sd.a1, k: sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join("") }; }) }; }); }, planGeo: function () { return { under: underCut.size, fixed: planCuts && planCuts.fixed.length, geo: planLooseGeo.map(function (e) { return [e.g.attributes.position.count, e.removed, e.g.index === e.cut, !!e.orig]; }) }; }, plan: function () { return planRooms.map(function (p) { return { name: p.name, level: p.level, R: p.F.R, O: [p.F.O.x + CX, -p.F.O.z + CY], A: [p.F.A.x, -p.F.A.z], y: p.F.y, sides: p.F.sides.map(function (sd) { return sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join(""); }), loose: p.loose, blocked: p.F.blocked, bed: p.plan.s != null ? { s: p.plan.s, c: p.plan.c, W: p.plan.W, stands: p.plan.stands } : null, hidden: p.hidden.length }; }); }, dining: function () { return diningDbg; }, chairs: function () { return chairLog.map(function (c) { var e = c.G.matrix.elements, p = new THREE.Vector3(c.u, 0, c.v).applyMatrix4(c.G.matrix), d = new THREE.Vector3(c.fu, 0, c.fv).transformDirection(c.G.matrix); return { elem: c.G.userData.elem, kind: c.G.userData.kind, x: +p.x.toFixed(2), z: +p.z.toFixed(2), fx: +d.x.toFixed(2), fz: +d.z.toFixed(2) }; }); }, W: W, mask: function (x, z, li) { var Z = zoneUniforms(), cv = Z.zoneMask.value.image, N = cv.height, px = Math.floor((x - Z.zoneB.value.x) / Z.zoneB.value.z * N + li * N), pz = Math.floor((z - Z.zoneB.value.y) / Z.zoneB.value.z * N); var d = cv.getContext('2d').getImageData(px, pz, 1, 1).data; return [d[0], d[1], d[2]]; }, wash: function () { return washSpots; }, vanities: function () { return vanityLog; }, sanitary: function () { return sanitaryLog; }, sanitarySkip: function () { return sanitarySkip; }, kitchenFromLabel: function () { return kitchenFromLabel; }, kitchenSkipped: function () { return kitchenSkipped; }, kitchenFromEmpty: function () { return kitchenFromEmpty; }, aoPass: function () { return aoHalf; }, arrival: function () { var a = arrival(); return { dbg: arrDbg, p: [a.p.x, a.p.z], look: [a.look.x, a.look.z], gates: exteriorGates.map(function (g) { return { axis: g.side.axis, at: g.side.at, sign: g.side.sign, center: g.center, w: g.max - g.min }; }) }; }, contactMoved: function () { return contactMoved; }, washers: function () { return washCount; }, curtains: function () { return curtainLog; }, curtainProbe: function (px, py, lvl, ax, az) { return curtainProbe && curtainProbe(px, py, lvl, ax, az); }, roomInfo: function (px, py, lvl) { var L = D.levels.filter(function (l) { return l.id === lvl; })[0], rm = allRooms(L).filter(function (r) { return inPoly(px, py, r.poly); })[0], best = null, bd = 1e9; (L.notes || []).forEach(function (n) { var d = (n.x - px) * (n.x - px) + (n.y - py) * (n.y - py); if (d < bd) { bd = d; best = n; } }); return { room: rm ? rm.type + '/' + rm.name : null, label: best ? best.name + '/' + (best.nameAr || '') + ' @' + Math.sqrt(bd).toFixed(1) : null }; }, me: function (yaw) { if (yaw != null) { W.yaw = W.vy = yaw; } return { x: W.pos.x, z: W.pos.z, y: W.floor, yaw: W.yaw, eye: W.eye.y }; }, probeAt: function (eye, at, nx, ny) { camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); hit.setFromCamera(new THREE.Vector2(nx, ny), camera); hit.near = 0; hit.far = 80; var h = hit.intersectObjects(scene.children, true).filter(function (x) { return x.object.isMesh && x.object.visible; })[0]; if (!h) return null; var b = h.object.userData.bk, lk = b && lookOf(b), o = h.object, g = ''; while (o) { for (var k in meshGroups) if (meshGroups[k] === o) g = k; o = o.parent; } return { grp: g, look: lk ? lk.name : null, li: b ? b.look : null, rev: b ? b.color : null, col: h.object.material.color ? '#' + h.object.material.color.getHexString() : null, kind: h.object.material.userData && h.object.material.userData.kind, n: [h.face.normal.x, h.face.normal.y, h.face.normal.z].map(function (v) { return +v.toFixed(2); }), y: +h.point.y.toFixed(2), d: +h.distance.toFixed(2) }; }, stepAt: function (x, z, d) { return stepAt(x, z, d); }, wideAt: function (x, z, h, d) { return wideAt(x, z, h, d); }, unpack: function (b) { return unpackModel(b); }, blockedAt: blockedAt, floorAt: floorAt, solids: function () { return solids; }, doors: function () { return leafPivots; }, place: function (x, z) { return placeWalker(x, z); }, scene: scene, groups: meshGroups, cx: CX, cy: CY, orbit: function (x, y, h, r, th, ph) { goal.t.copy(P(x, y, h)); goal.r = r; goal.th = th; goal.ph = ph; }, frame: function (eye, at) { if (S.walk !== lastWalkL && meshReady) { lastWalkL = S.walk; applyNight(); } if (sky) sky.visible = S.walk; mirrorGroup.visible = S.walk; renderer.setSize(1200, 800, false); camera.aspect = 1.5; applyLens(); sizeAO(); renderer.shadowMap.needsUpdate = true; camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); if (sky) skyFollow(); if (S.walk && MESH) dayLight(0, true); if (useAO()) composer.render(); else renderer.render(scene, camera); var url = renderer.domElement.toDataURL('image/jpeg', 0.85); resize(); return url; }, loadSeconds: function () { return loadSeconds; }, present: function () { return { view: viewState(), apply: applyView, tour: tourStops, notes: notes, measure: mPts }; }, stairZoneDbg: function () { return stairZones.map(function (z) { return z.dbg; }); }, stairZones: function () { return stairZones.map(function (z) { return [z.min.x, z.min.y, z.min.z, z.max.x, z.max.y, z.max.z].map(function (v) { return +v.toFixed(2); }); }); }, stairSwaps: function () { return stairSwaps.length; }, dressZones: function () { return dressZoneList && dressZoneList.map(function (l) { return l.map(function (z) { return { name: z.name, poly: z.poly }; }); }); }, wardrobes: function () { return raisedWardrobes.map(function (w) { return { room: w.room, level: w.level, from: w.from, to: w.to, area: w.area }; }); }, photos: function () { return photoLog; }, interior: function () { return { suspended: suspendedCeilings, spots: spots, cove: coveGroup.children.map(function (c) { return c.count; }), finish: finishMeshes.map(function (f) { return f.kind; }) }; } };
+  if (perfEnabled) window.__walk = { audit: audit, looks: function () { var out = {}; scene.traverse(function (o) { var b = o.isMesh && o.userData.bk; if (!b) return; var l = lookOf(b), k = b.grp + '|' + (l ? l.name + '|' + (l.cls || '') : '-') + '|' + b.color + '|' + (b.opacity < 1 ? 'glass' : ''); out[k] = (out[k] || 0) + (o.geometry.index ? o.geometry.index.count / 3 : 0); }); return out; }, planSkipped: function () { return planSkipped; }, idless: function () { return idlessLog; }, idlessMap: function (i) { var m = idlessLog[i].map; if (!m) return null; var rows = []; for (var j = 0; j < m.nv; j += 3) { var s = ""; for (var k = 0; k < m.nu; k += 3) { var h = m.H[k * m.nv + j]; s += h > 0.9 ? "#" : h > 0.6 ? "B" : h > 0.3 ? "s" : h > 0.02 ? "." : " "; } rows.push(s); } return rows.join("|"); }, rugs: function () { return rugLog; }, planTry: function (pid) { var e = planSkippedF.filter(function (x) { return x.pid === pid; })[0]; if (!e) return "none"; try { var p = planLiving(e.F); return p ? { s: p.s, c: p.c, Ls: p.Ls, dF: p.dF } : null; } catch (err) { return String(err) + " " + err.stack; } }, planSkippedF: function () { return planSkippedF.map(function (e) { return { pid: e.pid, R: e.F.R, blocked: e.F.blocked.filter(function (b) { return !b.keep; }), kept: e.F.blocked.filter(function (b) { return b.keep; }).length, sides: e.F.sides.map(function (sd) { return { a0: sd.a0, a1: sd.a1, k: sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join("") }; }) }; }); }, planGeo: function () { return { under: underCut.size, fixed: planCuts && planCuts.fixed.length, geo: planLooseGeo.map(function (e) { return [e.g.attributes.position.count, e.removed, e.g.index === e.cut, !!e.orig]; }) }; }, plan: function () { return planRooms.map(function (p) { return { name: p.name, level: p.level, R: p.F.R, O: [p.F.O.x + CX, -p.F.O.z + CY], A: [p.F.A.x, -p.F.A.z], y: p.F.y, sides: p.F.sides.map(function (sd) { return sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join(""); }), loose: p.loose, blocked: p.F.blocked, bed: p.plan.s != null ? { s: p.plan.s, c: p.plan.c, W: p.plan.W, stands: p.plan.stands } : null, hidden: p.hidden.length }; }); }, dining: function () { return diningDbg; }, chairs: function () { return chairLog.map(function (c) { var e = c.G.matrix.elements, p = new THREE.Vector3(c.u, 0, c.v).applyMatrix4(c.G.matrix), d = new THREE.Vector3(c.fu, 0, c.fv).transformDirection(c.G.matrix); return { elem: c.G.userData.elem, kind: c.G.userData.kind, x: +p.x.toFixed(2), z: +p.z.toFixed(2), fx: +d.x.toFixed(2), fz: +d.z.toFixed(2) }; }); }, W: W, mask: function (x, z, li) { var Z = zoneUniforms(), cv = Z.zoneMask.value.image, N = cv.height, px = Math.floor((x - Z.zoneB.value.x) / Z.zoneB.value.z * N + li * N), pz = Math.floor((z - Z.zoneB.value.y) / Z.zoneB.value.z * N); var d = cv.getContext('2d').getImageData(px, pz, 1, 1).data; return [d[0], d[1], d[2]]; }, wash: function () { return washSpots; }, vanities: function () { return vanityLog; }, sanitary: function () { return sanitaryLog; }, sanitarySkip: function () { return sanitarySkip; }, kitchenFromLabel: function () { return kitchenFromLabel; }, kitchenSkipped: function () { return kitchenSkipped; }, kitchenFromEmpty: function () { return kitchenFromEmpty; }, aoPass: function () { return aoHalf; }, arrival: function () { var a = arrival(); return { dbg: arrDbg, p: [a.p.x, a.p.z], look: [a.look.x, a.look.z], gates: exteriorGates.map(function (g) { return { axis: g.side.axis, at: g.side.at, sign: g.side.sign, center: g.center, w: g.max - g.min }; }) }; }, contactMoved: function () { return contactMoved; }, washers: function () { return washCount; }, curtains: function () { return curtainLog; }, curtainProbe: function (px, py, lvl, ax, az) { return curtainProbe && curtainProbe(px, py, lvl, ax, az); }, roomInfo: function (px, py, lvl) { var L = D.levels.filter(function (l) { return l.id === lvl; })[0], rm = allRooms(L).filter(function (r) { return inPoly(px, py, r.poly); })[0], best = null, bd = 1e9; (L.notes || []).forEach(function (n) { var d = (n.x - px) * (n.x - px) + (n.y - py) * (n.y - py); if (d < bd) { bd = d; best = n; } }); return { room: rm ? rm.type + '/' + rm.name : null, label: best ? best.name + '/' + (best.nameAr || '') + ' @' + Math.sqrt(bd).toFixed(1) : null }; }, me: function (yaw) { if (yaw != null) { W.yaw = W.vy = yaw; } return { x: W.pos.x, z: W.pos.z, y: W.floor, yaw: W.yaw, eye: W.eye.y }; }, probeAt: function (eye, at, nx, ny) { camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); hit.setFromCamera(new THREE.Vector2(nx, ny), camera); hit.near = 0; hit.far = 80; var h = hit.intersectObjects(scene.children, true).filter(function (x) { return x.object.isMesh && x.object.visible; })[0]; if (!h) return null; var b = h.object.userData.bk, lk = b && lookOf(b), o = h.object, g = ''; while (o) { for (var k in meshGroups) if (meshGroups[k] === o) g = k; o = o.parent; } return { grp: g, look: lk ? lk.name : null, li: b ? b.look : null, rev: b ? b.color : null, col: h.object.material.color ? '#' + h.object.material.color.getHexString() : null, kind: h.object.material.userData && h.object.material.userData.kind, n: [h.face.normal.x, h.face.normal.y, h.face.normal.z].map(function (v) { return +v.toFixed(2); }), y: +h.point.y.toFixed(2), d: +h.distance.toFixed(2) }; }, stepAt: function (x, z, d) { return stepAt(x, z, d); }, wideAt: function (x, z, h, d) { return wideAt(x, z, h, d); }, unpack: function (b) { return unpackModel(b); }, blockedAt: blockedAt, floorAt: floorAt, solids: function () { return solids; }, doors: function () { return leafPivots; }, place: function (x, z) { return placeWalker(x, z); }, scene: scene, groups: meshGroups, cx: CX, cy: CY, orbit: function (x, y, h, r, th, ph) { goal.t.copy(P(x, y, h)); goal.r = r; goal.th = th; goal.ph = ph; }, frame: function (eye, at) { if (S.walk !== lastWalkL && meshReady) { lastWalkL = S.walk; applyNight(); } if (sky) sky.visible = S.walk; mirrorGroup.visible = S.walk; renderer.setSize(1200, 800, false); camera.aspect = 1.5; applyLens(); sizeAO(); renderer.shadowMap.needsUpdate = true; camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); if (sky) skyFollow(); if (S.walk && MESH) dayLight(0, true); if (useAO()) composer.render(); else renderer.render(scene, camera); var url = renderer.domElement.toDataURL('image/jpeg', 0.85); resize(); return url; }, loadSeconds: function () { return loadSeconds; }, present: function () { return { view: viewState(), apply: applyView, tour: tourStops, notes: notes, measure: mPts }; }, stairZoneDbg: function () { return stairZones.map(function (z) { return z.dbg; }); }, stairZones: function () { return stairZones.map(function (z) { return [z.min.x, z.min.y, z.min.z, z.max.x, z.max.y, z.max.z].map(function (v) { return +v.toFixed(2); }); }); }, stairSwaps: function () { return stairSwaps.length; }, dressZones: function () { return dressZoneList && dressZoneList.map(function (l) { return l.map(function (z) { return { name: z.name, poly: z.poly }; }); }); }, wardrobes: function () { return raisedWardrobes.map(function (w) { return { room: w.room, level: w.level, from: w.from, to: w.to, area: w.area }; }); }, photos: function () { return photoLog; }, roomLight: function () { return { on: !!(roomPr && roomPr.on), shots: probeLog.shots, last: probeLog.last, face: roomPr && roomPr.face, k: PROBE_K }; }, interior: function () { return { suspended: suspendedCeilings, spots: spots, cove: coveGroup.children.map(function (c) { return c.count; }), finish: finishMeshes.map(function (f) { return f.kind; }) }; } };
   // Keys by their place on the keyboard (e.code), so WASD works on an Arabic layout too.
   var KEYCODE = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd', KeyQ: 'q', KeyE: 'e', ArrowUp: 'arrowup', ArrowDown: 'arrowdown', ArrowLeft: 'arrowleft', ArrowRight: 'arrowright' };
   function keyOf(e) { return KEYCODE[e.code] || (e.key || '').toLowerCase(); }
@@ -2097,6 +2116,7 @@
     floorCull();
     perfWatch(dt);
     if (S.walk && MESH) dayLight(dt);
+    if (MESH) roomProbe(dt);
     if (perfEnabled) renderer.info.reset();
     if (perfEnabled && meshReady && !firstInteractiveMarked) perfMark('first-frame-start');
     if (useAO()) composer.render(); else renderer.render(scene, camera);
@@ -2860,6 +2880,67 @@
     glassMat.envMap = glassCube.texture; glassMat.needsUpdate = true;
   }
   function queueGlassEnv() { clearTimeout(glassTimer); glassTimer = setTimeout(captureGlassEnv, 700); }
+  /* Room light (the owner, 2026-12-12: "work on the lighting"). Walking by day, the light a surface
+     gets indirectly, and what a floor or a lacquer reflects, came from the sky outside, the same in
+     every corner of the house. Now a small cube picture of the room is taken where the visitor
+     stands, one face a frame, and becomes the environment: a room lit by a big window glows warm off
+     its own floor and walls, a corridor stays darker, and the marble reflects the room it is in.
+     Each picture also sees the last one's light, so the bounce builds up over a few pictures. The
+     fixed bounce lights then step back (PROBE_K). Desktops take a new picture every 1.2 m walked,
+     phones only once the visitor stops (each face costs a frame's draw calls); a jump (tour, map)
+     takes one at once. ?probe=off keeps the sky light. */
+  var PROBE_K = { env: +(debugParams.get('pkEnv') || 1.1), key: +(debugParams.get('pkKey') || 0.5), hemi: +(debugParams.get('pkHemi') || 0.5) }; // tuned on 116's rooms against the sky light
+  var roomPr = null, probeLog = { shots: 0, last: null };
+  function probeWanted() { return MESH && S.walk && !S.night && meshReady && debugParams.get('probe') !== 'off'; }
+  function probeInit() {
+    var n = PILOT_LOD1 ? 64 : 128, rt = new THREE.WebGLCubeRenderTarget(n, { generateMipmaps: false, minFilter: THREE.LinearFilter });
+    var cam = new THREE.CubeCamera(0.05, 120, rt);
+    roomPr = { rt: rt, cam: cam, pm: new THREE.PMREMGenerator(renderer), env: null, old: null, face: -1, at: new THREE.Vector3(1e9, 0, 0), still: 0, prev: new THREE.Vector3(), on: false };
+    // r128's PMREM reads a cubemap mirrored in x (the convention of cube images, not of a cube the
+    // renderer drew): a copy mirrored once more puts the window light back on its own side.
+    var rt2 = new THREE.WebGLCubeRenderTarget(n, { generateMipmaps: false, minFilter: THREE.LinearFilter }), flip = new THREE.Scene();
+    flip.add(new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.ShaderMaterial({ uniforms: { src: { value: rt.texture } }, side: THREE.BackSide, depthTest: false, depthWrite: false,
+      vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'uniform samplerCube src; varying vec3 vDir; void main() { gl_FragColor = textureCube(src, vec3(-vDir.x, vDir.y, vDir.z)); }' })));
+    roomPr.rt2 = rt2; roomPr.flip = flip; roomPr.flipCam = new THREE.CubeCamera(0.1, 10, rt2);
+    roomPr.pm.compileCubemapShader();
+  }
+  function probeFace(i) { // one face of the cube camera, as CubeCamera.update draws it
+    var cams = roomPr.cam.children, rt = roomPr.rt, cur = renderer.getRenderTarget();
+    var gv = glassMat ? glassMat.visible : true, mv = mirrorGroup.visible, xr = renderer.xr.enabled;
+    if (glassMat) glassMat.visible = false; mirrorGroup.visible = false; renderer.xr.enabled = false;
+    renderer.setRenderTarget(rt, i); renderer.render(scene, cams[i]);
+    renderer.setRenderTarget(cur); if (glassMat) glassMat.visible = gv; mirrorGroup.visible = mv; renderer.xr.enabled = xr;
+  }
+  function probeFinish() {
+    if (roomPr.old) roomPr.old.dispose();
+    roomPr.flipCam.update(renderer, roomPr.flip);
+    roomPr.old = roomPr.env; roomPr.env = roomPr.pm.fromCubemap(roomPr.rt2.texture);
+    scene.environment = roomPr.env.texture; probeLog.shots++;
+  }
+  function probeStart() { roomPr.cam.position.copy(camera.position); roomPr.cam.updateMatrixWorld(true); roomPr.at.copy(camera.position); roomPr.face = 0; }
+  function roomProbe(dt) {
+    var want = probeWanted();
+    if (!want) {
+      if (roomPr && roomPr.on) { roomPr.on = false; scene.environment = S.night ? ENV.night : ENV.day; envScale(S.walk ? 0.5 : 1); }
+      return;
+    }
+    if (!roomPr) probeInit();
+    var moved = camera.position.distanceTo(roomPr.prev); roomPr.prev.copy(camera.position);
+    roomPr.still = moved < 0.002 ? roomPr.still + dt : 0;
+    var far = camera.position.distanceTo(roomPr.at);
+    if (roomPr.face < 0) {
+      if (far > 3 || !roomPr.on) { // a jump, or the first picture: all at once
+        probeStart(); for (var i = 0; i < 6; i++) probeFace(i); probeFinish(); roomPr.face = -1;
+        if (!roomPr.on) { roomPr.on = true; envScale(PROBE_K.env); } probeLog.last = 'jump'; return;
+      }
+      if (far > 1.2 && (!PILOT_LOD1 || roomPr.still > 0.35)) probeStart();
+      else if (roomPr.still > 0.6 && far > 0.25) probeStart(); // settle where the visitor stopped
+      return;
+    }
+    probeFace(roomPr.face++);
+    if (roomPr.face === 6) { probeFinish(); roomPr.face = -1; probeLog.last = 'walk'; }
+  }
   // Sky dome seen through the windows in walk mode (day or night), and a ground beyond the site.
   var sky = null;
   if (MESH) {
@@ -6104,6 +6185,7 @@
       if (u) u.value = v && v.plain ? plainTex() : ud.triTex;
     });
   }
+  var archScreenMat = null;
   function lookMaterial(b, smooth) {
     var look = lookOf(b), wood = isVisibleWood(look);
     if (b.grp === 'door' || b.grp === 'leaf') {
@@ -6113,6 +6195,10 @@
     }
     if (wood && ((b.grp === 'furn' && !b.fixture && !b.sourceCategory) || b.grp === 'arch')) return woodMaterial(b.grp === 'arch');
     var od = outdoorMaterial(b, look); if (od) return od;
+    // a TV modelled in the architecture (116's living room: "Display" in grey) is black glass too: under
+    // the room light (2026-12-12) its grey read as a grey panel, where the dim sky had hidden it
+    // (all its parts: the screen and the frame lie in one plane, and a lighter frame won the depth test)
+    if (b.grp === 'arch' && look && /\btv\b|televis|display/i.test((look.cls || '') + ' ' + (look.name || ''))) return archScreenMat || (archScreenMat = new THREE.MeshStandardMaterial({ color: '#08090B', roughness: 0.25, metalness: 0, envMapIntensity: 0.35, flatShading: true, side: THREE.FrontSide, clippingPlanes: [cutPlane], clipShadows: true }));
     if (!PROPOSE[b.grp]) return new THREE.MeshStandardMaterial({ color: b.color, roughness: 0.85, flatShading: true, envMapIntensity: 0.75,
       side: THREE.FrontSide, clippingPlanes: [cutPlane], clipShadows: true });
     return makeMaterial(proposal(b), smooth);
