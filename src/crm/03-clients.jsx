@@ -722,6 +722,10 @@ function App(){
 
   const handleAuthEvent=async(event,sess,sb)=>{
     try{
+      if((event==='SIGNED_IN'||event==='TOKEN_REFRESHED')&&sess&&cloudRef.current.status==='ready'&&cloudRef.current.session?.user?.id===sess.user.id){
+        // Refocusing an existing session is not a new login or a reason to retry a refused draft.
+        setCloud(c=>({...c,session:sess}));return;
+      }
       if(event==='SIGNED_IN'&&sess){
         await openCrmJournal(sess.user.id);
         if(pendingRef.current.size){
@@ -802,7 +806,7 @@ function App(){
       });
       authSub=sub&&sub.data&&sub.data.subscription;
     })().catch(error=>{if(!cancelled)setCloud(c=>({...c,status:'error',err:error.message||'تعذر الاتصال بالسحابة'}));});
-    return ()=>{cancelled=true; clearTimeout(reloadTmr.current);
+    return ()=>{cancelled=true; clearTimeout(reloadTmr.current);clearTimeout(tmr.current);
       if(channel&&cloudRef.current.sb) cloudRef.current.sb.removeChannel(channel);
       if(authSub) authSub.unsubscribe();journalRef.current?.release();journalRef.current=null;journalOpenRef.current=null;};
   },[]);
@@ -867,7 +871,13 @@ function App(){
       if(boot.current&&boot.current.needSave&&cloud.status!=='ready') flush(true);
       return;
     }
-    if(cloud.status==='ready'&&savePausedRef.current)return;
+    if(cloud.status==='ready'){
+      // A first-edit deadline: incoming colleague updates must not postpone this employee's save.
+      if(!pendingRef.current.size||savePausedRef.current||tmr.current)return;
+      setSv(s=>s.state==='saving'?s:{state:'saving',fail:[]});
+      tmr.current=setTimeout(()=>flush(false),600);
+      return;
+    }
     /* نفس المرجع = React بيلغي إعادة الرسم — فمفيش رندر زيادة مع كل تعديل */
     setSv(s=>s.state==='saving'?s:{state:'saving',fail:s.fail});
     clearTimeout(tmr.current);

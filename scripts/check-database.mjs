@@ -3,6 +3,7 @@ import {engineeringMigrations} from './engineering-migrations.mjs';
 import pg from 'pg';
 import {readFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
+import {testCrmTeamLoad} from './database-crm-team-load.mjs';
 import {testCrmSafeDB} from './database-crm-cases.mjs';
 import {testOtherSafeDB} from './database-engineering-cases.mjs';
 import {testProjectDataPermission} from './database-project-data-cases.mjs';
@@ -57,6 +58,7 @@ try{
  const crm=await database('crm');await testCrmSafeDB(crm);
  for(let pass=0;pass<2;pass++)await crm.query(await read('database/crm/20261112_002_time_logs.sql'));
  await testCrmTimerSafeDB(crm);
+ await testCrmTeamLoad(crm,connection);
  console.log('PASS disposable local SQL integration tests; no private fixtures or production connections');
 }finally{
  for(const c of clients)await c.end();

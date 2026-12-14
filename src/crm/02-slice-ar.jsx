@@ -57,11 +57,26 @@ async function crmReadTimeout(operation, milliseconds=30000){
 }
 
 async function crmApplyBatch(sb, changes, operation, insertOnly=false, expectedActor=null){
-  if(expectedActor){const identity=await sb.auth.getUser();if(identity.error||identity.data?.user?.id!==expectedActor)throw Error('تغير حساب الاتصال؛ احتفظ بتعديلاتك وادخل بالحساب الأصلي');}
-  const {data,error}=await sb.rpc('nitaq_crm_apply_v2',{p_operation:operation,p_changes:changes.map(({entity,id,before,after})=>({entity,id,before,after})),p_insert_only:insertOnly});
-  if(error){const failure=Error(error.code==='PGRST202'?'قاعدة CRM تحتاج تحديث الحفظ الآمن قبل التعديل':error.code==='PT409'||error.code==='40001'?'موظف آخر عدّل نفس السجل؛ نزّل تعديلاتك وراجع النسخة الحالية قبل إعادة التعديل':error.code==='PGRST003'?'الاتصال بقاعدة CRM مشغول؛ احتفظ بتعديلاتك وأعد تأكيد الحفظ بعد قليل':error.message||'تعذر الحفظ المشترك');failure.definitive=/^(22|23)/.test(error.code||'')||['PT409','40001','42501','P0001'].includes(error.code);throw failure;}
-  if(!data||!['saved','already_saved'].includes(data.result))throw Error('لم يتأكد الحفظ؛ أعد المحاولة بنفس الطلب');
-  return data;
+  // Retry only the explicit busy response: no transaction ran. Keep operation and payload immutable.
+  const request={p_operation:operation,p_changes:changes.map(({entity,id,before,after})=>({entity,id,before,after})),p_insert_only:insertOnly};
+  for(let attempt=0;attempt<4;attempt++){
+    if(expectedActor){const identity=await sb.auth.getUser();if(identity.error||identity.data?.user?.id!==expectedActor)throw Error('تغير حساب الاتصال؛ احتفظ بتعديلاتك وادخل بالحساب الأصلي');}
+    const {data,error}=await sb.rpc('nitaq_crm_apply_v2',request);
+    if(error?.code==='PT503'&&attempt<3){
+      await new Promise(resolve=>setTimeout(resolve,600*2**attempt+Math.floor(Math.random()*600)));
+      continue;
+    }
+    if(error){
+      const code=error.code;
+      const message=code==='PGRST202'?'قاعدة CRM تحتاج تحديث الحفظ الآمن قبل التعديل':
+        code==='PT409'||code==='40001'?'موظف آخر عدّل نفس السجل؛ نزّل تعديلاتك وراجع النسخة الحالية قبل إعادة التعديل':
+        code==='PT503'||code==='PGRST003'?'الاتصال بقاعدة CRM مشغول؛ تعديلاتك محفوظة على الجهاز، أعد تأكيد الحفظ بعد قليل':error.message||'تعذر الحفظ المشترك';
+      const failure=Error(message);failure.code=code;
+      failure.definitive=/^(22|23)/.test(code||'')||['PT409','40001','42501','P0001'].includes(code);throw failure;
+    }
+    if(!data||!['saved','already_saved'].includes(data.result))throw Error('لم يتأكد الحفظ؛ أعد المحاولة بنفس الطلب');
+    return data;
+  }
 }
 
 /* دعوة موظف بإيميله — يترشّح ليتربط تلقائياً بأول تسجيل دخول بنفس الإيميل */
