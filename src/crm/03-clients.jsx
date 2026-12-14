@@ -729,9 +729,9 @@ function App(){
             syncBlockedRef.current=true;setCloud(c=>({...c,status:'auth',err:'ادخل بالحساب الذي لديه التعديلات المعلقة'}));return;
           }
           syncBlockedRef.current=false;setCloud(c=>({...c,status:'ready',session:sess}));
-          await cloudFlush();if(!pendingRef.current.size)scheduleReload(sb);return;
+          await cloudFlush(true);if(!pendingRef.current.size)scheduleReload(sb);return;
         }
-        const boot=await cloudBootstrap(sb);
+        const boot=await crmReadTimeout(cloudBootstrap(sb));
         if(!boot.ok){setCloud(c=>({...c,status:'error',err:String(boot.error?.message||boot.error)}));return;}
         applyCloudBoot(boot,false,sess.user.id);setCloud(c=>({...c,status:'ready',session:sess,profile:findMyProfile(boot.profiles,sess.user.id)}));
       }
@@ -751,7 +751,7 @@ function App(){
     clearTimeout(reloadTmr.current);
     reloadTmr.current=setTimeout(async()=>{
       if(pendingRef.current.size)return;
-      const boot=await cloudBootstrap(sb);
+      let boot;try{boot=await crmReadTimeout(cloudBootstrap(sb));}catch{return;}
       if(!boot.ok) return;
       applyCloudBoot(boot, true);
       const {data:{user}}=await sb.auth.getUser();
@@ -766,16 +766,16 @@ function App(){
       const sb=getSb(sbCfg);
       if(!sb){ setCloud(c=>({...c,status:'local'})); return; }
       setCloud(c=>({...c,status:'connecting',sb}));
-      const {data:{session}}=await sb.auth.getSession();
+      const {data:{session}}=await crmReadTimeout(sb.auth.getSession());
       if(cancelled) return;
       if(!session){ setCloud(c=>({...c,status:'auth',sb})); }
       else{
         try{await openCrmJournal(session.user.id);}catch(error){setCloud(c=>({...c,status:'error',sb,err:error.message}));return;}
-        let boot=await cloudBootstrap(sb);
+        let boot=await crmReadTimeout(cloudBootstrap(sb));
         /* لحظة تسجيل حساب جديد — التريجر بيعمل البروفايل، ممكن ياخد لحظة */
         for(let i=0;i<4&&boot.ok&&!findMyProfile(boot.profiles,session.user.id);i++){
           await new Promise(r=>setTimeout(r,500));
-          boot=await cloudBootstrap(sb);
+          boot=await crmReadTimeout(cloudBootstrap(sb));
         }
         if(cancelled) return;
         if(!boot.ok){ setCloud(c=>({...c,status:'error',sb,err:String((boot.error&&boot.error.message)||boot.error)})); }
@@ -801,14 +801,16 @@ function App(){
         setTimeout(()=>{void handleAuthEvent(event,sess,sb);},0);
       });
       authSub=sub&&sub.data&&sub.data.subscription;
-    })();
+    })().catch(error=>{if(!cancelled)setCloud(c=>({...c,status:'error',err:error.message||'تعذر الاتصال بالسحابة'}));});
     return ()=>{cancelled=true; clearTimeout(reloadTmr.current);
       if(channel&&cloudRef.current.sb) cloudRef.current.sb.removeChannel(channel);
       if(authSub) authSub.unsubscribe();journalRef.current?.release();journalRef.current=null;journalOpenRef.current=null;};
   },[]);
 
-  const cloudFlush=async()=>{
-    if(flushBusyRef.current||syncBlockedRef.current)return;
+  const savePausedRef=useRef(false);
+  const cloudFlush=async(manual=false)=>{
+    if(flushBusyRef.current||syncBlockedRef.current||savePausedRef.current&&!manual)return;
+    savePausedRef.current=false;
     const sb=cloudRef.current.sb;if(!sb)return;
     flushBusyRef.current=true;
     try{
@@ -831,6 +833,7 @@ function App(){
       }
       pendingActorRef.current=null;setSv({state:'saved',fail:[]});
     }catch(error){
+      savePausedRef.current=true;
       if(error.definitive){batchRef.current=null;try{writeCrmJournal();}catch(storageError){error=storageError;}}
       setSv({state:'fail',fail:['السحابة'],message:error.message});
       // Retain the same request UUID on a lost reply; server receipts make retry safe.
@@ -843,7 +846,7 @@ function App(){
     downloadDraft();if(!confirm('تم تنزيل نسخة من تعديلاتك. تجاهل التعديلات غير المحفوظة واقرأ النسخة الحالية؟'))return;
     const boot=await cloudBootstrap(cloudRef.current.sb);if(!boot.ok)return toast('تعذرت القراءة؛ ما زالت تعديلاتك موجودة');
     writeCrmJournal(new Map(),null);
-    pendingRef.current.clear();pendingActorRef.current=null;batchRef.current=null;syncBlockedRef.current=false;undoRef.current=[];setUndoN(0);applyCloudBoot(boot,true);setSv({state:'saved',fail:[]});
+    pendingRef.current.clear();pendingActorRef.current=null;batchRef.current=null;syncBlockedRef.current=false;savePausedRef.current=false;undoRef.current=[];setUndoN(0);applyCloudBoot(boot,true);setSv({state:'saved',fail:[]});
   };
   const flush=(force)=>{
     clearTimeout(tmr.current); tmr.current=null;
@@ -864,6 +867,7 @@ function App(){
       if(boot.current&&boot.current.needSave&&cloud.status!=='ready') flush(true);
       return;
     }
+    if(cloud.status==='ready'&&savePausedRef.current)return;
     /* نفس المرجع = React بيلغي إعادة الرسم — فمفيش رندر زيادة مع كل تعديل */
     setSv(s=>s.state==='saving'?s:{state:'saving',fail:s.fail});
     clearTimeout(tmr.current);
@@ -1221,8 +1225,8 @@ function App(){
         <button className="btn gold" onClick={()=>setDrawer(blank())}>+ عميل جديد</button></header>
       {sv.state==='fail'&&<div className="savefail">
         <b>{inCloud?"لم يتأكد الحفظ السحابي؛ احتفظ بالصفحة وصدّر تعديلاتك":"تعذر الحفظ المحلي؛ صدّر نسخة قبل الإغلاق"}</b>
-        <span>اللي فشل: {sv.fail.map(k=>SLICE_AR[k]).join(' · ')}
-          <button className="btn sm" onClick={()=>cloudFlush()}>إعادة تأكيد الحفظ</button><button className="btn sm" onClick={downloadDraft}>تنزيل تعديلاتك</button><button className="btn sm" onClick={refreshAfterConflict}>قراءة النسخة الحالية</button> · البيانات كلها لسه في الذاكرة لحد ما تقفل الصفحة</span>
+        <span role="alert">{sv.message||('تعذر حفظ: '+sv.fail.map(k=>SLICE_AR[k]||k).join(' · '))}
+          <button className="btn sm" onClick={()=>cloudFlush(true)}>إعادة تأكيد الحفظ</button><button className="btn sm" onClick={downloadDraft}>تنزيل تعديلاتك</button><button className="btn sm" onClick={refreshAfterConflict}>قراءة النسخة الحالية</button> · البيانات كلها لسه في الذاكرة لحد ما تقفل الصفحة</span>
       </div>}
       {view==='today'&&<Daily db={db} me={me} open={setDrawer} logCall={setCall} done={done} snooze={snooze} go={setView} onPrint={()=>setPDlg(true)} taskDone={taskDone}/>}
       {view==='records'&&<Records db={scoped} me={me} open={setDrawer} add={()=>setDrawer(blank())} logCall={setCall} patchLead={patchLead} patchClient={patchClient} cols={cols} setCols={setCols} onPrint={p=>setPRec(p)} toast={toast} recF={recF} setRecF={setRecF} done={done}/>}

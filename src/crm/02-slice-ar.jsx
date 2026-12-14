@@ -50,10 +50,16 @@ function cloudRowsToDb(rows, profiles){
   return migrate(out);
 }
 
+async function crmReadTimeout(operation, milliseconds=30000){
+  let timer;
+  try{return await Promise.race([operation,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('الاتصال بقاعدة CRM استغرق وقتًا طويلًا؛ أعد المحاولة بعد قليل.')),milliseconds);})]);}
+  finally{clearTimeout(timer);}
+}
+
 async function crmApplyBatch(sb, changes, operation, insertOnly=false, expectedActor=null){
   if(expectedActor){const identity=await sb.auth.getUser();if(identity.error||identity.data?.user?.id!==expectedActor)throw Error('تغير حساب الاتصال؛ احتفظ بتعديلاتك وادخل بالحساب الأصلي');}
   const {data,error}=await sb.rpc('nitaq_crm_apply_v2',{p_operation:operation,p_changes:changes.map(({entity,id,before,after})=>({entity,id,before,after})),p_insert_only:insertOnly});
-  if(error){const failure=Error(error.code==='PGRST202'?'قاعدة CRM تحتاج تحديث الحفظ الآمن قبل التعديل':error.message||'تعذر الحفظ المشترك');failure.definitive=/^(22|23)/.test(error.code||'')||['40001','42501','P0001'].includes(error.code);throw failure;}
+  if(error){const failure=Error(error.code==='PGRST202'?'قاعدة CRM تحتاج تحديث الحفظ الآمن قبل التعديل':error.code==='PT409'||error.code==='40001'?'موظف آخر عدّل نفس السجل؛ نزّل تعديلاتك وراجع النسخة الحالية قبل إعادة التعديل':error.code==='PGRST003'?'الاتصال بقاعدة CRM مشغول؛ احتفظ بتعديلاتك وأعد تأكيد الحفظ بعد قليل':error.message||'تعذر الحفظ المشترك');failure.definitive=/^(22|23)/.test(error.code||'')||['PT409','40001','42501','P0001'].includes(error.code);throw failure;}
   if(!data||!['saved','already_saved'].includes(data.result))throw Error('لم يتأكد الحفظ؛ أعد المحاولة بنفس الطلب');
   return data;
 }

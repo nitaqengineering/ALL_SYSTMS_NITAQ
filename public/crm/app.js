@@ -942,6 +942,16 @@ function cloudRowsToDb(rows, profiles) {
   }));
   return migrate(out);
 }
+async function crmReadTimeout(operation, milliseconds = 30000) {
+  let timer;
+  try {
+    return await Promise.race([operation, new Promise((_, reject) => {
+      timer = setTimeout(() => reject(Error('الاتصال بقاعدة CRM استغرق وقتًا طويلًا؛ أعد المحاولة بعد قليل.')), milliseconds);
+    })]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 async function crmApplyBatch(sb, changes, operation, insertOnly = false, expectedActor = null) {
   if (expectedActor) {
     const identity = await sb.auth.getUser();
@@ -966,8 +976,8 @@ async function crmApplyBatch(sb, changes, operation, insertOnly = false, expecte
     p_insert_only: insertOnly
   });
   if (error) {
-    const failure = Error(error.code === 'PGRST202' ? 'قاعدة CRM تحتاج تحديث الحفظ الآمن قبل التعديل' : error.message || 'تعذر الحفظ المشترك');
-    failure.definitive = /^(22|23)/.test(error.code || '') || ['40001', '42501', 'P0001'].includes(error.code);
+    const failure = Error(error.code === 'PGRST202' ? 'قاعدة CRM تحتاج تحديث الحفظ الآمن قبل التعديل' : error.code === 'PT409' || error.code === '40001' ? 'موظف آخر عدّل نفس السجل؛ نزّل تعديلاتك وراجع النسخة الحالية قبل إعادة التعديل' : error.code === 'PGRST003' ? 'الاتصال بقاعدة CRM مشغول؛ احتفظ بتعديلاتك وأعد تأكيد الحفظ بعد قليل' : error.message || 'تعذر الحفظ المشترك');
+    failure.definitive = /^(22|23)/.test(error.code || '') || ['PT409', '40001', '42501', 'P0001'].includes(error.code);
     throw failure;
   }
   if (!data || !['saved', 'already_saved'].includes(data.result)) throw Error('لم يتأكد الحفظ؛ أعد المحاولة بنفس الطلب');
@@ -5502,11 +5512,11 @@ function App() {
             status: 'ready',
             session: sess
           }));
-          await cloudFlush();
+          await cloudFlush(true);
           if (!pendingRef.current.size) scheduleReload(sb);
           return;
         }
-        const boot = await cloudBootstrap(sb);
+        const boot = await crmReadTimeout(cloudBootstrap(sb));
         if (!boot.ok) {
           setCloud(c => ({
             ...c,
@@ -5564,7 +5574,12 @@ function App() {
     clearTimeout(reloadTmr.current);
     reloadTmr.current = setTimeout(async () => {
       if (pendingRef.current.size) return;
-      const boot = await cloudBootstrap(sb);
+      let boot;
+      try {
+        boot = await crmReadTimeout(cloudBootstrap(sb));
+      } catch {
+        return;
+      }
       if (!boot.ok) return;
       applyCloudBoot(boot, true);
       const {
@@ -5602,7 +5617,7 @@ function App() {
         data: {
           session
         }
-      } = await sb.auth.getSession();
+      } = await crmReadTimeout(sb.auth.getSession());
       if (cancelled) return;
       if (!session) {
         setCloud(c => ({
@@ -5622,11 +5637,11 @@ function App() {
           }));
           return;
         }
-        let boot = await cloudBootstrap(sb);
+        let boot = await crmReadTimeout(cloudBootstrap(sb));
         /* لحظة تسجيل حساب جديد — التريجر بيعمل البروفايل، ممكن ياخد لحظة */
         for (let i = 0; i < 4 && boot.ok && !findMyProfile(boot.profiles, session.user.id); i++) {
           await new Promise(r => setTimeout(r, 500));
-          boot = await cloudBootstrap(sb);
+          boot = await crmReadTimeout(cloudBootstrap(sb));
         }
         if (cancelled) return;
         if (!boot.ok) {
@@ -5684,7 +5699,13 @@ function App() {
         }, 0);
       });
       authSub = sub && sub.data && sub.data.subscription;
-    })();
+    })().catch(error => {
+      if (!cancelled) setCloud(c => ({
+        ...c,
+        status: 'error',
+        err: error.message || 'تعذر الاتصال بالسحابة'
+      }));
+    });
     return () => {
       cancelled = true;
       clearTimeout(reloadTmr.current);
@@ -5695,8 +5716,10 @@ function App() {
       journalOpenRef.current = null;
     };
   }, []);
-  const cloudFlush = async () => {
-    if (flushBusyRef.current || syncBlockedRef.current) return;
+  const savePausedRef = useRef(false);
+  const cloudFlush = async (manual = false) => {
+    if (flushBusyRef.current || syncBlockedRef.current || savePausedRef.current && !manual) return;
+    savePausedRef.current = false;
     const sb = cloudRef.current.sb;
     if (!sb) return;
     flushBusyRef.current = true;
@@ -5732,6 +5755,7 @@ function App() {
         fail: []
       });
     } catch (error) {
+      savePausedRef.current = true;
       if (error.definitive) {
         batchRef.current = null;
         try {
@@ -5769,6 +5793,7 @@ function App() {
     pendingActorRef.current = null;
     batchRef.current = null;
     syncBlockedRef.current = false;
+    savePausedRef.current = false;
     undoRef.current = [];
     setUndoN(0);
     applyCloudBoot(boot, true);
@@ -5806,6 +5831,7 @@ function App() {
       if (boot.current && boot.current.needSave && cloud.status !== 'ready') flush(true);
       return;
     }
+    if (cloud.status === 'ready' && savePausedRef.current) return;
     /* نفس المرجع = React بيلغي إعادة الرسم — فمفيش رندر زيادة مع كل تعديل */
     setSv(s => s.state === 'saving' ? s : {
       state: 'saving',
@@ -6572,9 +6598,11 @@ function App() {
     onClick: () => setDrawer(blank())
   }, "+ \u0639\u0645\u064A\u0644 \u062C\u062F\u064A\u062F")), sv.state === 'fail' && /*#__PURE__*/React.createElement("div", {
     className: "savefail"
-  }, /*#__PURE__*/React.createElement("b", null, inCloud ? "لم يتأكد الحفظ السحابي؛ احتفظ بالصفحة وصدّر تعديلاتك" : "تعذر الحفظ المحلي؛ صدّر نسخة قبل الإغلاق"), /*#__PURE__*/React.createElement("span", null, "\u0627\u0644\u0644\u064A \u0641\u0634\u0644: ", sv.fail.map(k => SLICE_AR[k]).join(' · '), /*#__PURE__*/React.createElement("button", {
+  }, /*#__PURE__*/React.createElement("b", null, inCloud ? "لم يتأكد الحفظ السحابي؛ احتفظ بالصفحة وصدّر تعديلاتك" : "تعذر الحفظ المحلي؛ صدّر نسخة قبل الإغلاق"), /*#__PURE__*/React.createElement("span", {
+    role: "alert"
+  }, sv.message || 'تعذر حفظ: ' + sv.fail.map(k => SLICE_AR[k] || k).join(' · '), /*#__PURE__*/React.createElement("button", {
     className: "btn sm",
-    onClick: () => cloudFlush()
+    onClick: () => cloudFlush(true)
   }, "\u0625\u0639\u0627\u062F\u0629 \u062A\u0623\u0643\u064A\u062F \u0627\u0644\u062D\u0641\u0638"), /*#__PURE__*/React.createElement("button", {
     className: "btn sm",
     onClick: downloadDraft
@@ -6774,7 +6802,7 @@ function CloudSplash({
       alignItems: 'center',
       justifyContent: 'center',
       padding: 20,
-      background: 'linear-gradient(160deg,var(--abyss),var(--navy))'
+      background: 'linear-gradient(160deg,#101827,#142D4B)'
     }
   }, /*#__PURE__*/React.createElement("div", {
     style: {
@@ -6826,7 +6854,7 @@ function CloudError({
       alignItems: 'center',
       justifyContent: 'center',
       padding: 20,
-      background: 'linear-gradient(160deg,var(--abyss),var(--navy))'
+      background: 'linear-gradient(160deg,#101827,#142D4B)'
     }
   }, /*#__PURE__*/React.createElement("div", {
     className: "card",
@@ -6836,7 +6864,7 @@ function CloudError({
   }, /*#__PURE__*/React.createElement("div", {
     className: "card-h",
     style: {
-      background: 'var(--abyss)',
+      background: '#142D4B',
       borderColor: 'transparent'
     }
   }, /*#__PURE__*/React.createElement("img", {
@@ -6927,7 +6955,7 @@ function CloudAuth({
       alignItems: 'center',
       justifyContent: 'center',
       padding: 20,
-      background: 'linear-gradient(160deg,var(--abyss),var(--navy))'
+      background: 'linear-gradient(160deg,#101827,#142D4B)'
     }
   }, /*#__PURE__*/React.createElement("img", {
     src: NITAQ_LOGO,
@@ -6944,7 +6972,7 @@ function CloudAuth({
   }, /*#__PURE__*/React.createElement("div", {
     className: "card-h",
     style: {
-      background: 'var(--abyss)',
+      background: '#142D4B',
       borderColor: 'transparent'
     }
   }, /*#__PURE__*/React.createElement("h3", {
@@ -7070,7 +7098,7 @@ function Login({
       alignItems: 'center',
       justifyContent: 'center',
       padding: 20,
-      background: 'linear-gradient(160deg,var(--abyss),var(--navy))'
+      background: 'linear-gradient(160deg,#101827,#142D4B)'
     }
   }, /*#__PURE__*/React.createElement("div", {
     className: "card",
@@ -7080,7 +7108,7 @@ function Login({
   }, /*#__PURE__*/React.createElement("div", {
     className: "card-h",
     style: {
-      background: 'var(--abyss)',
+      background: '#142D4B',
       borderColor: 'transparent'
     }
   }, /*#__PURE__*/React.createElement("div", {

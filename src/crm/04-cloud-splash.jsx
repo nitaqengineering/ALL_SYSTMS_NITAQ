@@ -1,6 +1,6 @@
 function CloudSplash({text,hint}){
   return <div style={{minHeight:'100vh',width:'100%',display:'flex',alignItems:'center',justifyContent:'center',
-      padding:20,background:'linear-gradient(160deg,var(--abyss),var(--navy))'}}>
+      padding:20,background:'linear-gradient(160deg,#101827,#142D4B)'}}>
     <div style={{textAlign:'center',color:'#fff'}}>
       <img src={NITAQ_LOGO} alt="نطاق" style={{width:96,margin:'0 auto 18px',display:'block'}}/>
       <div className="glyph" style={{width:26,height:26,border:'2px solid var(--gold)',borderRadius:'50%',
@@ -14,9 +14,9 @@ function CloudSplash({text,hint}){
 
 function CloudError({err,onRetry}){
   return <div style={{minHeight:'100vh',width:'100%',display:'flex',alignItems:'center',justifyContent:'center',
-      padding:20,background:'linear-gradient(160deg,var(--abyss),var(--navy))'}}>
+      padding:20,background:'linear-gradient(160deg,#101827,#142D4B)'}}>
     <div className="card" style={{width:'min(430px,100%)'}}>
-      <div className="card-h" style={{background:'var(--abyss)',borderColor:'transparent'}}>
+      <div className="card-h" style={{background:'#142D4B',borderColor:'transparent'}}>
         <img src={NITAQ_LOGO} alt="نطاق" style={{width:26,height:26,objectFit:'contain',flex:'0 0 26px'}}/>
         <h3 style={{color:'#fff'}}>تعذّر الاتصال بالسحابة</h3>
       </div>
@@ -56,10 +56,10 @@ function CloudAuth({sb}){
   };
 
   return <div style={{minHeight:'100vh',width:'100%',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',
-      padding:20,background:'linear-gradient(160deg,var(--abyss),var(--navy))'}}>
+      padding:20,background:'linear-gradient(160deg,#101827,#142D4B)'}}>
     <img src={NITAQ_LOGO} alt="نطاق" style={{width:120,marginBottom:22}}/>
     <div className="card" style={{width:'min(430px,100%)'}}>
-      <div className="card-h" style={{background:'var(--abyss)',borderColor:'transparent'}}>
+      <div className="card-h" style={{background:'#142D4B',borderColor:'transparent'}}>
         <h3 style={{color:'#fff'}}>{mode==='signup'?'إنشاء حساب':mode==='reset'?'استرجاع الباسورد':'تسجيل الدخول'}</h3>
       </div>
       <div style={{padding:18}}>
@@ -98,9 +98,9 @@ function Login({db,onPick}){
   };
   const ok=()=>{if(pin===sel.pin){onPick(sel)}else setErr('الرقم السري غلط')};
   return <div style={{minHeight:'100vh',width:'100%',display:'flex',alignItems:'center',justifyContent:'center',
-      padding:20,background:'linear-gradient(160deg,var(--abyss),var(--navy))'}}>
+      padding:20,background:'linear-gradient(160deg,#101827,#142D4B)'}}>
     <div className="card" style={{width:'min(430px,100%)'}}>
-      <div className="card-h" style={{background:'var(--abyss)',borderColor:'transparent'}}>
+      <div className="card-h" style={{background:'#142D4B',borderColor:'transparent'}}>
         <div className="glyph" style={{width:26,height:26,flex:'0 0 26px',border:'1.5px solid var(--gold)',position:'relative'}}/>
         <h3 style={{color:'#fff'}}>نطاق — مين بيشتغل دلوقتي؟</h3>
       </div>

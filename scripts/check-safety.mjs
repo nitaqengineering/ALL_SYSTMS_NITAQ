@@ -24,14 +24,14 @@ console.log('PASS edit queue retains CAS baseline; audit deletes are rejected');
 const crm=await sourceOf('public/crm/index.html');
 let calls=[];const pending=new Map([['lead:l',{...changes[0],revision:1}]]);
 let operationCounter=0;
-const refs={writeCrmJournal:()=>{},pendingRef:{current:pending},pendingActorRef:{current:null},flushBusyRef:{current:false},batchRef:{current:null},syncBlockedRef:{current:false},cloudRef:{current:{sb:{rpc:async(name,args)=>{calls.push({name,args});return {data:{result:'saved'}}}}}},cloudSyncedRef:{current:new Map()},usersSyncedRef:{current:new Map()},settingsSyncedRef:{current:''},crypto:{randomUUID:()=> 'operation-'+(++operationCounter)},setSv:()=>{}};
+const refs={writeCrmJournal:()=>{},pendingRef:{current:pending},pendingActorRef:{current:null},savePausedRef:{current:false},flushBusyRef:{current:false},batchRef:{current:null},syncBlockedRef:{current:false},cloudRef:{current:{sb:{rpc:async(name,args)=>{calls.push({name,args});return {data:{result:'saved'}}}}}},cloudSyncedRef:{current:new Map()},usersSyncedRef:{current:new Map()},settingsSyncedRef:{current:''},crypto:{randomUUID:()=> 'operation-'+(++operationCounter)},setSv:()=>{}};
 const flushCtx=vm.createContext({console,JSON,Map,...refs});vm.runInContext(crm.extract('crmApplyBatch')+'\n'+crm.extract('cloudFlush'),flushCtx);
-await vm.runInContext('cloudFlush()',flushCtx);assert.equal(calls.length,1);assert.equal(calls[0].args.p_changes.length,1);assert.equal(calls[0].args.p_changes[0].entity,'lead');assert.equal(pending.size,0);
-await vm.runInContext('cloudFlush()',flushCtx);assert.equal(calls.length,1,'idle flush must not scan/delete absent rows');
+await vm.runInContext('cloudFlush(true)',flushCtx);assert.equal(calls.length,1);assert.equal(calls[0].args.p_changes.length,1);assert.equal(calls[0].args.p_changes[0].entity,'lead');assert.equal(pending.size,0);
+await vm.runInContext('cloudFlush(true)',flushCtx);assert.equal(calls.length,1,'idle flush must not scan/delete absent rows');
 // Lost response retains exactly the same operation UUID and payload for replay.
 pending.set('lead:l',{...changes[0],revision:2});let tries=0;
 refs.cloudRef.current.sb.rpc=async(name,args)=>{calls.push({name,args});if(tries++===0)throw Error('lost reply');return {data:{result:'already_saved'}};};
-await vm.runInContext('cloudFlush()',flushCtx);assert.equal(pending.size,1);await vm.runInContext('cloudFlush()',flushCtx);assert.equal(pending.size,0);assert.equal(calls.at(-1).args.p_operation,calls.at(-2).args.p_operation);
+await vm.runInContext('cloudFlush(true)',flushCtx);assert.equal(pending.size,1);const pausedCalls=calls.length;await vm.runInContext('cloudFlush()',flushCtx);assert.equal(calls.length,pausedCalls,'background changes must not repeat a failed save');await vm.runInContext('cloudFlush(true)',flushCtx);assert.equal(pending.size,0);assert.equal(calls.at(-1).args.p_operation,calls.at(-2).args.p_operation);
 console.log('PASS actual cloudFlush sends only queued edits; lost reply replay uses same operation');
 let resumed=0,bootReads=0,authState={status:'ready',profile:{auth_user_id:'original-actor'}};
 const authRefs={openCrmJournal:async()=>{},journalRef:{current:null},pendingRef:{current:new Map([['lead:l',changes[0]]])},pendingActorRef:{current:'original-actor'},syncBlockedRef:{current:false},cloudSyncedRef:{current:new Map()},usersSyncedRef:{current:new Map()},settingsSyncedRef:{current:''},setSv:()=>{},setDb:()=>{},setCloud:fn=>{authState=fn(authState)},cloudFlush:async()=>{resumed++},cloudBootstrap:async()=>{bootReads++;throw Error('Must not overwrite a pending draft')},scheduleReload:()=>{},applyCloudBoot:()=>{},findMyProfile:()=>{},seed:()=>({})};
@@ -43,10 +43,10 @@ console.log('PASS expired session preserves edits; only original actor resumes s
 // Definite refusal rolled back on server: corrected input must produce a NEW request.
 pending.set('lead:l',{...changes[0],revision:3});
 refs.cloudRef.current.sb.rpc=async(name,args)=>{calls.push({name,args});return {error:{code:'22023',message:'Invalid record'}};};
-await vm.runInContext('cloudFlush()',flushCtx);assert.equal(refs.batchRef.current,null);const rejected=calls.at(-1);
+await vm.runInContext('cloudFlush(true)',flushCtx);assert.equal(refs.batchRef.current,null);const rejected=calls.at(-1);
 pending.set('lead:l',{...changes[0],after:{...changes[0].after,notes:'corrected'},revision:4});
 refs.cloudRef.current.sb.rpc=async(name,args)=>{calls.push({name,args});return {data:{result:'saved'}};};
-await vm.runInContext('cloudFlush()',flushCtx);assert.equal(pending.size,0);assert.notEqual(calls.at(-1).args.p_operation,rejected.args.p_operation);
+await vm.runInContext('cloudFlush(true)',flushCtx);assert.equal(pending.size,0);assert.notEqual(calls.at(-1).args.p_operation,rejected.args.p_operation);
 console.log('PASS refused batch is unpinned; correcting a record saves without discarding other edits');
 // Undo while B is in flight: retain A as a follow-up write, rebase expected value to B after ack.
 pending.set('lead:l',{...changes[0],revision:5});let resolveFirst,flightCalls=0;
@@ -82,3 +82,8 @@ readerCtx.client={auth:{getUser:async()=>({data:{user:{id:'reader'}}})},from:tab
 await vm.runInContext("readAccountingCloudProjects(client,'reader','105','master-id')",readerCtx);assert.equal(queries,1);assert.ok(filters.some(([field,value])=>field==='id'&&value==='master-id'));
 assert.ok(!crm.extract('CrmAccountingProject').includes('localStorage'));
 console.log('PASS CRM accounting match is a single targeted query and approved link is stored with the lead');
+
+const timeoutCtx=vm.createContext({setTimeout,clearTimeout,Promise,Error});vm.runInContext(crm.extract('crmReadTimeout'),timeoutCtx);
+assert.equal(await vm.runInContext('crmReadTimeout(Promise.resolve(42),20)',timeoutCtx),42);
+await assert.rejects(vm.runInContext('crmReadTimeout(new Promise(()=>{}),5)',timeoutCtx),/وقتًا طويلًا/);
+console.log('PASS CRM: bounded reads; failed saves pause until manual retry without deleting pending changes');

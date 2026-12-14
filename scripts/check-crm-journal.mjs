@@ -26,7 +26,7 @@ const commitCtx=vm.createContext({console,Map,Set,Date,...commitRefs});vm.runInC
 assert.equal(vm.runInContext("commit(next,'edit',false)",commitCtx),false);assert.equal(changed,false);assert.equal(commitRefs.pendingRef.current.size,0);
 // The original operation id is durably pinned before the actual RPC starts.
 let seen;
-const flushRefs={...refs,flushBusyRef:{current:false},syncBlockedRef:{current:false},cloudRef:{current:{sb:{rpc:async(name,args)=>{seen=journal.read();return {data:{result:'already_saved'}};}}}},crypto:{randomUUID:()=>batch.id},writeCrmJournal:(q=refs.pendingRef.current,b=refs.batchRef.current)=>journal.write(q,b)};
+const flushRefs={...refs,savePausedRef:{current:false},flushBusyRef:{current:false},syncBlockedRef:{current:false},cloudRef:{current:{sb:{rpc:async(name,args)=>{seen=journal.read();return {data:{result:'already_saved'}};}}}},crypto:{randomUUID:()=>batch.id},writeCrmJournal:(q=refs.pendingRef.current,b=refs.batchRef.current)=>journal.write(q,b)};
 flushRefs.cloudRef.current.sb.auth={getUser:async()=>({data:{user:{id:'actor-a'}}})};
 const flushCtx=vm.createContext({console,JSON,...flushRefs});vm.runInContext(src.extract('crmApplyBatch')+'\n'+src.extract('cloudFlush'),flushCtx);await vm.runInContext('cloudFlush()',flushCtx);
 assert.equal(seen.batch.id,batch.id);assert.equal(journal.read(),null);assert.equal(refs.pendingRef.current.size,0);
