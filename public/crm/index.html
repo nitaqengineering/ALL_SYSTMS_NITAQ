@@ -260,6 +260,13 @@ tr.today{background:var(--amber-soft)} tr.today:hover{background:#EEDCB4}
 .ptools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:18px}
 .rowbtns{display:flex;gap:5px}
 .ro{display:inline-block;padding:4px 7px;font-size:12.5px;color:var(--ink-soft)}
+/* Persistent identity accents, independent of row hover, selection and editing permissions. */
+.record-id{display:inline-block;min-width:52px;border-radius:4px;font-weight:800;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
+.record-id-sk{color:#92400E;background:#FFF1CC}
+.record-id-proj{color:#075985;background:#E0F2FE}
+.record-id :is(.ro,.ed){color:inherit;background:transparent;font-weight:inherit}
+.rtab .record-id{padding:1px 5px;min-width:0}
+
 .nml{padding:4px 7px;font-weight:800;font-size:13px;color:var(--ink);text-align:right;
   border-radius:4px;border:1px solid transparent;transition:.12s;background:none}
 .nml:hover{border-color:var(--brass);background:#fff;color:var(--brass)}

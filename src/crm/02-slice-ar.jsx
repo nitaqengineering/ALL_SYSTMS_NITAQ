@@ -686,6 +686,7 @@ const COLS=[
 ];
 /* أعمدة الهوية: بتتقرا في الجدول وبتتعدّل من داخل الملف بس */
 const ID_COLS=['name','phone','sk'];
+const recordNumberClass=(id,lead)=>['proj','sk'].includes(id)&&String(lead[id==='proj'?'projectNo':'sketchNo']??'').trim()?'record-id record-id-'+id:'';
 const DEFAULT_COLS=['name','proj','sk','phone','group','grade','req','work','follow','last','next','stale','type','owner','area','act'];
 /* الأعمدة المثبّتة عند التمرير الأفقي — لازم تكون متجاورة في أول الجدول */
 const STK={name:158,proj:104,sk:74};
@@ -966,7 +967,7 @@ function Records({db,me,open,add,logCall,patchLead,patchClient,cols,setCols,onPr
       <thead><tr>{vis.map(c=><th key={c.id} {...stkProps(c.id)}>{c.l}</th>)}</tr></thead>
       <tbody>{pageRows.map(r=>(
         <tr key={r.l.id} className={r.dl.k==='late'?'late':r.dl.k==='today'?'today':''}>
-          {vis.map(c=><td key={c.id} {...stkProps(c.id)}>{cell(c.id,r)}</td>)}
+          {vis.map(c=><td key={c.id} {...stkProps(c.id)}>{['proj','sk'].includes(c.id)?<span className={recordNumberClass(c.id,r.l)}>{cell(c.id,r)}</span>:cell(c.id,r)}</td>)}
         </tr>))}</tbody>
     </table>{rows.length===0&&<div className="empty">{archived?'مفيش سجلات في الأرشيف.':'مفيش سجلات مطابقة.'}</div>}</div>
 

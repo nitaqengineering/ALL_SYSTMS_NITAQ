@@ -531,7 +531,7 @@ function PrintRecords({db,cfg}){
                 const smallCol=c.id==='notes'||c.id==='desc';
                 return <td key={c.id}
                   className={(smallCol?'rsmall ':'')+(wrapCol?'wrap':'')+(c.id==='phone'?' num':'')}>
-                  {printCell(c.id,r,db)}</td>;})}
+                  {['proj','sk'].includes(c.id)?<span className={recordNumberClass(c.id,r.l)}>{printCell(c.id,r,db)}</span>:printCell(c.id,r,db)}</td>;})}
             </tr>))}
         </tbody>
       </table>

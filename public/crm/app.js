@@ -2431,6 +2431,7 @@ const COLS = [{
 }];
 /* أعمدة الهوية: بتتقرا في الجدول وبتتعدّل من داخل الملف بس */
 const ID_COLS = ['name', 'phone', 'sk'];
+const recordNumberClass = (id, lead) => ['proj', 'sk'].includes(id) && String(lead[id === 'proj' ? 'projectNo' : 'sketchNo'] ?? '').trim() ? 'record-id record-id-' + id : '';
 const DEFAULT_COLS = ['name', 'proj', 'sk', 'phone', 'group', 'grade', 'req', 'work', 'follow', 'last', 'next', 'stale', 'type', 'owner', 'area', 'act'];
 /* الأعمدة المثبّتة عند التمرير الأفقي — لازم تكون متجاورة في أول الجدول */
 const STK = {
@@ -3132,7 +3133,9 @@ function Records({
     className: r.dl.k === 'late' ? 'late' : r.dl.k === 'today' ? 'today' : ''
   }, vis.map(c => /*#__PURE__*/React.createElement("td", _extends({
     key: c.id
-  }, stkProps(c.id)), cell(c.id, r))))))), rows.length === 0 && /*#__PURE__*/React.createElement("div", {
+  }, stkProps(c.id)), ['proj', 'sk'].includes(c.id) ? /*#__PURE__*/React.createElement("span", {
+    className: recordNumberClass(c.id, r.l)
+  }, cell(c.id, r)) : cell(c.id, r))))))), rows.length === 0 && /*#__PURE__*/React.createElement("div", {
     className: "empty"
   }, archived ? 'مفيش سجلات في الأرشيف.' : 'مفيش سجلات مطابقة.')), rows.length > 0 && /*#__PURE__*/React.createElement("div", {
     className: "pgbar"
@@ -8017,7 +8020,9 @@ function PrintRecords({
     return /*#__PURE__*/React.createElement("td", {
       key: c.id,
       className: (smallCol ? 'rsmall ' : '') + (wrapCol ? 'wrap' : '') + (c.id === 'phone' ? ' num' : '')
-    }, printCell(c.id, r, db));
+    }, ['proj', 'sk'].includes(c.id) ? /*#__PURE__*/React.createElement("span", {
+      className: recordNumberClass(c.id, r.l)
+    }, printCell(c.id, r, db)) : printCell(c.id, r, db));
   }))))), cfg.sig && /*#__PURE__*/React.createElement("div", {
     className: "pfoot"
   }, /*#__PURE__*/React.createElement("div", null, "\u062A\u0648\u0642\u064A\u0639 \u0627\u0644\u0645\u0633\u0624\u0648\u0644", /*#__PURE__*/React.createElement("div", {
