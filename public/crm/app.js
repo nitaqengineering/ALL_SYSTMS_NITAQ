@@ -2129,44 +2129,79 @@ function Daily({
     deliv: STEP,
     foll: STEP
   });
+  const [section, choose] = useState('all'),
+    [query, search] = useState('');
+  const pref = 'nitaq.daily.layout.' + me.id;
+  const [cards, layout] = useState(() => {
+    try {
+      return localStorage.getItem(pref) === 'cards';
+    } catch {
+      return false;
+    }
+  });
+  const toggle = value => {
+    layout(value);
+    try {
+      localStorage.setItem(pref, value ? 'cards' : 'rows');
+    } catch {}
+  };
+  const matches = (...parts) => parts.join(' ').toLowerCase().includes(query.trim().toLowerCase());
+  const lists = DSEC.map(sc => ({
+    ...sc,
+    items: B[sc.id].filter(({
+      c,
+      l
+    }) => matches(c.name, l.sketchNo, l.projectNo, l.notes, umap.get(l.engineerId)?.name))
+  }));
+  const tasks = myTasks.filter(t => matches(t.title, t.desc, umap.get(t.engineerId)?.name));
+  const count = lists.reduce((n, x) => n + x.items.length, tasks.length);
+  const tabs = [['all', 'الكل', count], ...lists.map(x => [x.id, x.l, x.items.length]), ['tasks', 'المهام', tasks.length]];
+  const empty = !tabs.find(t => t[0] === section)?.[2];
   return /*#__PURE__*/React.createElement("div", {
-    className: "wrap"
+    className: 'wrap daily ' + (cards ? 'tiles' : 'rows')
   }, /*#__PURE__*/React.createElement("div", {
-    className: "ptools"
-  }, /*#__PURE__*/React.createElement("button", {
+    className: "dayTools"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "search",
+    "aria-label": "\u0628\u062D\u062B \u0641\u064A \u064A\u0648\u0645\u064A",
+    placeholder: "\u0627\u0633\u0645 \u0627\u0644\u0639\u0645\u064A\u0644\u060C \u0631\u0642\u0645 \u0627\u0644\u0627\u0633\u0643\u062A\u0634 \u0623\u0648 \u0627\u0644\u0645\u0634\u0631\u0648\u0639\u060C \u0627\u0644\u0645\u0647\u0646\u062F\u0633 \u0623\u0648 \u0627\u0644\u0645\u0644\u0627\u062D\u0638\u0627\u062A",
+    value: query,
+    onChange: e => search(e.target.value)
+  }), /*#__PURE__*/React.createElement("div", {
+    className: "dayLayout"
+  }, ['صفوف', 'كروت'].map((label, i) => /*#__PURE__*/React.createElement("button", {
+    key: label,
+    "aria-pressed": cards === !!i,
+    onClick: () => toggle(!!i)
+  }, label))), /*#__PURE__*/React.createElement("button", {
     className: "btn ghost sm",
     onClick: onPrint
-  }, "\uD83D\uDDA8 \u0637\u0628\u0627\u0639\u0629 \u0645\u0647\u0627\u0645 \u0627\u0644\u064A\u0648\u0645 \u2014 A4"), /*#__PURE__*/React.createElement("span", {
-    className: "hint"
-  }, "\u0648\u0631\u0642\u0629 \u0644\u0643\u0644 \u0645\u0647\u0646\u062F\u0633\u060C \u0641\u064A\u0647\u0627 \u0645\u0631\u0628\u0639\u0627\u062A \u062A\u0639\u0644\u064A\u0645 \u0648\u062E\u0627\u0646\u0629 \u062A\u0648\u0642\u064A\u0639.")), /*#__PURE__*/React.createElement("div", {
-    className: "kpis",
-    style: {
-      marginBottom: 18
+  }, "\u0637\u0628\u0627\u0639\u0629 \u0645\u0647\u0627\u0645 \u0627\u0644\u064A\u0648\u0645 \u0643\u0627\u0645\u0644\u0629")), /*#__PURE__*/React.createElement("div", {
+    className: "dayTabs"
+  }, tabs.map(([id, label, n]) => /*#__PURE__*/React.createElement("button", {
+    key: id,
+    "aria-pressed": id === section,
+    onClick: () => {
+      choose(id);
+      setShut({});
     }
-  }, /*#__PURE__*/React.createElement(Kpi, {
-    v: B.late.length,
-    l: "\u0645\u062A\u0623\u062E\u0631",
-    k: "r"
-  }), /*#__PURE__*/React.createElement(Kpi, {
-    v: B.now.length,
-    l: "\u0627\u0644\u064A\u0648\u0645",
-    k: "a"
-  }), /*#__PURE__*/React.createElement(Kpi, {
-    v: B.deliv.length,
-    l: "\u0627\u0644\u062A\u0633\u0644\u064A\u0645\u0627\u062A",
-    k: "b"
-  }), /*#__PURE__*/React.createElement(Kpi, {
-    v: B.foll.length,
-    l: "\u0627\u0644\u0645\u062A\u0627\u0628\u0639\u0629",
-    k: "g"
-  })), noGrp > 0 && can(me, 'groups') && /*#__PURE__*/React.createElement("details", {
+  }, label, " ", /*#__PURE__*/React.createElement("b", null, n)))), empty && !!(total + myTasks.length) && /*#__PURE__*/React.createElement("div", {
+    className: "card empty"
+  }, "\u0644\u0627 \u062A\u0648\u062C\u062F \u0646\u062A\u0627\u0626\u062C \u0641\u064A \u0647\u0630\u0627 \u0627\u0644\u0642\u0633\u0645 ", /*#__PURE__*/React.createElement("button", {
+    className: "btn ghost",
+    onClick: () => {
+      search('');
+      choose('all');
+      setShut({});
+    }
+  }, "\u0639\u0631\u0636 \u0627\u0644\u0643\u0644")), noGrp > 0 && can(me, 'groups') && /*#__PURE__*/React.createElement("details", {
     className: "cta cta-compact"
   }, /*#__PURE__*/React.createElement("summary", null, noGrp, " \u0633\u062C\u0644 \u064A\u062D\u062A\u0627\u062C \u0631\u0628\u0637 \u062C\u0631\u0648\u0628 \u0648\u0627\u062A\u0633\u0627\u0628"), /*#__PURE__*/React.createElement("div", {
     className: "tx"
   }, /*#__PURE__*/React.createElement("b", null, noGrp), " \u0627\u0633\u0643\u062A\u0634 \u0645\u0646 ", /*#__PURE__*/React.createElement("b", null, db.leads.length), " \u0644\u0633\u0647 \u0645\u0634 \u0645\u0631\u0628\u0648\u0637 \u0628\u062C\u0631\u0648\u0628 \u0627\u0644\u0648\u0627\u062A\u0633\u0627\u0628 \u0628\u062A\u0627\u0639\u0647. \u0627\u0631\u0628\u0637\u0647\u0645 \u0645\u0631\u0629 \u0648\u0627\u062D\u062F\u0629\u060C \u0648\u0628\u0639\u062F\u0647\u0627 \u0632\u0631\u0627\u0631 \xAB\u0648\u0627\u062A\u0633\u0627\u0628\xBB \u0647\u064A\u0641\u062A\u062D \u0627\u0644\u062C\u0631\u0648\u0628 \u0639\u0644\u0649 \u0637\u0648\u0644."), /*#__PURE__*/React.createElement("button", {
     className: "btn gold",
     onClick: () => go('groups')
-  }, "\u0627\u0641\u062A\u062D \u0634\u0627\u0634\u0629 \u0631\u0628\u0637 \u0627\u0644\u062C\u0631\u0648\u0628\u0627\u062A")), myTasks.length > 0 && /*#__PURE__*/React.createElement("div", {
+  }, "\u0627\u0641\u062A\u062D \u0634\u0627\u0634\u0629 \u0631\u0628\u0637 \u0627\u0644\u062C\u0631\u0648\u0628\u0627\u062A")), (section === 'all' || section === 'tasks') && tasks.length > 0 && /*#__PURE__*/React.createElement("div", {
     style: {
       marginBottom: 22
     }
@@ -2179,14 +2214,14 @@ function Daily({
     className: "dot"
   }), /*#__PURE__*/React.createElement("h3", null, me.role === 'owner' ? 'المهام' : 'مهامي', " ", /*#__PURE__*/React.createElement("span", {
     className: "num"
-  }, "(", myTasks.length, ")"))), /*#__PURE__*/React.createElement("div", {
+  }, "(", tasks.length, ")"))), /*#__PURE__*/React.createElement("div", {
     className: "hint",
     style: {
       marginBottom: 10
     }
   }, me.role === 'owner' ? 'كل مهام المهندسين المفتوحة — «تم التسليم» بيقفل المهمة.' : 'مهام مسندة ليك من الإدارة — «تم التسليم» بيقفل المهمة.'), /*#__PURE__*/React.createElement("div", {
     className: "fcards"
-  }, myTasks.map(t => {
+  }, tasks.map(t => {
     const st = taskState(t);
     const eng = (umap.get(t.engineerId) || {}).name || '—';
     return /*#__PURE__*/React.createElement("div", {
@@ -2223,8 +2258,8 @@ function Daily({
     style: {
       marginTop: 6
     }
-  }, me.role === 'owner' ? 'كل المواعيد قدّام ومفيش سجل راكد.' : 'شغلك نضيف. لو محتاج تشوف سجلات تانية اطلب الصلاحية من المالك.')) : DSEC.map(sc => {
-    const items = B[sc.id];
+  }, me.role === 'owner' ? 'كل المواعيد قدّام ومفيش سجل راكد.' : 'شغلك نضيف. لو محتاج تشوف سجلات تانية اطلب الصلاحية من المالك.')) : lists.filter(sc => section === 'all' || section === sc.id).map(sc => {
+    const items = sc.items;
     if (!items.length) return null;
     const isOpen = !shut[sc.id];
     const n = Math.min(lim[sc.id], items.length);
@@ -2232,6 +2267,15 @@ function Daily({
       key: sc.id
     }, /*#__PURE__*/React.createElement("div", {
       className: "secbar",
+      tabIndex: 0,
+      role: "button",
+      "aria-expanded": isOpen,
+      onKeyDown: e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          e.currentTarget.click();
+        }
+      },
       onClick: () => setShut(o => ({
         ...o,
         [sc.id]: !o[sc.id]
@@ -2244,7 +2288,7 @@ function Daily({
       className: "grow"
     }), /*#__PURE__*/React.createElement("span", {
       className: "chev"
-    }, isOpen ? '▾' : '▸')), isOpen && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    }, isOpen ? '▾' : '▸')), isOpen && /*#__PURE__*/React.createElement(React.Fragment, null, cards && /*#__PURE__*/React.createElement("div", {
       className: "hint",
       style: {
         marginBottom: 10
@@ -6704,7 +6748,7 @@ function App() {
     className: "sfoot"
   }, /*#__PURE__*/React.createElement("span", {
     className: "vchip"
-  }, "v7.4"), " \u0646\u0638\u0627\u0645 \u0645\u062A\u0627\u0628\u0639\u0629 \u0627\u0644\u0639\u0645\u0644\u0627\u0621 \xB7 29 \u064A\u0648\u0644\u064A\u0648 2026", /*#__PURE__*/React.createElement("br", null), "SHARJAH\u2013UAE \xB7 ", /*#__PURE__*/React.createElement("span", {
+  }, "CRM 18.12"), " \u0646\u0638\u0627\u0645 \u0645\u062A\u0627\u0628\u0639\u0629 \u0627\u0644\u0639\u0645\u0644\u0627\u0621", /*#__PURE__*/React.createElement("br", null), "SHARJAH\u2013UAE \xB7 ", /*#__PURE__*/React.createElement("span", {
     className: "num"
   }, "+971 56 816 6402"))), /*#__PURE__*/React.createElement("div", {
     className: "main"

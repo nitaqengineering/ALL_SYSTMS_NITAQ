@@ -550,33 +550,39 @@ function Daily({db,me,open,logCall,done,snooze,go,onPrint,taskDone}){
   const [shut,setShut]=useState({});                 /* الأقسام المقفولة */
   const [lim,setLim]=useState({late:STEP,now:STEP,deliv:STEP,foll:STEP});
 
-  return <div className="wrap">
-    <div className="ptools">
-      <button className="btn ghost sm" onClick={onPrint}>🖨 طباعة مهام اليوم — A4</button>
-      <span className="hint">ورقة لكل مهندس، فيها مربعات تعليم وخانة توقيع.</span>
+  const [section,choose]=useState('all'),[query,search]=useState('');
+  const pref='nitaq.daily.layout.'+me.id;
+  const [cards,layout]=useState(()=>{try{return localStorage.getItem(pref)==='cards'}catch{return false}});
+  const toggle=value=>{layout(value);try{localStorage.setItem(pref,value?'cards':'rows')}catch{}};
+  const matches=(...parts)=>parts.join(' ').toLowerCase().includes(query.trim().toLowerCase());
+  const lists=DSEC.map(sc=>({...sc,items:B[sc.id].filter(({c,l})=>matches(c.name,l.sketchNo,l.projectNo,l.notes,umap.get(l.engineerId)?.name))}));
+  const tasks=myTasks.filter(t=>matches(t.title,t.desc,umap.get(t.engineerId)?.name));
+  const count=lists.reduce((n,x)=>n+x.items.length,tasks.length);
+  const tabs=[['all','الكل',count],...lists.map(x=>[x.id,x.l,x.items.length]),['tasks','المهام',tasks.length]];
+  const empty=!tabs.find(t=>t[0]===section)?.[2];
+  return <div className={'wrap daily '+(cards?'tiles':'rows')}>
+    <div className="dayTools">
+      <input type="search" aria-label="بحث في يومي" placeholder="اسم العميل، رقم الاسكتش أو المشروع، المهندس أو الملاحظات" value={query} onChange={e=>search(e.target.value)}/>
+      <div className="dayLayout">{['صفوف','كروت'].map((label,i)=><button key={label} aria-pressed={cards===!!i} onClick={()=>toggle(!!i)}>{label}</button>)}</div>
+      <button className="btn ghost sm" onClick={onPrint}>طباعة مهام اليوم كاملة</button>
     </div>
-    <div className="kpis" style={{marginBottom:18}}>
-      <Kpi v={B.late.length}  l="متأخر"     k="r"/>
-      <Kpi v={B.now.length}   l="اليوم"     k="a"/>
-      <Kpi v={B.deliv.length} l="التسليمات" k="b"/>
-      <Kpi v={B.foll.length}  l="المتابعة"  k="g"/>
-    </div>
-
+    <div className="dayTabs">{tabs.map(([id,label,n])=><button key={id} aria-pressed={id===section} onClick={()=>{choose(id);setShut({})}}>{label} <b>{n}</b></button>)}</div>
+    {empty&&!!(total+myTasks.length)&&<div className="card empty">لا توجد نتائج في هذا القسم <button className="btn ghost" onClick={()=>{search('');choose('all');setShut({})}}>عرض الكل</button></div>}
     {noGrp>0&&can(me,'groups')&&<details className="cta cta-compact"><summary>{noGrp} سجل يحتاج ربط جروب واتساب</summary>
       <div className="tx"><b>{noGrp}</b> اسكتش من <b>{db.leads.length}</b> لسه مش مربوط بجروب الواتساب بتاعه.
         اربطهم مرة واحدة، وبعدها زرار «واتساب» هيفتح الجروب على طول.</div>
       <button className="btn gold" onClick={()=>go('groups')}>افتح شاشة ربط الجروبات</button>
     </details>}
 
-    {myTasks.length>0&&<div style={{marginBottom:22}}>
+    {(section==='all'||section==='tasks')&&tasks.length>0&&<div style={{marginBottom:22}}>
       <div className="secbar" style={{cursor:'default'}}>
         <span className="dot"/>
-        <h3>{me.role==='owner'?'المهام':'مهامي'} <span className="num">({myTasks.length})</span></h3>
+        <h3>{me.role==='owner'?'المهام':'مهامي'} <span className="num">({tasks.length})</span></h3>
       </div>
       <div className="hint" style={{marginBottom:10}}>
         {me.role==='owner'?'كل مهام المهندسين المفتوحة — «تم التسليم» بيقفل المهمة.':'مهام مسندة ليك من الإدارة — «تم التسليم» بيقفل المهمة.'}</div>
       <div className="fcards">
-        {myTasks.map(t=>{
+        {tasks.map(t=>{
           const st=taskState(t);
           const eng=(umap.get(t.engineerId)||{}).name||'—';
           return <div key={t.id} className={'fc '+(st.k==='late'?'late':st.k==='today'?'today':'')}>
@@ -601,20 +607,20 @@ function Daily({db,me,open,logCall,done,snooze,go,onPrint,taskDone}){
           <div className="hint" style={{marginTop:6}}>
             {me.role==='owner'?'كل المواعيد قدّام ومفيش سجل راكد.':'شغلك نضيف. لو محتاج تشوف سجلات تانية اطلب الصلاحية من المالك.'}
           </div></div>)
-      : DSEC.map(sc=>{
-          const items=B[sc.id];
+      : lists.filter(sc=>section==='all'||section===sc.id).map(sc=>{
+          const items=sc.items;
           if(!items.length) return null;
           const isOpen=!shut[sc.id];
           const n=Math.min(lim[sc.id],items.length);
           return <div key={sc.id}>
-            <div className="secbar" onClick={()=>setShut(o=>({...o,[sc.id]:!o[sc.id]}))}>
+            <div className="secbar" tabIndex={0} role="button" aria-expanded={isOpen} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.currentTarget.click()}}} onClick={()=>setShut(o=>({...o,[sc.id]:!o[sc.id]}))}>
               <span className="dot"/>
               <h3>{sc.l} <span className="num">({items.length})</span></h3>
               <span className="grow"/>
               <span className="chev">{isOpen?'▾':'▸'}</span>
             </div>
             {isOpen&&<>
-              <div className="hint" style={{marginBottom:10}}>{sc.hint}</div>
+              {cards&&<div className="hint" style={{marginBottom:10}}>{sc.hint}</div>}
               <div className="fcards" style={{marginBottom:n<items.length?12:22}}>
                 {items.slice(0,n).map(x=>
                   <TaskCard key={x.l.id} {...x} kind={sc.kind} me={me}

@@ -426,6 +426,43 @@ td.stk-name .nml{white-space:normal;text-align:right}
 .rtab .lt{background:var(--rust-soft)!important}
 .rtab .td2{background:var(--amber-soft)!important}
 .rsmall{font-size:7pt;color:var(--ink-soft)}
+
+:root{--paper:#f3f6f8;--line:#dce5ec;--teal:#096761}
+.side .brand{padding:12px}.side .blogo{width:72px;height:auto;margin:auto}
+.side .nav{padding:6px 10px}.side .nav a{border-radius:8px;text-decoration:none;color:#e1eaf4;padding:8px 12px}
+.side .nav a.on{background:#126d69;color:white;border-color:transparent}
+.side .nav b{color:#b7c8da;font-size:12px;padding-top:10px}
+.top{padding:10px 20px}.wrap.daily{max-width:none;padding:16px 20px 60px}
+.dayTools,.dayTabs,.dayLayout{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dayTools input{flex:1;min-width:210px;border-radius:9px;background:white;padding:10px 14px}
+.dayLayout{background:#e1e9ef;border-radius:9px;padding:3px;gap:2px}
+.dayTabs{margin:12px 0 16px}
+.daily :is(.dayLayout,.dayTabs) button{display:flex;align-items:center;justify-content:center;gap:12px;background:white;border:1px solid var(--line);color:#183450;font:inherit;font-weight:700;padding:8px 14px;border-radius:8px;cursor:pointer}
+.daily .dayLayout button{background:transparent;padding:6px 12px}
+.daily .dayTabs b{font:700 14px Arial;background:#edf2f7;padding:3px 7px;border-radius:6px;color:#173952}
+.daily :is(.dayTabs,.dayLayout) button[aria-pressed=true]{background:#096761;color:white}
+.daily :is(.dayTabs,.dayLayout) button:hover{border-color:#096761}
+.daily .fc:before,.daily .fc:after{display:none}
+.daily .fc{border:1px solid var(--line);border-radius:10px;box-shadow:none;padding:14px;min-width:0;overflow-wrap:anywhere}
+.daily .fc .meta{font-size:14px}.daily .meta .num{color:#884707;background:#fff1cd;padding:2px 6px;border-radius:5px;font-weight:700}
+.daily .fc .acts{gap:6px}.daily .btn.gold{background:#096761;color:white}
+.daily .secbar{margin:12px 0 8px}
+.rows .fcards{display:block;border-radius:12px;background:white;border:1px solid var(--line);overflow:hidden}
+.rows .fc{border:0;border-radius:0;border-bottom:1px solid var(--line);display:grid;align-items:center;gap:5px 16px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:12px 16px}
+.rows .fc:last-child{border-bottom:0}.rows .fc:hover{background:#edf8f7}
+.rows .fc :is(.nm,.meta,.chips,.note,.acts){margin:0;min-width:0}
+.rows .fc .nm{grid-area:1/1}.rows .fc .meta{grid-area:2/1}
+.rows .fc .chips{grid-area:1/2/3/3}.rows .fc .note{grid-column:1/-1;padding:0;background:none;border:0;color:#405772;white-space:pre-wrap}
+.rows .fc .acts{grid-column:1/-1;align-items:center}
+@media(min-width:1320px){
+.rows .fc{grid-template-columns:1fr 1fr 1fr minmax(325px,1.6fr)}
+.rows .fc .note{grid-area:1/3/3/4}.rows .fc .acts{grid-area:1/4/3/5;justify-content:flex-end}
+}
+@media(max-width:640px){
+.wrap.daily{padding:10px}.dayTools input{flex-basis:100%;width:100%;min-width:0}
+.dayTabs{display:grid;grid-template-columns:1fr 1fr}.daily .dayTabs button{justify-content:space-between;padding:8px}
+.rows .fc{padding:12px;gap:8px}.rows .fc .acts>*{min-height:40px}
+}
 </style>
 
 <link rel="stylesheet" href="../office-responsive.css?v=20261118-ui3">
@@ -474,7 +511,7 @@ async function readAccountingCloudProjects(client,userId,number,accountingId){
 </script>
 <script src="safety.js?v=20261111-fix3"></script>
 <script src="journal.js?v=20261120-durable-pending"></script>
-<script src="app.js?v=20261218-views" data-nitaq-manifest="../../src/crm/manifest.json"></script>
+<script src="app.js?v=20261218-daily" data-nitaq-manifest="../../src/crm/manifest.json"></script>
 <div style="text-align:center;padding:14px;font-size:12px;color:var(--ink-soft)" class="no-print">INFO@NITAQ.AE · +971 56 816 6402 · SHARJAH–UAE · نصنع الحيّز ليبقى الأثر</div>
 <script src="../office-responsive.js?v=20261118-ui3"></script>
 <script src="../office-dialogs.js?v=20261118-ui3"></script>
