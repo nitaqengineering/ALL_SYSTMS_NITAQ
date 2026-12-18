@@ -178,7 +178,7 @@
     "units": "m",
     "pivot": "floor at center of rear edge",
     "forward": "+Z",
-    "mainDepth": 1.0,
+    "mainDepth": 1,
     "returnWidth": 1.04
   },
   "NQ-SOF-004": {
@@ -704,7 +704,7 @@
     "bounds": [
       0.6,
       0.595,
-      1.0
+      1
     ],
     "bytes": 352564,
     "triangles": 16504,
@@ -774,8 +774,8 @@
     "file": "tables/NQ-TBL-002/model.glb",
     "lod1": "tables/NQ-TBL-002/lod1.glb",
     "bounds": [
-      1.0,
-      1.0,
+      1,
+      1,
       0.4
     ],
     "bytes": 62688,
@@ -1075,7 +1075,7 @@
     "bounds": [
       2.1,
       2.2,
-      1.0
+      1
     ],
     "bytes": 145644,
     "triangles": 6892,
@@ -1299,7 +1299,7 @@
     "bounds": [
       1.1,
       0.518,
-      1.0
+      1
     ],
     "bytes": 83328,
     "triangles": 3564,
@@ -1444,7 +1444,7 @@
     "lod1": "kitchen/NQ-KIT-003/lod1.glb",
     "bounds": [
       2.4,
-      1.0,
+      1,
       0.92
     ],
     "bytes": 323724,
@@ -1688,5 +1688,149 @@
     "units": "m",
     "pivot": "floor at center of rear edge",
     "forward": "+Z"
+  },
+  "PH-CT01": {
+    "code": "PH-CT01",
+    "type": "table",
+    "real": true,
+    "file": "real/PH-CT01/model.glb",
+    "lod1": "real/PH-CT01/lod1.glb",
+    "bounds": [
+      1.202,
+      0.6,
+      0.39
+    ],
+    "bytes": 433028,
+    "triangles": 4504,
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z",
+    "source": "Poly Haven modern_coffee_table_01 (CC0)"
+  },
+  "PH-ST01": {
+    "code": "PH-ST01",
+    "type": "table",
+    "real": true,
+    "file": "real/PH-ST01/model.glb",
+    "lod1": "real/PH-ST01/lod1.glb",
+    "bounds": [
+      0.55,
+      0.45,
+      0.551
+    ],
+    "bytes": 480508,
+    "triangles": 2756,
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z",
+    "source": "Poly Haven side_table_01 (CC0)"
+  },
+  "PH-AC01": {
+    "code": "PH-AC01",
+    "type": "chair",
+    "real": true,
+    "file": "real/PH-AC01/model.glb",
+    "lod1": "real/PH-AC01/lod1.glb",
+    "bounds": [
+      0.82,
+      0.987,
+      1.023
+    ],
+    "bytes": 851796,
+    "triangles": 8916,
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z",
+    "source": "Poly Haven modern_arm_chair_01 (CC0)"
+  },
+  "PH-LC01": {
+    "code": "PH-LC01",
+    "type": "chair",
+    "real": true,
+    "file": "real/PH-LC01/model.glb",
+    "lod1": "real/PH-LC01/lod1.glb",
+    "bounds": [
+      1.009,
+      1.19,
+      1.169
+    ],
+    "bytes": 621132,
+    "triangles": 6148,
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z",
+    "source": "Poly Haven mid_century_lounge_chair (CC0)"
+  },
+  "PH-TV01": {
+    "code": "PH-TV01",
+    "type": "storage",
+    "real": true,
+    "file": "real/PH-TV01/model.glb",
+    "lod1": "real/PH-TV01/lod1.glb",
+    "bounds": [
+      2.44,
+      0.52,
+      0.68
+    ],
+    "bytes": 1546644,
+    "triangles": 24976,
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z",
+    "source": "Poly Haven modern_wooden_cabinet (CC0)"
+  },
+  "PH-PL01": {
+    "code": "PH-PL01",
+    "type": "decor",
+    "real": true,
+    "file": "real/PH-PL01/model.glb",
+    "lod1": "real/PH-PL01/lod1.glb",
+    "bounds": [
+      0.168,
+      0.185,
+      0.267
+    ],
+    "bytes": 768572,
+    "triangles": 8929,
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z",
+    "source": "Poly Haven potted_plant_04 (CC0)"
+  },
+  "PH-VA01": {
+    "code": "PH-VA01",
+    "type": "decor",
+    "real": true,
+    "file": "real/PH-VA01/model.glb",
+    "lod1": "real/PH-VA01/lod1.glb",
+    "bounds": [
+      0.112,
+      0.112,
+      0.414
+    ],
+    "bytes": 741928,
+    "triangles": 11136,
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z",
+    "source": "Poly Haven ceramic_vase_03 (CC0)"
+  },
+  "PH-SF01": {
+    "code": "PH-SF01",
+    "type": "sofa",
+    "real": true,
+    "file": "real/PH-SF01/model.glb",
+    "bounds": [
+      3.385,
+      1.104,
+      0.988
+    ],
+    "bytes": 6373876,
+    "triangles": 181514,
+    "units": "m",
+    "pivot": "floor at center of rear edge",
+    "forward": "+Z",
+    "source": "Objaverse/Sketchfab Feathers 5 Seat by mohitoz (CC BY 4.0)",
+    "lod1": "real/PH-SF01/lod1.glb"
   }
 }

@@ -32,11 +32,11 @@
 html,body{height:100%}
 body{background:var(--navy);color:var(--white);font-family:Tajawal,system-ui,sans-serif;font-weight:400;-webkit-font-smoothing:antialiased}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
-.app{display:grid;grid-template-rows:auto 1fr;height:100%;min-height:560px}
+.app{display:grid;grid-template-rows:auto 1fr;grid-template-columns:minmax(0,1fr);height:100%;min-height:560px}
 header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 24px;border-bottom:1px solid var(--line)}
 header img{height:30px;display:block}
 .hd-meta{font-size:12px;letter-spacing:.14em;color:var(--steel);text-transform:uppercase}
-.hd-actions{display:flex;gap:8px}
+.hd-actions{display:flex;gap:8px;min-width:0;overflow-x:auto;scrollbar-width:none}.hd-actions>*{flex:none}
 .chip{border:1px solid var(--line);border-radius:999px;padding:7px 14px;font-size:13px;transition:.2s}
 .chip:disabled{opacity:.45;cursor:default}
 .chip:hover:not(:disabled){border-color:var(--gold);color:var(--gold)}
@@ -223,6 +223,69 @@ aside{overflow:auto;border-inline-start:1px solid var(--line);padding:24px;displ
 .ver-sel{width:100%;min-height:40px;background:var(--navy2);color:inherit;border:1px solid #687182;border-radius:8px;padding:5px 10px;font:inherit}
 #noteDialog textarea,#noteDialog input{width:100%;margin:8px 0;background:var(--navy2);color:inherit;border:1px solid #687182;border-radius:8px;padding:8px 10px;font:inherit}
 @media(max-width:860px){.tour{bottom:76px}}
+/* presentation layer: floor bar on top, space cards at the bottom (?present=0 for the old screen) */
+.pbar,.pcards,.pfade{display:none}
+.present .pbar{display:flex;position:absolute;top:16px;left:50%;transform:translateX(-50%);z-index:5;align-items:center;gap:10px;max-width:calc(100% - 32px)}
+.pseg{display:flex;gap:2px;padding:4px;border-radius:999px;background:rgba(16,23,37,.86);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:0 8px 28px rgba(16,23,37,.28);overflow-x:auto;scrollbar-width:none}
+.ptab{padding:8px 16px;border-radius:999px;font-size:13px;color:#C9CED8;white-space:nowrap;transition:background .25s,color .25s}
+.ptab:hover{color:#fff}
+.ptab.on{background:var(--white);color:var(--navy);font-weight:500}
+.pact{display:flex;gap:6px}
+.pchip{padding:8px 14px;border-radius:999px;font-size:12.5px;white-space:nowrap;background:rgba(16,23,37,.86);color:#E4E7EC;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:0 6px 20px rgba(16,23,37,.22);text-decoration:none;transition:.2s}
+.pchip:hover{color:var(--gold)}
+.pchip.on{color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold),0 6px 20px rgba(16,23,37,.22)}
+.pchip.pbook{background:var(--gold);color:var(--navy);font-weight:600}
+.pchip.pbook:hover{background:#dbb772;color:var(--navy)}
+.present .pcards{display:flex;position:absolute;left:16px;right:16px;bottom:16px;z-index:4;gap:10px;align-items:stretch;pointer-events:none}
+.pcards>*{pointer-events:auto}
+.pwalk{flex:none;padding:0 18px;border-radius:14px;background:var(--gold);color:var(--navy);font-weight:600;font-size:13.5px;box-shadow:0 8px 24px rgba(16,23,37,.28)}
+.pwalk.on{background:var(--navy);color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold),0 8px 24px rgba(16,23,37,.28)}
+.pstrip{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x proximity;padding:2px;min-width:0;-webkit-mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent);mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent);padding-inline:20px}
+.pcard{flex:none;scroll-snap-align:start;display:flex;align-items:center;gap:10px;min-width:150px;padding:10px 14px;border-radius:14px;background:rgba(16,23,37,.86);color:#fff;text-align:start;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:0 8px 24px rgba(16,23,37,.25);transition:transform .2s,box-shadow .2s}
+.pcard:hover{transform:translateY(-2px)}
+.pcard.on{box-shadow:inset 0 0 0 1px var(--gold),0 8px 24px rgba(16,23,37,.25)}
+.pcard svg{flex:none;width:22px;height:22px;fill:none;stroke:var(--gold);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.pcard b{display:block;font-weight:500;font-size:13.5px;white-space:nowrap}
+.pcard small{display:block;color:#AEB5C1;font-size:11.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pfade{position:absolute;inset:0;z-index:3;background:var(--navy);opacity:0;pointer-events:none;transition:opacity .2s}
+.present .pfade{display:block}
+.pfade.on{opacity:.55}
+.present .dock{display:none}
+.present.tools-open .dock{display:flex;bottom:92px}
+.present .dock .levels{display:none}
+.present .title{top:76px}
+.present main{grid-template-columns:1fr}
+.present aside{display:none}
+.present.side-open main{grid-template-columns:1fr 360px}
+.present.side-open aside{display:flex}
+.present .hint{display:none}
+.present .tour{bottom:96px}
+.introing .pbar,.introing .pcards{visibility:hidden}
+.present.p-ext .labels{display:none}
+.touring .pcards{display:none}
+@media(max-width:860px){
+  .present .pbar{top:10px;left:10px;right:10px;transform:none;max-width:none;justify-content:space-between}
+  .present .pact .pchip:not(#pTools){display:none}
+  .pchip{padding:7px 11px;font-size:12px}
+  .pseg{flex:1 1 auto;min-width:0}
+  .pact{flex:none}
+  .ptab{padding:7px 12px;font-size:12px}
+  .present .title{top:62px}
+  .present .pcards{left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));gap:6px}
+  .pwalk{padding:0 12px;font-size:12px;border-radius:12px}
+  .pcard{min-width:0;padding:8px 11px;gap:8px;border-radius:12px}
+  .pcard svg{width:18px;height:18px}
+  .pcard b{font-size:12.5px}
+  .pcard small{display:none}
+  .pstrip{padding-inline:12px}
+  .present.tools-open .dock{bottom:calc(62px + env(safe-area-inset-bottom))}
+  .present .levels{display:none}
+  .present.walking .joy{bottom:calc(64px + env(safe-area-inset-bottom))}
+  .present aside{display:flex}
+  .present main{grid-template-columns:1fr}
+  .present .hud{top:58px}
+}
+.present #bRotate{display:none!important} /* no rotate button in the presentation (2026-12-18) */
 </style>
 </head>
 <body>
@@ -245,6 +308,9 @@ aside{overflow:auto;border-inline-start:1px solid var(--line);padding:24px;displ
       <canvas id="cv"></canvas>
       <div class="labels" id="labels"></div>
       <div class="labels marks" id="marks"></div>
+      <div class="pfade" id="pfade" aria-hidden="true"></div>
+      <nav class="pbar" id="pbar"></nav>
+      <div class="pcards" id="pcards"><button type="button" class="pwalk" id="pWalk"></button><div class="pstrip" id="pstrip"></div></div>
       <div class="loading" id="loading" hidden></div>
       <div class="here" id="here" hidden></div>
       <div class="intro" id="intro" hidden><div class="intro-in"><div class="k" id="iK"></div><h1 id="iName"></h1><p id="iLoc"></p><div class="intro-act"><button class="intro-go" id="iGo"></button><button class="intro-alt" id="iAlt"></button></div></div></div>
@@ -300,6 +366,8 @@ aside{overflow:auto;border-inline-start:1px solid var(--line);padding:24px;displ
         <p class="foot" id="finNote"></p>
         <div class="sec-k" id="kDoor" style="margin-top:18px"></div>
         <div class="fins" id="doorWoods"></div>
+        <div class="sec-k" id="kFset" style="margin-top:18px" hidden></div>
+        <div class="fins" id="fsets" hidden></div>
         <div class="sec-k" id="kCeil" style="margin-top:18px"></div>
         <div class="fins" id="ceils"></div>
         <p class="foot" id="ceilNote"></p>
@@ -393,7 +461,7 @@ aside{overflow:auto;border-inline-start:1px solid var(--line);padding:24px;displ
   var p = (q.get('p') || 'sample-villa').toLowerCase();
   if (!/^[a-z0-9-]{1,60}$/.test(p)) p = 'sample-villa';
   // Change with showcase.js so released pages request the matching viewer.
-  var viewerSrc = 'showcase.js?v=d9363ba18dff1474';
+  var viewerSrc = 'showcase.js?v=13a2fdf6d1637cfc';
   function load(src, next) { var s = document.createElement('script'); s.src = src; s.onload = s.onerror = next; document.body.appendChild(s); }
   function fail(msg) {
     document.getElementById('app').classList.add('failed');

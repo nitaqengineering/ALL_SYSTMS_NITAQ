@@ -237,6 +237,17 @@ def surface_kind(elem, cat):
     return None
 
 
+def curved_edge(f):
+    try:
+        for loop in f.EdgeLoops:
+            for e in loop:
+                if not isinstance(e.AsCurve(), DB.Line):
+                    return True
+    except Exception:
+        pass
+    return False
+
+
 def walk(geo, grp, fb, route=None, kind=None):
     n = 0
     for g in geo:
@@ -248,8 +259,9 @@ def walk(geo, grp, fb, route=None, kind=None):
                 continue
             for f in g.Faces:
                 try:
-                    # curved faces finer (round walls showed as strips), flat ones as before
-                    m = f.Triangulate(0.35 if isinstance(f, DB.PlanarFace) else 0.8)
+                    # curved faces finer (round walls showed as strips), flat ones as before, except a flat
+                    # face with a curved edge (the wall around an arch): its outline came out a coarse polygon
+                    m = f.Triangulate(0.35 if isinstance(f, DB.PlanarFace) and not curved_edge(f) else 0.8)
                 except Exception:
                     m = None
                 if m is not None and m.NumTriangles:

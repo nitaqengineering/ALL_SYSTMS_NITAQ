@@ -262,7 +262,7 @@ const king = beds.bedPilotPlan({size: [1.84, 2.16, 1.17]}, catalog);
 assert.ok(king.scale[0] * catalog['NQ-BED-001'].bounds[0] <= 1.84 + 0.16 + 1e-9, 'a king frame no wider than the drawn bed');
 assert.equal(beds.bedPilotPlan({size: [0.92, 1.2, 0.91]}, catalog), null, 'a bed far shorter than the design keeps its Revit look');
 assert.match(viewer, /if \(W >= 0\.8 && best > 0\.6\)/, 'single beds reach the library too');
-assert.match(viewer, /fitBedsToStands\(\); floorCullReset\(\); mergeFurniture\(true\); pilot\.status = 'ready'/, 'every library bed is narrowed clear of its nightstands once all models are in');
+assert.match(viewer, /fitBedsToStands\(\); dressStands\(\); floorCullReset\(\); mergeFurniture\(true\); pilot\.status = 'ready'/, 'every library bed is narrowed clear of its nightstands once all models are in');
 assert.match(source('fitBedsToStands', 'loadFurniturePilot'), /s0 >= 0\.8 \* p\.scale\[0\]/, 'a bed narrows to 0.8 of its fit at most');
 assert.match(viewer, /bedClash: bedClash }/, 'the audit reports any bed that still runs into a nightstand');
 // Kitchen board 05: oak fronts without handles, travertine on the wall runs, Calacatta on a real island, enamel range, plaster hood
@@ -286,7 +286,7 @@ assert.match(viewer, /leafGeo = PILOT_LOD1 \? new THREE\.SphereGeometry\(1, 4, 2
 // Static parts merged per material (4067 on a phone: 837-896 draw calls in a room -> 546-604)
 assert.match(viewer, /mergeStatic\(doorDetail, 6\)/, 'door frames and hinges merge per material in 6 m cells');
 assert.match(viewer, /timed\('mergeFurniture', function \(\) \{ mergeFurniture\(\); \}\)/, 'built furniture merges once it is all built');
-assert.match(viewer, /fitBedsToStands\(\); floorCullReset\(\); mergeFurniture\(true\); pilot\.status = 'ready'/, 'library models merge after they are placed and fitted, with every floor shown');
+assert.match(viewer, /fitBedsToStands\(\); dressStands\(\); floorCullReset\(\); mergeFurniture\(true\); pilot\.status = 'ready'/, 'library models merge after they are placed and fitted, with every floor shown');
 const mergeSrc = source('mergeable', 'rboxGeo');
 assert.match(mergeSrc, /m\.onBeforeRender !== plainHook/, 'mirrors (own render hook) keep their mesh');
 assert.match(mergeSrc, /m\.material\.transparent/, 'glass keeps its own mesh and sort order');
@@ -336,3 +336,15 @@ assert.match(viewer, /textureCube\(src, vec3\(-vDir\.x, vDir\.y, vDir\.z\)\)/, '
 assert.match(viewer, /if \(far > 1\.2 && \(!PILOT_LOD1 \|\| roomPr\.still > 0\.35\)\) probeStart\(\);/, 'phones take a picture only once the visitor stops');
 assert.match(viewer, /\(Array\.isArray\(o\.material\) \? o\.material : \[o\.material\]\)\.forEach\(function \(m2\)/, 'environment strength reaches multi-material pieces');
 console.log('PASS furniture: ambiguous family names, equipment with cabinet finishes, category survival through publish packing, plan furniture against its walls, bedroom and kitchen boards');
+assert.match(source('addBedThrow', 'placePilotModel'), /intersectObjects\(hits/, 'the bed throw follows the duvet surface (cast down onto it), never a floating slab');
+assert.match(source('dressStands', 'fitBedsToStands'), /f\.role !== 'NQ-TBL-007'/, 'bedside lamps stand only on nightstands (the library one, or an own piece standing in for it)');
+// The office's own SketchUp furniture (trial, 2026-12-17): read from the private data folder, never from git, each piece first and the earlier one where it does not fit
+assert.match(source('loadOwnFurniture', 'bedPilotPlan'), /new URL\('\.\.\/data\/furniture\/', pilotDir\)/, 'own furniture comes from data/furniture (ignored by git like the villa data)');
+assert.match(source('loadOwnFurniture', 'bedPilotPlan'), /\.catch\(function \(\) \{ return book; \}\)/, 'without that folder the earlier set loads unchanged');
+assert.match(viewer, /plan = seatPilotPlans\(job\.seat, book\) \|\| seatPilotPlans\(job\.seat, book, true\)/, 'a seat the own piece does not fit takes the earlier one');
+assert.match(viewer, /realTvUnits\(book\[tvCode\], tvCode !== REAL_TV && book\[REAL_TV\]\)/, 'a TV the own unit does not fit takes the earlier one');
+assert.match(viewer, /sofas = sofas\.concat\(realSofaRuns\(book\[REAL_SOFA\], book\)\)/, 'a run the own sofa does not fit takes the earlier one');
+assert.ok((await readFile(new URL('../.gitignore', import.meta.url), 'utf8')).includes('public/showcase/data/*'), 'the private furniture folder stays out of the public repo');
+assert.match(viewer, /var BED_KING = libParam\('bed', \/\^NQ-BED-00\[12\]\$\/, 'NQ-BED-002'\)/, 'a king bed is the low oak frame by default (the owner, 2026-12-17)');
+assert.match(source('realSofaRuns', 'cutModel'), /bedroomChairs\(r, lo, hi, d0, d1, bedRoom/, 'a bedroom seating run takes armchairs, never a sofa');
+assert.match(source('bedroomChairs', 'realSofaRuns'), /\(len - 0\.4\) \/ \(2 \* cw\) >= 0\.9/, 'two bedroom chairs only with 30 cm between their arms; otherwise one chair and the side table');
