@@ -4156,7 +4156,8 @@ function FieldDesk({
   db,
   me,
   apply,
-  initialId
+  initialId,
+  sb
 }) {
   const [sel, select] = useState(initialId || ''),
     [q, search] = useState(''),
@@ -4320,7 +4321,14 @@ function FieldDesk({
     className: 'btn ' + (mode === k ? 'gold' : 'ghost'),
     "aria-pressed": mode === k,
     onClick: () => filter(k)
-  }, t))), !rows.length && /*#__PURE__*/React.createElement("p", {
+  }, t))), current && /*#__PURE__*/React.createElement(ProjectJump, {
+    lead: current
+  }), current && sb && /*#__PURE__*/React.createElement(DrawingRoom, {
+    key: current.id + ':' + me.id,
+    lead: current,
+    sb: sb,
+    me: me
+  }), !rows.length && /*#__PURE__*/React.createElement("p", {
     className: "card empty"
   }, "\u0644\u0627 \u062A\u0648\u062C\u062F \u0646\u062A\u0627\u0626\u062C. \u0627\u062E\u062A\u0631 \u0627\u0633\u0643\u062A\u0634\u064B\u0627 \u0644\u0625\u0636\u0627\u0641\u0629 \u0645\u0639\u0627\u064A\u0646\u0629 \u0623\u0648 \u0625\u0635\u062F\u0627\u0631."), rows.map(({
     l,
@@ -4583,7 +4591,9 @@ function FollowBrief({
   const drawings = entries.filter(e => ['2D', '3D'].includes(e.kind));
   return /*#__PURE__*/React.createElement("section", {
     className: "fieldItem"
-  }, /*#__PURE__*/React.createElement("h3", null, "\u0645\u0644\u062E\u0635 \u0627\u0644\u0645\u062A\u0627\u0628\u0639\u0629"), /*#__PURE__*/React.createElement("p", null, l.workst || 'الحالة غير محددة', " \xB7 ", dsp(l.required) || 'المطلوب غير محدد', " \xB7 ", uName(db, l.engineerId) || 'غير مسند'), /*#__PURE__*/React.createElement("p", null, "\u0622\u062E\u0631 \u062A\u0648\u0627\u0635\u0644 \u0645\u0648\u062B\u0651\u0642 \xB7 ", last ? [last.date, last.channel, last.note].filter(Boolean).join(' · ') : 'لا يوجد'), /*#__PURE__*/React.createElement("p", null, "\u0627\u0644\u0645\u062A\u0627\u0628\u0639\u0629 \xB7 ", l.nextDate || 'غير محددة', " \xB7 \u0627\u0644\u062A\u0633\u0644\u064A\u0645 \xB7 ", l.deliverDate || 'غير محدد'), l.snoozeReason && l.snoozed > 0 && /*#__PURE__*/React.createElement("p", null, "\u0633\u0628\u0628 \u0627\u0644\u062A\u0623\u062C\u064A\u0644 \xB7 ", l.snoozeReason), next && /*#__PURE__*/React.createElement("p", null, "\u0627\u0644\u0645\u0639\u0627\u064A\u0646\u0629 \xB7 ", next.date, " \xB7 ", next.time, " \xB7 ", next.place, " \xB7 ", uName(db, next.staff)), /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "\u0645\u0642\u0627\u0631\u0646\u0629 \u0645\u0631\u0627\u062C\u0639 \u0627\u0644\u0625\u0635\u062F\u0627\u0631\u0627\u062A \xB7 ", drawings.length), drawings.map(e => /*#__PURE__*/React.createElement("p", {
+  }, /*#__PURE__*/React.createElement("h3", null, "\u0645\u0644\u062E\u0635 \u0627\u0644\u0645\u062A\u0627\u0628\u0639\u0629"), /*#__PURE__*/React.createElement(ProjectJump, {
+    lead: lead
+  }), /*#__PURE__*/React.createElement("p", null, l.workst || 'الحالة غير محددة', " \xB7 ", dsp(l.required) || 'المطلوب غير محدد', " \xB7 ", uName(db, l.engineerId) || 'غير مسند'), /*#__PURE__*/React.createElement("p", null, "\u0622\u062E\u0631 \u062A\u0648\u0627\u0635\u0644 \u0645\u0648\u062B\u0651\u0642 \xB7 ", last ? [last.date, last.channel, last.note].filter(Boolean).join(' · ') : 'لا يوجد'), /*#__PURE__*/React.createElement("p", null, "\u0627\u0644\u0645\u062A\u0627\u0628\u0639\u0629 \xB7 ", l.nextDate || 'غير محددة', " \xB7 \u0627\u0644\u062A\u0633\u0644\u064A\u0645 \xB7 ", l.deliverDate || 'غير محدد'), l.snoozeReason && l.snoozed > 0 && /*#__PURE__*/React.createElement("p", null, "\u0633\u0628\u0628 \u0627\u0644\u062A\u0623\u062C\u064A\u0644 \xB7 ", l.snoozeReason), next && /*#__PURE__*/React.createElement("p", null, "\u0627\u0644\u0645\u0639\u0627\u064A\u0646\u0629 \xB7 ", next.date, " \xB7 ", next.time, " \xB7 ", next.place, " \xB7 ", uName(db, next.staff)), /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "\u0645\u0642\u0627\u0631\u0646\u0629 \u0645\u0631\u0627\u062C\u0639 \u0627\u0644\u0625\u0635\u062F\u0627\u0631\u0627\u062A \xB7 ", drawings.length), drawings.map(e => /*#__PURE__*/React.createElement("p", {
     key: e.id
   }, /*#__PURE__*/React.createElement("bdi", {
     dir: "ltr"
@@ -4707,6 +4717,308 @@ function Agenda({
     key: t,
     className: "card fieldItem"
   }, /*#__PURE__*/React.createElement("h3", null, t, " \xB7 ", selected.filter(match).length), selected.filter(match).map(row)))));
+}
+async function drawingCanvas(bytes, type, canvas, page = 1) {
+  const ctx = canvas.getContext('2d');
+  if (type === 'application/pdf') {
+    const pdf = await import('../vendor/pdfjs-6/pdf.min.mjs');
+    pdf.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdfjs-6/pdf.worker.min.mjs', document.baseURI).href;
+    const task = pdf.getDocument({
+      data: bytes.slice(),
+      isEvalSupported: false,
+      useWasm: false,
+      maxImageSize: 20000000,
+      disableFontFace: true
+    });
+    try {
+      const doc = await task.promise,
+        sheet = await doc.getPage(page);
+      const raw = sheet.getViewport({
+          scale: 1
+        }),
+        viewport = sheet.getViewport({
+          scale: Math.min(3, 2200 / Math.max(raw.width, raw.height))
+        });
+      canvas.width = Math.ceil(viewport.width);
+      canvas.height = Math.ceil(viewport.height);
+      await sheet.render({
+        canvasContext: ctx,
+        viewport
+      }).promise;
+      return doc.numPages;
+    } finally {
+      await task.destroy();
+    }
+  }
+  if (!['image/jpeg', 'image/png'].includes(type)) throw Error();
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+  let w = 0,
+    h = 0;
+  if (type === 'image/png') {
+    if (v.getUint32(0) !== 0x89504e47 || v.getUint32(12) !== 0x49484452) throw Error();
+    w = v.getUint32(16);
+    h = v.getUint32(20);
+  } else {
+    if (v.getUint16(0) !== 0xffd8) throw Error();
+    for (let i = 2; i < bytes.length;) {
+      if (bytes[i++] !== 255) throw Error();
+      while (bytes[i] === 255) i++;
+      const marker = bytes[i++],
+        len = v.getUint16(i);
+      if (len < 2 || marker === 218 || marker === 217) throw Error();
+      if ([192, 193, 194].includes(marker)) {
+        h = v.getUint16(i + 3);
+        w = v.getUint16(i + 5);
+        break;
+      }
+      i += len;
+    }
+  }
+  if (!w || !h || w * h > 25000000 || Math.max(w, h) > 20000) throw Error();
+  const image = await createImageBitmap(new Blob([bytes], {
+    type
+  }));
+  try {
+    if (image.width * image.height > 25000000) throw Error();
+    const scale = Math.min(1, 2200 / Math.max(image.width, image.height));
+    canvas.width = Math.ceil(image.width * scale);
+    canvas.height = Math.ceil(image.height * scale);
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return 1;
+  } finally {
+    image.close();
+  }
+}
+function DrawingRoom({
+  sb,
+  me,
+  lead
+}) {
+  const revisions = activities(lead).filter(e => ['2D', '3D'].includes(e.kind));
+  const [stored, set] = useState([]),
+    [reload, refresh] = useState(0),
+    [message, notify] = useState(''),
+    [busy, wait] = useState(false);
+  const [ids, pick] = useState([]),
+    [images, view] = useState([]),
+    [zoom, size] = useState(100),
+    [overlay, layer] = useState(false),
+    [alpha, blend] = useState(50);
+  const files = [...stored.map(x => ({
+    id: x.revision_id,
+    kind: x.kind,
+    number: x.revision_number,
+    reference: x.revision_reference
+  })), ...revisions.filter(e => !stored.some(x => x.revision_id === e.id))];
+  const live = useRef(false);
+  useEffect(() => {
+    live.current = true;
+    let active = true;
+    sb.from('nitaq_crm_drawings').select('revision_id,kind,revision_number,revision_reference,created_at').eq('lead_id', lead.id).then(({
+      data,
+      error
+    }) => {
+      if (active) {
+        view([]);
+        pick([]);
+        if (error) notify('تعذرت قراءة قائمة الملفات. تحقق من الاتصال والصلاحية.');else set(data);
+      }
+    });
+    return () => {
+      active = false;
+      live.current = false;
+    };
+  }, [reload]);
+  const label = e => e.kind + ' R' + e.number + ' · ' + e.reference;
+  const verify = async () => {
+    const user = await sb.auth.getUser();
+    if (!live.current || !me.authId || user.data?.user?.id !== me.authId) throw Error('تغيّر الحساب. أعد فتح السجل.');
+  };
+  async function upload(e, file) {
+    if (!file || busy) return;
+    wait(true);
+    notify('');
+    try {
+      if (!file.size || file.size > 2097152 || !['image/png', 'image/jpeg', 'application/pdf'].includes(file.type)) throw Error('اختر PDF أو PNG أو JPEG حتى 2 ميجابايت');
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      try {
+        await drawingCanvas(bytes, file.type, document.createElement('canvas'));
+      } catch {
+        throw Error('تعذرت قراءة المخطط. راجع الملف وكلمة الحماية أو استخدم صورة.');
+      }
+      let raw = '';
+      for (let i = 0; i < bytes.length; i += 8192) raw += String.fromCharCode(...bytes.subarray(i, i + 8192));
+      await verify();
+      const {
+        error
+      } = await sb.from('nitaq_crm_drawings').insert({
+        lead_id: lead.id,
+        revision_id: e.id,
+        kind: e.kind,
+        revision_number: String(e.number ?? ''),
+        revision_reference: String(e.reference ?? ''),
+        file_type: file.type,
+        payload: btoa(raw)
+      });
+      if (error) throw Error(error.code === '23505' ? 'سبق إرفاق ملف بهذا الإصدار. أنشئ إصدارًا جديدًا.' : 'لم يتأكد الرفع. تأكد من حفظ الإصدار والصلاحية ثم حدّث القائمة.');
+      notify('تم رفع الملف لهذا الإصدار');
+    } catch (err) {
+      notify(err.message);
+    } finally {
+      wait(false);
+      refresh(n => n + 1);
+    }
+  }
+  async function load(chosen, page = 1) {
+    wait(true);
+    notify('');
+    view([]);
+    try {
+      await verify();
+      const out = await Promise.all(chosen.map(async id => {
+        const {
+          data,
+          error
+        } = await sb.from('nitaq_crm_drawings').select('payload,file_type').eq('lead_id', lead.id).eq('revision_id', id).single();
+        if (error) throw Error();
+        const canvas = document.createElement('canvas'),
+          bytes = Uint8Array.from(atob(data.payload), c => c.charCodeAt(0));
+        const pages = await drawingCanvas(bytes, data.file_type, canvas, page);
+        return {
+          id,
+          canvas,
+          pages,
+          page,
+          bytes,
+          type: data.file_type
+        };
+      }));
+      await verify();
+      view(out);
+    } catch {
+      notify('تعذر فتح المخطط أو الصفحة المطلوبة. راجع الاتصال والصلاحية.');
+    } finally {
+      wait(false);
+    }
+  }
+  function download(x) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([x.bytes], {
+      type: x.type
+    }));
+    a.download = 'NITAQ-' + lead.sketchNo + '-' + x.id + '.' + x.type.split('/')[1];
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  }
+  return /*#__PURE__*/React.createElement("section", {
+    className: "card fieldItem drawings"
+  }, /*#__PURE__*/React.createElement("h3", null, "\u0645\u0644\u0641\u0627\u062A \u0627\u0644\u0645\u062E\u0637\u0637\u0627\u062A \xB7 ", lead.sketchNo), /*#__PURE__*/React.createElement("p", null, "\u0627\u062D\u0641\u0638 \u0645\u0631\u062C\u0639 \u0627\u0644\u0625\u0635\u062F\u0627\u0631 \u0623\u0648\u0644\u064B\u0627 \u062B\u0645 \u0623\u0631\u0641\u0642 \u0645\u0644\u0641\u064B\u0627 \u0648\u0627\u062D\u062F\u064B\u0627. \u064A\u0631\u0627\u0647 \u0645\u0646 \u064A\u0645\u0644\u0643 \u0642\u0631\u0627\u0621\u0629 \u0627\u0644\u0627\u0633\u0643\u062A\u0634. \u0644\u0644\u062A\u0639\u062F\u064A\u0644 \u0623\u0646\u0634\u0626 \u0625\u0635\u062F\u0627\u0631\u064B\u0627 \u062C\u062F\u064A\u062F\u064B\u0627. \u0644\u0627 \u064A\u0645\u0643\u0646 \u062D\u0630\u0641 \u0627\u0644\u0633\u062C\u0644 \u0627\u0644\u0645\u0631\u0641\u0642\u060C \u0627\u0633\u062A\u062E\u062F\u0645 \u0627\u0644\u0623\u0631\u0634\u064A\u0641."), /*#__PURE__*/React.createElement("button", {
+    className: "btn ghost sm",
+    disabled: busy,
+    onClick: () => {
+      notify('');
+      refresh(n => n + 1);
+    }
+  }, "\u062A\u062D\u062F\u064A\u062B \u0627\u0644\u0645\u0644\u0641\u0627\u062A"), files.map(e => /*#__PURE__*/React.createElement("div", {
+    className: "fileRow",
+    key: e.id
+  }, stored.some(x => x.revision_id === e.id && x.kind === e.kind) ? /*#__PURE__*/React.createElement("label", null, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
+    checked: ids.includes(e.id),
+    disabled: busy || ids.length === 2 && !ids.includes(e.id),
+    onChange: ev => {
+      view([]);
+      pick(ev.target.checked ? [...ids, e.id] : ids.filter(id => id !== e.id));
+    }
+  }), " ", /*#__PURE__*/React.createElement("bdi", null, label(e))) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("bdi", null, label(e)), canEdit(me, lead) && lead.workst !== 'Done' && /*#__PURE__*/React.createElement("input", {
+    "aria-label": 'رفع ' + label(e),
+    disabled: busy,
+    type: "file",
+    accept: "application/pdf,image/jpeg,image/png",
+    onChange: ev => {
+      upload(e, ev.target.files[0]);
+      ev.target.value = '';
+    }
+  })))), /*#__PURE__*/React.createElement("p", {
+    role: "status"
+  }, busy ? 'جارٍ معالجة الملف…' : message), /*#__PURE__*/React.createElement("button", {
+    className: "btn gold",
+    disabled: busy || !ids.length,
+    onClick: () => load(ids)
+  }, ids.length === 2 ? 'مقارنة الإصدارين' : 'فتح الإصدار'), images.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "dayTools"
+  }, /*#__PURE__*/React.createElement("label", null, "\u0627\u0644\u062A\u0643\u0628\u064A\u0631 ", /*#__PURE__*/React.createElement("input", {
+    type: "range",
+    min: "100",
+    max: "300",
+    step: "10",
+    value: zoom,
+    onChange: e => size(+e.target.value)
+  }), " ", zoom, "%"), images.length === 2 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("label", null, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
+    checked: overlay,
+    onChange: e => layer(e.target.checked)
+  }), " \u062A\u0631\u0627\u0643\u0628 \u0628\u0635\u0631\u064A"), overlay && /*#__PURE__*/React.createElement("label", null, "\u0634\u0641\u0627\u0641\u064A\u0629 \u0627\u0644\u0645\u062E\u0637\u0637 \u0627\u0644\u062B\u0627\u0646\u064A ", /*#__PURE__*/React.createElement("input", {
+    type: "range",
+    value: alpha,
+    onChange: e => blend(+e.target.value)
+  }))), /*#__PURE__*/React.createElement("button", {
+    className: "btn ghost",
+    onClick: () => view([])
+  }, "\u0625\u063A\u0644\u0627\u0642 \u0627\u0644\u0645\u0639\u0627\u064A\u0646\u0629")), /*#__PURE__*/React.createElement("p", null, "\u0627\u0644\u0645\u0642\u0627\u0631\u0646\u0629 \u0628\u0635\u0631\u064A\u0629 \u062D\u0633\u0628 \u0639\u0631\u0636 \u0627\u0644\u0635\u0641\u062D\u0629. \u0627\u062E\u062A\u0644\u0627\u0641 \u0645\u0642\u064A\u0627\u0633 \u0627\u0644\u0631\u0633\u0645 \u0623\u0648 \u0627\u0644\u0625\u0637\u0627\u0631 \u064A\u0624\u062B\u0631 \u0641\u064A \u0627\u0644\u062A\u0637\u0627\u0628\u0642."), images.map(x => /*#__PURE__*/React.createElement("div", {
+    key: x.id
+  }, /*#__PURE__*/React.createElement("bdi", null, label(files.find(e => e.id === x.id) || {
+    kind: '',
+    number: '',
+    reference: x.id
+  })), " ", /*#__PURE__*/React.createElement("button", {
+    className: "btn sm ghost",
+    onClick: () => download(x)
+  }, "\u062A\u0646\u0632\u064A\u0644"))), /*#__PURE__*/React.createElement("div", {
+    className: "drawingScroll"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "drawingPair",
+    style: {
+      width: zoom + '%',
+      gridTemplateColumns: images.length === 2 && !overlay ? '1fr 1fr' : '1fr'
+    }
+  }, images.map((x, i) => /*#__PURE__*/React.createElement("div", {
+    key: x.id,
+    style: overlay ? {
+      gridArea: '1/1',
+      opacity: i ? alpha / 100 : 1
+    } : {},
+    ref: el => {
+      if (el) el.replaceChildren(x.canvas);
+    }
+  })))), /*#__PURE__*/React.createElement("div", {
+    className: "dayTools"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "btn ghost",
+    disabled: images[0].page === 1,
+    onClick: () => load(ids, images[0].page - 1)
+  }, "\u0627\u0644\u0633\u0627\u0628\u0642\u0629"), "\u0635\u0641\u062D\u0629 ", images[0].page, " \u0645\u0646 ", Math.min(...images.map(x => x.pages)), /*#__PURE__*/React.createElement("button", {
+    className: "btn ghost",
+    disabled: images.some(x => x.page >= x.pages),
+    onClick: () => load(ids, images[0].page + 1)
+  }, "\u0627\u0644\u062A\u0627\u0644\u064A\u0629"))));
+}
+function ProjectJump({
+  lead
+}) {
+  if (lead.grade !== 'proj' || !lead.projectNo || window.parent === window || location.protocol === 'file:') return null;
+  return /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn ghost",
+    onClick: () => {
+      if (!lead.accountingId && !confirm('لا يوجد معرّف حسابات مرتبط. البحث برقم المشروع فقط؟ راجع المالك قبل المتابعة.')) return;
+      parent.postMessage({
+        type: 'nitaq-open-engineering',
+        number: String(lead.projectNo),
+        account: String(lead.accountingId || '')
+      }, location.origin);
+    }
+  }, "\u0641\u062A\u062D \u0641\u064A \u0645\u062A\u0627\u0628\u0639\u0629 \u0627\u0644\u0645\u0634\u0627\u0631\u064A\u0639 \xB7 ", lead.projectNo);
 }
 function Clients({
   db,
@@ -7606,7 +7918,7 @@ function App() {
     className: "sfoot"
   }, /*#__PURE__*/React.createElement("span", {
     className: "vchip"
-  }, "CRM 18.12 R2"), " \u0646\u0638\u0627\u0645 \u0645\u062A\u0627\u0628\u0639\u0629 \u0627\u0644\u0639\u0645\u0644\u0627\u0621", /*#__PURE__*/React.createElement("br", null), "SHARJAH\u2013UAE \xB7 ", /*#__PURE__*/React.createElement("span", {
+  }, "CRM 18.12 R3"), " \u0646\u0638\u0627\u0645 \u0645\u062A\u0627\u0628\u0639\u0629 \u0627\u0644\u0639\u0645\u0644\u0627\u0621", /*#__PURE__*/React.createElement("br", null), "SHARJAH\u2013UAE \xB7 ", /*#__PURE__*/React.createElement("span", {
     className: "num"
   }, "+971 56 816 6402"))), /*#__PURE__*/React.createElement("div", {
     className: "main"
@@ -7665,6 +7977,7 @@ function App() {
     open: setDrawer,
     field: field
   }), view === 'field' && /*#__PURE__*/React.createElement(FieldDesk, {
+    sb: inCloud ? cloud.sb : null,
     key: me.id,
     db: scoped,
     me: me,

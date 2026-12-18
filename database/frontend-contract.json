@@ -274,6 +274,11 @@
       ],
       "tables": [
         {
+          "name": "nitaq_crm_drawings",
+          "column": "revision_id",
+          "migration": "database/crm/20261218093000_crm_drawings.sql"
+        },
+        {
           "name": "nitaq_crm_records",
           "column": "id",
           "migration": "existing CRM schema",

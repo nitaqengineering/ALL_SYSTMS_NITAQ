@@ -166,3 +166,25 @@ function initQuickWork(){
   });
   if(typeof window!=='undefined')window.addEventListener('beforeunload',event=>{if(dialogHasChanges()||followupDrafts.size||saveWarning){event.preventDefault();event.returnValue='';}});
 }
+
+// Portal navigation is a lookup inside the already authorised engineering workspace.
+window.addEventListener('message',event=>{
+ if(window.parent===window||event.origin!==location.origin||event.source!==parent||event.data?.type!=='nitaq-focus-project')return;
+ const {number,account}=event.data;
+ if(typeof number!=='string'||!number.trim()||typeof account!=='string')return;
+ const norm=v=>String(v??'').normalize('NFKC').replace(/[٠-٩۰-۹]/g,c=>c.charCodeAt(0)&15).trim().toUpperCase();
+ clearInterval(window.nitaqProjectLookup);
+ let tries=0;
+ window.nitaqProjectLookup=setInterval(()=>{
+  if(!window.NITAQ_SHARED_ACTIVE||!sharedWorkspaceActor){
+   if(++tries>=100){clearInterval(window.nitaqProjectLookup);toast('افتح حساب متابعة المشاريع ثم أعد المحاولة');}
+   return;
+  }
+  clearInterval(window.nitaqProjectLookup);
+  const matches=projects.filter(p=>norm(p.id)===norm(number));
+  if(matches.length!==1)return toast('لا توجد مطابقة وحيدة في المشاريع المتاحة');
+  const project=matches[0];
+  if(account&&String(project.accountingProjectId||'')!==account)return toast('معرّف الحسابات غير مطابق. راجع الربط قبل المتابعة.');
+  focusProject(project.id);
+ },200);
+});

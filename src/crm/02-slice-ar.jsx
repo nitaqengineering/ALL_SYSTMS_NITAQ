@@ -1315,7 +1315,7 @@ function fieldUpdate(db,user,base,item){
  }
  return {...db,inter,leads:db.leads.map(x=>x.id===l.id?changed:x)};
 }
-function FieldDesk({db,me,apply,initialId}){
+function FieldDesk({db,me,apply,initialId,sb}){
  const [sel,select]=useState(initialId||''),[q,search]=useState(''),[mode,filter]=useState('all'),[draft,edit]=useState(null),[error,warn]=useState('');
  const leads=db.leads.filter(l=>isMine(me,l)),names=cIdx(db);
  const title=l=>[l.sketchNo,l.projectNo,names.get(l.clientId)?.name].filter(Boolean).join(' · ');
@@ -1357,6 +1357,8 @@ function FieldDesk({db,me,apply,initialId}){
   <select className="in" aria-label="الاسكتش" value={sel} onChange={e=>select(e.target.value)}><option value="">كل السجلات · اختر للإضافة</option>{leads.filter(l=>officeFind(title(l)).includes(officeFind(q))).map(l=><option key={l.id} value={l.id}>{title(l)}</option>)}</select>
   {current&&canEdit(me,current)&&current.workst!=='Done'&&<><button className="btn gold" onClick={()=>start(current,{kind:'visit'})}>+ معاينة</button><button className="btn ghost" onClick={()=>start(current,{kind:'2D'})}>+ إصدار مخطط</button></>}
  </div><div className="dayTabs">{[['all','الكل'],['due','معاينات مستحقة'],['visit','الزيارات'],['2D','2D'],['3D','3D']].map(([k,t])=><button key={k} className={'btn '+(mode===k?'gold':'ghost')} aria-pressed={mode===k} onClick={()=>filter(k)}>{t}</button>)}</div>
+ {current&&<ProjectJump lead={current}/>}
+ {current&&sb&&<DrawingRoom key={current.id+':'+me.id} lead={current} sb={sb} me={me}/>}
  {!rows.length&&<p className="card empty">لا توجد نتائج. اختر اسكتشًا لإضافة معاينة أو إصدار.</p>}
  {rows.map(({l,e})=><article className="card fieldItem" key={e.id}>
  <h3>{title(l)}</h3><p>{e.date} · {e.kind==='visit'?visitLabels[e.status]+' · '+e.time+' · '+uName(db,e.staff):<><bdi dir="ltr">{e.kind} R{e.number}</bdi> · {e.stage}</>}</p>
@@ -1433,7 +1435,7 @@ function FollowBrief({db,l,client}){
  const texts=['نرجو تأكيد موعد المتابعة'+(l.nextDate?' يوم '+l.nextDate:'')+'.','هل يناسبكم تحديد موعد لمعاينة الموقع؟','نرجو موافاتنا بملاحظاتكم على المخطط.'];
  const drawings=entries.filter(e=>['2D','3D'].includes(e.kind));
  return <section className="fieldItem">
-  <h3>ملخص المتابعة</h3>
+  <h3>ملخص المتابعة</h3><ProjectJump lead={lead}/>
   <p>{l.workst||'الحالة غير محددة'} · {dsp(l.required)||'المطلوب غير محدد'} · {uName(db,l.engineerId)||'غير مسند'}</p>
   <p>آخر تواصل موثّق · {last?[last.date,last.channel,last.note].filter(Boolean).join(' · '):'لا يوجد'}</p>
   <p>المتابعة · {l.nextDate||'غير محددة'} · التسليم · {l.deliverDate||'غير محدد'}</p>
@@ -1474,4 +1476,126 @@ function Agenda({db,me,open,field}){
  {mode==='pipeline'&&GRADES.map(g=>{const entries=selected.filter(l=>l.grade===g.id);return <article className="card fieldItem" key={g.id}><h3>{g.l} · {entries.length}</h3>{entries.map(row)}</article>})}
  {mode==='alerts'&&[['بدون موعد',l=>gradeOf(l.grade).live&&!l.nextDate],['بدون مهندس نشط',l=>!db.users.some(u=>u.active!==false&&u.id===l.engineerId)],['تأجيل متكرر',l=>l.snoozed>=3],['مراجعة الربط',l=>Boolean(l.projectNo)!==(l.grade==='proj')]].map(([t,match])=><article key={t} className="card fieldItem"><h3>{t} · {selected.filter(match).length}</h3>{selected.filter(match).map(row)}</article>)}
  </div></div>
+}
+async function drawingCanvas(bytes,type,canvas,page=1){
+ const ctx=canvas.getContext('2d');
+ if(type==='application/pdf'){
+  const pdf=await import('../vendor/pdfjs-6/pdf.min.mjs');
+  pdf.GlobalWorkerOptions.workerSrc=new URL('../vendor/pdfjs-6/pdf.worker.min.mjs',document.baseURI).href;
+  const task=pdf.getDocument({data:bytes.slice(),isEvalSupported:false,useWasm:false,maxImageSize:20000000,disableFontFace:true});
+  try{
+   const doc=await task.promise, sheet=await doc.getPage(page);
+   const raw=sheet.getViewport({scale:1}),viewport=sheet.getViewport({scale:Math.min(3,2200/Math.max(raw.width,raw.height))});
+   canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+   await sheet.render({canvasContext:ctx,viewport}).promise;
+   return doc.numPages;
+  }finally{await task.destroy()}
+ }
+ if(!['image/jpeg','image/png'].includes(type))throw Error();
+ const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.length);
+ let w=0,h=0;
+ if(type==='image/png'){
+  if(v.getUint32(0)!==0x89504e47||v.getUint32(12)!==0x49484452)throw Error();
+  w=v.getUint32(16);h=v.getUint32(20);
+ }else{
+  if(v.getUint16(0)!==0xffd8)throw Error();
+  for(let i=2;i<bytes.length;){
+   if(bytes[i++]!==255)throw Error();
+   while(bytes[i]===255)i++;
+   const marker=bytes[i++],len=v.getUint16(i);
+   if(len<2||marker===218||marker===217)throw Error();
+   if([192,193,194].includes(marker)){h=v.getUint16(i+3);w=v.getUint16(i+5);break}
+   i+=len;
+  }
+ }
+ if(!w||!h||w*h>25000000||Math.max(w,h)>20000)throw Error();
+ const image=await createImageBitmap(new Blob([bytes],{type}));
+ try{
+  if(image.width*image.height>25000000)throw Error();
+  const scale=Math.min(1,2200/Math.max(image.width,image.height));
+  canvas.width=Math.ceil(image.width*scale);canvas.height=Math.ceil(image.height*scale);
+  ctx.drawImage(image,0,0,canvas.width,canvas.height);
+  return 1;
+ }finally{image.close()}
+}
+function DrawingRoom({sb,me,lead}){
+ const revisions=activities(lead).filter(e=>['2D','3D'].includes(e.kind));
+ const [stored,set]=useState([]),[reload,refresh]=useState(0),[message,notify]=useState(''),[busy,wait]=useState(false);
+ const [ids,pick]=useState([]),[images,view]=useState([]),[zoom,size]=useState(100),[overlay,layer]=useState(false),[alpha,blend]=useState(50);
+ const files=[...stored.map(x=>({id:x.revision_id,kind:x.kind,number:x.revision_number,reference:x.revision_reference})),...revisions.filter(e=>!stored.some(x=>x.revision_id===e.id))];
+ const live=useRef(false);
+ useEffect(()=>{
+  live.current=true;let active=true;
+  sb.from('nitaq_crm_drawings').select('revision_id,kind,revision_number,revision_reference,created_at').eq('lead_id',lead.id).then(({data,error})=>{
+   if(active){view([]);pick([]);if(error)notify('تعذرت قراءة قائمة الملفات. تحقق من الاتصال والصلاحية.');else set(data)}
+  });
+  return ()=>{active=false;live.current=false};
+ },[reload]);
+ const label=e=>e.kind+' R'+e.number+' · '+e.reference;
+ const verify=async()=>{
+  const user=await sb.auth.getUser();
+  if(!live.current||!me.authId||user.data?.user?.id!==me.authId)throw Error('تغيّر الحساب. أعد فتح السجل.');
+ };
+ async function upload(e,file){
+  if(!file||busy)return;
+  wait(true);notify('');
+  try{
+   if(!file.size||file.size>2097152||!['image/png','image/jpeg','application/pdf'].includes(file.type))throw Error('اختر PDF أو PNG أو JPEG حتى 2 ميجابايت');
+   const bytes=new Uint8Array(await file.arrayBuffer());
+   try{await drawingCanvas(bytes,file.type,document.createElement('canvas'))}catch{throw Error('تعذرت قراءة المخطط. راجع الملف وكلمة الحماية أو استخدم صورة.')}
+   let raw='';for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192));
+   await verify();
+   const {error}=await sb.from('nitaq_crm_drawings').insert({lead_id:lead.id,revision_id:e.id,kind:e.kind,revision_number:String(e.number??''),revision_reference:String(e.reference??''),file_type:file.type,payload:btoa(raw)});
+   if(error)throw Error(error.code==='23505'?'سبق إرفاق ملف بهذا الإصدار. أنشئ إصدارًا جديدًا.':'لم يتأكد الرفع. تأكد من حفظ الإصدار والصلاحية ثم حدّث القائمة.');
+   notify('تم رفع الملف لهذا الإصدار');
+  }catch(err){notify(err.message)}finally{wait(false);refresh(n=>n+1)}
+ }
+ async function load(chosen,page=1){
+  wait(true);notify('');view([]);
+  try{
+   await verify();
+   const out=await Promise.all(chosen.map(async id=>{
+    const {data,error}=await sb.from('nitaq_crm_drawings').select('payload,file_type').eq('lead_id',lead.id).eq('revision_id',id).single();
+    if(error)throw Error();
+    const canvas=document.createElement('canvas'),bytes=Uint8Array.from(atob(data.payload),c=>c.charCodeAt(0));
+    const pages=await drawingCanvas(bytes,data.file_type,canvas,page);
+    return {id,canvas,pages,page,bytes,type:data.file_type};
+   }));
+   await verify();view(out);
+  }catch{notify('تعذر فتح المخطط أو الصفحة المطلوبة. راجع الاتصال والصلاحية.')}finally{wait(false)}
+ }
+ function download(x){
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([x.bytes],{type:x.type}));
+  a.download='NITAQ-'+lead.sketchNo+'-'+x.id+'.'+x.type.split('/')[1];
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+ }
+ return <section className="card fieldItem drawings">
+ <h3>ملفات المخططات · {lead.sketchNo}</h3>
+ <p>احفظ مرجع الإصدار أولًا ثم أرفق ملفًا واحدًا. يراه من يملك قراءة الاسكتش. للتعديل أنشئ إصدارًا جديدًا. لا يمكن حذف السجل المرفق، استخدم الأرشيف.</p>
+ <button className="btn ghost sm" disabled={busy} onClick={()=>{notify('');refresh(n=>n+1)}}>تحديث الملفات</button>
+ {files.map(e=><div className="fileRow" key={e.id}>
+ {stored.some(x=>x.revision_id===e.id&&x.kind===e.kind)?<label><input type="checkbox" checked={ids.includes(e.id)} disabled={busy||ids.length===2&&!ids.includes(e.id)} onChange={ev=>{view([]);pick(ev.target.checked?[...ids,e.id]:ids.filter(id=>id!==e.id))}}/> <bdi>{label(e)}</bdi></label>:<><bdi>{label(e)}</bdi>{canEdit(me,lead)&&lead.workst!=='Done'&&<input aria-label={'رفع '+label(e)} disabled={busy} type="file" accept="application/pdf,image/jpeg,image/png" onChange={ev=>{upload(e,ev.target.files[0]);ev.target.value=''}}/>}</>}
+ </div>)}
+ <p role="status">{busy?'جارٍ معالجة الملف…':message}</p>
+ <button className="btn gold" disabled={busy||!ids.length} onClick={()=>load(ids)}>{ids.length===2?'مقارنة الإصدارين':'فتح الإصدار'}</button>
+ {images.length>0&&<>
+ <div className="dayTools"><label>التكبير <input type="range" min="100" max="300" step="10" value={zoom} onChange={e=>size(+e.target.value)}/> {zoom}%</label>
+ {images.length===2&&<><label><input type="checkbox" checked={overlay} onChange={e=>layer(e.target.checked)}/> تراكب بصري</label>{overlay&&<label>شفافية المخطط الثاني <input type="range" value={alpha} onChange={e=>blend(+e.target.value)}/></label>}</>}
+ <button className="btn ghost" onClick={()=>view([])}>إغلاق المعاينة</button></div>
+ <p>المقارنة بصرية حسب عرض الصفحة. اختلاف مقياس الرسم أو الإطار يؤثر في التطابق.</p>
+ {images.map(x=><div key={x.id}><bdi>{label(files.find(e=>e.id===x.id)||{kind:'',number:'',reference:x.id})}</bdi> <button className="btn sm ghost" onClick={()=>download(x)}>تنزيل</button></div>)}
+ <div className="drawingScroll"><div className="drawingPair" style={{width:zoom+'%',gridTemplateColumns:images.length===2&&!overlay?'1fr 1fr':'1fr'}}>
+ {images.map((x,i)=><div key={x.id} style={overlay?{gridArea:'1/1',opacity:i?alpha/100:1}:{}} ref={el=>{if(el)el.replaceChildren(x.canvas)}}/>)}</div></div>
+ <div className="dayTools"><button className="btn ghost" disabled={images[0].page===1} onClick={()=>load(ids,images[0].page-1)}>السابقة</button>صفحة {images[0].page} من {Math.min(...images.map(x=>x.pages))}<button className="btn ghost" disabled={images.some(x=>x.page>=x.pages)} onClick={()=>load(ids,images[0].page+1)}>التالية</button></div>
+ </>}
+ </section>
+}
+
+function ProjectJump({lead}){
+ if(lead.grade!=='proj'||!lead.projectNo||window.parent===window||location.protocol==='file:')return null;
+ return <button type="button" className="btn ghost" onClick={()=>{
+  if(!lead.accountingId&&!confirm('لا يوجد معرّف حسابات مرتبط. البحث برقم المشروع فقط؟ راجع المالك قبل المتابعة.'))return;
+  parent.postMessage({type:'nitaq-open-engineering',number:String(lead.projectNo),account:String(lead.accountingId||'')},location.origin);
+ }}>فتح في متابعة المشاريع · {lead.projectNo}</button>
 }

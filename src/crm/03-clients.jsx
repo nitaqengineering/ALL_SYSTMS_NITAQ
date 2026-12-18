@@ -1283,7 +1283,7 @@ function App(){
           {n.id==='today'&&!late&&(tod+deliv)>0&&<span className="pill q">{tod+deliv}</span>}
           {n.id==='groups'&&noGrp>0&&<span className="pill q">{noGrp}</span>}
           {n.id==='tasks'&&myTasksDue>0&&<span className="pill">{myTasksDue}</span>}</a>)}</nav>
-      <div className="sfoot"><span className="vchip">CRM 18.12 R2</span> نظام متابعة العملاء<br/>SHARJAH–UAE · <span className="num">+971 56 816 6402</span></div>
+      <div className="sfoot"><span className="vchip">CRM 18.12 R3</span> نظام متابعة العملاء<br/>SHARJAH–UAE · <span className="num">+971 56 816 6402</span></div>
     </aside>
     <div className="main">
       <header className="top">
@@ -1309,7 +1309,7 @@ function App(){
           <button className="btn sm" onClick={()=>cloudFlush(true)}>إعادة تأكيد الحفظ</button><button className="btn sm" onClick={downloadDraft}>تنزيل تعديلاتك</button><button className="btn sm" onClick={refreshAfterConflict}>قراءة النسخة الحالية</button> · البيانات كلها لسه في الذاكرة لحد ما تقفل الصفحة</span>
       </div>}
       {view==='agenda'&&<Agenda key={me.id} db={scoped} me={me} open={setDrawer} field={field}/>}
-      {view==='field'&&<FieldDesk key={me.id} db={scoped} me={me} initialId={fieldId} apply={applyField}/>}
+      {view==='field'&&<FieldDesk sb={inCloud?cloud.sb:null} key={me.id} db={scoped} me={me} initialId={fieldId} apply={applyField}/>}
       {view==='today'&&<Daily db={db} me={me} open={setDrawer} logCall={setCall} done={done} snooze={snooze} go={setView} onPrint={()=>setPDlg(true)} taskDone={taskDone}/>}
       {view==='records'&&<Records field={field} batch={batch} key={"live"+me.id} db={scoped} me={me} open={setDrawer} add={()=>setDrawer(blank())} logCall={setCall} patchLead={patchLead} patchClient={patchClient} cols={cols} setCols={setCols} onPrint={p=>setPRec(p)} toast={toast} recF={recF} setRecF={setRecF} done={done}/>}
       {view==='archive'&&<Records field={field} batch={batch} key={"archive"+me.id} db={scoped} me={me} open={setDrawer} add={()=>setDrawer(blank())} logCall={setCall} patchLead={patchLead} patchClient={patchClient} cols={cols} setCols={setCols} onPrint={p=>setPRec(p)} toast={toast} recF={archF} setRecF={setArchF} archived done={done}/>}

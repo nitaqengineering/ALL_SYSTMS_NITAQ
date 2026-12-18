@@ -498,6 +498,11 @@ td.stk-name .nml{white-space:normal;text-align:right}
 .agendaGrid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,275px),1fr));align-items:start}
 .agendaGrid .btn{white-space:normal;text-align:start;width:100%;margin:8px 0 0;overflow-wrap:anywhere}
 .dw .tabs{flex-wrap:wrap}.fieldItem textarea{margin-block:10px}
+.drawingScroll{max-height:70vh;overflow:auto;background:#edf2f6;border:1px solid var(--line)}
+.drawingPair{display:grid;align-items:start;gap:4px}.drawingPair>div{min-width:0}
+.drawingPair canvas{display:block;width:100%;background:white}
+.drawings .dayTools,.drawings .fileRow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.drawings .fileRow input{max-width:100%}.drawings .btn{margin-block:8px}
 </style>
 
 <link rel="stylesheet" href="../office-responsive.css?v=20261118-ui3">
@@ -546,7 +551,7 @@ async function readAccountingCloudProjects(client,userId,number,accountingId){
 </script>
 <script src="safety.js?v=20261111-fix3"></script>
 <script src="journal.js?v=20261120-durable-pending"></script>
-<script src="app.js?v=20261218-office" data-nitaq-manifest="../../src/crm/manifest.json"></script>
+<script src="app.js?v=20261218-r3" data-nitaq-manifest="../../src/crm/manifest.json"></script>
 <div style="text-align:center;padding:14px;font-size:12px;color:var(--ink-soft)" class="no-print">INFO@NITAQ.AE · +971 56 816 6402 · SHARJAH–UAE · نصنع الحيّز ليبقى الأثر</div>
 <script src="../office-responsive.js?v=20261118-ui3"></script>
 <script src="../office-dialogs.js?v=20261118-ui3"></script>
