@@ -463,6 +463,41 @@ td.stk-name .nml{white-space:normal;text-align:right}
 .dayTabs{display:grid;grid-template-columns:1fr 1fr}.daily .dayTabs button{justify-content:space-between;padding:8px}
 .rows .fc{padding:12px;gap:8px}.rows .fc .acts>*{min-height:40px}
 }
+
+:root{--radius:12px;--line:#d8e2eb;--ink-soft:#425775}
+.wrap{max-width:none;padding:18px 22px 54px}
+.card,.dw,.panel,.btn,.in{border-radius:9px}
+.card{box-shadow:none}.card::before,.card::after{display:none}
+.btn.gold,.btn.gold:hover{background:#096761;color:white;border-color:#096761}
+.btn.gold:hover{background:#07514c}
+.btn.ghost:hover{background:#e8f4f3;border-color:#438981}
+.wrap :is(button,summary,select,input,textarea):focus-visible{outline:3px solid #2577b0;outline-offset:2px}
+.wrap .hint,.fieldItem small,.recordGrid small{font-size:13px;color:#465e75}
+.wrap .filt{background:white;border:1px solid var(--line);border-radius:12px;padding:12px;gap:8px;margin-bottom:10px}
+.fieldForm,.recordGrid,.lensBars,.bulkList{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr))}
+.fieldForm{padding:20px;max-width:970px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.fieldForm :is(h3,div,p){grid-column:1/-1}
+.fieldForm label{font-weight:700;display:grid;gap:5px}
+.fieldForm .in,.fieldForm label,.dayTools>*{min-width:0;max-width:100%}
+.wrap .dayTools>.in{flex:1 1 195px;width:auto}
+.fieldItem,.lens,.recordGrid article{padding:16px;margin-block:12px;overflow-wrap:anywhere}
+.fieldItem p,.fieldItem details,.bulk .dayTools{margin-block:10px}
+.fieldItem .btn{margin-inline-start:12px}
+.wrap summary{cursor:pointer;font-weight:700;color:#155b67;padding:9px}
+.moreFilters{margin-bottom:12px}.bulk{flex:1 0 100%}
+.bulkList,.lensBars{max-height:280px;overflow:auto;margin-block:14px;padding:4px}
+.lensBars button{display:grid;grid-template-columns:1fr 1fr auto;align-items:center;gap:9px;border:1px solid var(--line);border-radius:8px;background:#f6f9fc;padding:10px;font:inherit;color:inherit;cursor:pointer;overflow-wrap:anywhere}
+.lensBars button[aria-pressed=true]{background:#def0ec;border-color:#096761}
+.lensBars meter{width:100%}.reportLens{padding-bottom:0}
+.recordGrid{padding:12px;background:#f4f7fa;grid-template-columns:repeat(auto-fill,minmax(min(100%,345px),1fr))}
+.recordGrid article{border-radius:12px;border:1px solid var(--line);background:white;margin:0}
+.recordGrid article>div{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:5px 0;border-bottom:1px solid #edf1f4}
+.recordGrid article>div>*{min-width:0;max-width:100%}
+.recordGrid article small{flex:none}.recordGrid .rowbtns{flex-wrap:wrap}
+@media(max-width:720px){.wrap{padding:10px}.fieldForm{grid-template-columns:1fr;padding:14px}.fieldForm .in{font-size:16px}.wrap .filt{padding:8px}.dayTools .btn{min-height:40px}}
+.agendaGrid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,275px),1fr));align-items:start}
+.agendaGrid .btn{white-space:normal;text-align:start;width:100%;margin:8px 0 0;overflow-wrap:anywhere}
+.dw .tabs{flex-wrap:wrap}.fieldItem textarea{margin-block:10px}
 </style>
 
 <link rel="stylesheet" href="../office-responsive.css?v=20261118-ui3">
@@ -511,7 +546,7 @@ async function readAccountingCloudProjects(client,userId,number,accountingId){
 </script>
 <script src="safety.js?v=20261111-fix3"></script>
 <script src="journal.js?v=20261120-durable-pending"></script>
-<script src="app.js?v=20261218-daily" data-nitaq-manifest="../../src/crm/manifest.json"></script>
+<script src="app.js?v=20261218-office" data-nitaq-manifest="../../src/crm/manifest.json"></script>
 <div style="text-align:center;padding:14px;font-size:12px;color:var(--ink-soft)" class="no-print">INFO@NITAQ.AE · +971 56 816 6402 · SHARJAH–UAE · نصنع الحيّز ليبقى الأثر</div>
 <script src="../office-responsive.js?v=20261118-ui3"></script>
 <script src="../office-dialogs.js?v=20261118-ui3"></script>

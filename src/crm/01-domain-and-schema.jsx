@@ -213,7 +213,7 @@ const gradeOf=id=>_GM.get(id)||GRADES[0];
 
 /* عرض النصوص اللاتينية (D2 / D3 / villa twin) داخل نص عربي بدون انعكاس.
    عزل ثنائي الاتجاه — للعرض فقط، القيمة المخزّنة والمصدّرة تفضل نظيفة. */
-const dsp=v=>(typeof v==='string'&&/[A-Za-z]/.test(v))?'\u2066'+v+'\u2069':v;
+const dsp=v=>v==='D2'?'2D':v==='D3'?'3D':(typeof v==='string'&&/[A-Za-z]/.test(v))?'\u2066'+v+'\u2069':v;
 
 /* نوع السجل — آلي، زي الشيت بالظبط */
 const recType=l=>l.projectNo?'مشروع':'اسكتش';
@@ -251,10 +251,10 @@ const phoneOut=v=>String(v||'').replace(/^\+/,'');
 function normGroup(v){
   if(!v) return '';
   const t=String(v).trim();
-  const m=t.match(/chat\.whatsapp\.com\/([A-Za-z0-9_-]{10,})/)||t.match(/^([A-Za-z0-9_-]{15,})$/);
+  const m=t.match(/^https:\/\/chat\.whatsapp\.com\/([A-Za-z0-9_-]{10,80})(?:[?#][^\s]*)?$/i)||t.match(/^([A-Za-z0-9_-]{15,80})$/);
   return m?'https://chat.whatsapp.com/'+m[1]:t;
 }
-const isGroup=v=>/^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9_-]{10,}$/.test(v||'');
+const isGroup=v=>/^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9_-]{10,80}$/.test(v||'');
 
 /* محرك المتابعة — للنشطين فقط (فعال / هام / هام جدا) */
 function followUp(l){

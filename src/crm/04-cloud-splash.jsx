@@ -431,7 +431,7 @@ function printCell(id,{l,f,s,c},db){
     case 'proj':   return l.projectNo||'اسكتش';
     case 'sk':     return String(l.sketchNo||'');
     case 'grade':  return gradeOf(l.grade).l+(l.grade==='dead'&&l.lossReason?' — '+l.lossReason:'');
-    case 'req':    return l.required||'—';
+    case 'req':    return dsp(l.required)||'—';
     case 'work':   return l.workst||'—';
     case 'follow': return f.l;
     case 'last':   return fmt(l.lastDate);
@@ -456,7 +456,7 @@ function PrintRecDialog({payload,close,run}){
   const [orient,setOrient]=useState('landscape');
   const [cbx,setCbx]=useState(true);
   const [sig,setSig]=useState(true);
-  const cols=COLS.filter(x=>payload.colIds.includes(x.id)&&x.id!=='act');
+  const cols=orderedColumns(payload.colIds).filter(x=>x.id!=='act');
   return <div className="mo" onClick={e=>e.target===e.currentTarget&&close()}>
     <div className="box">
       <h3>طباعة سجل العملاء — A4</h3>
@@ -496,7 +496,7 @@ function PrintRecDialog({payload,close,run}){
 
 function PrintRecords({db,cfg}){
   if(!cfg||cfg.kind!=='records') return null;
-  const cols=COLS.filter(x=>cfg.colIds.includes(x.id)&&x.id!=='act');
+  const cols=orderedColumns(cfg.colIds).filter(x=>x.id!=='act');
   const T=todayISO();
   return <div className="printsheet">
     <style>{'@page{size:A4 '+cfg.orient+';margin:9mm 8mm}'}</style>
@@ -567,7 +567,7 @@ function ChgRow({db,e,revert,showEnt}){
       <span className="num">{d.slice(0,10).split('-').reverse().join('/')}</span>
       {' '}<span className="num">{d.slice(11,16)}</span> · {uName(db,e.byId)||'—'}
     </div>
-    {!isNew&&!isDel&&<button className="btn xs ghost" onClick={()=>revert(e)}
+    {!isNew&&!isDel&&e.f!=='crmActivityLabel'&&<button className="btn xs ghost" onClick={()=>revert(e)}
       title="رجّع القيمة القديمة">↶ استرجاع</button>}
   </div>;
 }

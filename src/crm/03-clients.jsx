@@ -1,14 +1,15 @@
 function Clients({db,open,addFor,onPrint}){
-  const [q,setQ]=useState('');
+  const [q,setQ]=useState(''),[alpha,order]=useState(false);
   const byC=useMemo(()=>idxGroup(db.leads,'clientId'),[db.leads]);
   const areasOf=ls=>{const s=[...new Set(ls.map(l=>l.area||l.emirate).filter(Boolean))];
     return s.length?s.join(' · '):'—';};
   const rows=db.clients.map(c=>({c,ls:byC.get(c.id)||[]}))
-    .filter(({c,ls})=>!q||(c.name+c.phone+areasOf(ls)+(c.refBy||'')).toLowerCase().includes(q.toLowerCase()))
-    .sort((a,b)=>b.ls.length-a.ls.length);
+    .filter(({c,ls})=>!q||officeFind([c.name,c.phone,areasOf(ls),c.refBy,c.source,c.notes,c.phoneRaw,...ls.flatMap(l=>[l.sketchNo,l.projectNo])].join(' ')).includes(officeFind(q)))
+    .sort((a,b)=>alpha?String(a.c.name).localeCompare(b.c.name,'ar'):b.ls.length-a.ls.length);
   return <div className="wrap">
     <div className="filt">
       <input className="in" style={{minWidth:200,flex:'1 1 200px'}} placeholder="بحث بالاسم أو التليفون أو المُحوِّل…" value={q} onChange={e=>setQ(e.target.value)}/>
+      <button className="btn ghost sm" onClick={()=>order(!alpha)}>{alpha?'ترتيب حسب العدد':'ترتيب أبجدي'}</button>
       <button className="btn ghost sm" onClick={()=>onPrint({rows,label:q?('بحث: '+q):''})}>🖨 طباعة</button>
       <span className="grow"/><span className="hint">{rows.length} عميل</span></div>
     <div className="card"><div className="scroll"><table>
@@ -89,7 +90,7 @@ function Groups({db,patchLead,toast}){
   const linked=db.leads.filter(l=>isGroup(l.waGroup)).length;
   const rows=db.leads
     .map(l=>({l,c:cmap.get(l.clientId)||{}}))
-    .filter(({l,c})=>(!only||!isGroup(l.waGroup))&&(!q||(c.name+c.phone).toLowerCase().includes(q.toLowerCase())))
+    .filter(({l,c})=>(!only||!isGroup(l.waGroup))&&(!q||officeFind([c.name,c.phone,l.sketchNo,l.projectNo].join(' ')).includes(officeFind(q))))
     .sort((a,b)=>(a.c.name||'').localeCompare(b.c.name||'','ar'));
 
   const paste=async l=>{
@@ -98,7 +99,7 @@ function Groups({db,patchLead,toast}){
       if(!t) return toast('الحافظة فاضية');
       const v=normGroup(t);
       if(!isGroup(v)) return toast('اللي في الحافظة مش رابط جروب');
-      patchLead(l.id,{waGroup:v}); toast('اتربط');
+      patchLead(l.id,{waGroup:t});
     }catch(e){toast('المتصفح مش سامح بقراءة الحافظة — الصق يدوياً')}
   };
 
@@ -233,7 +234,7 @@ function Data({db,setDb,toast,mode,badKeys,flush,inCloud,sbCfg,setSbCfg,cloudSb}
     const ci=cIdx(db);
     const rows=db.leads.map(l=>{const c=ci.get(l.clientId)||{};const f=followUp(l);const s=inGrade(l);
       return [recType(l),l.projectNo||'اسكتش',l.sketchNo,c.name,phoneOut(c.phone),l.emirate,l.area,c.source,c.refBy,l.waGroup,c.createdAt,uName(db,c.createdBy),c.updatedAt,uName(db,c.updatedBy),uName(db,l.ownerId),l.desc,
-        l.mainType,l.subType,l.workst,uName(db,l.engineerId),l.required,gradeOf(l.grade).l,l.lossReason,l.lastDate,l.nextDate,
+        l.mainType,l.subType,l.workst,uName(db,l.engineerId),(l.required==='D2'?'2D':l.required==='D3'?'3D':l.required),gradeOf(l.grade).l,l.lossReason,l.lastDate,l.nextDate,
         f.l,f.days>0?f.days:0,s.days,(l.notes||'').replace(/\n/g,' ')]});
     const csv='\uFEFF'+[H,...rows].map(r=>r.map(x=>'"'+String(x==null?'':x).replace(/"/g,'""')+'"').join(',')).join('\n');
     const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
@@ -276,7 +277,7 @@ function Data({db,setDb,toast,mode,badKeys,flush,inCloud,sbCfg,setSbCfg,cloudSb}
         row.getCell(18).value=l.subType||'';
         row.getCell(19).value=l.workst||'';
         row.getCell(20).value=uName(db,l.engineerId)||'';
-        row.getCell(22).value=l.required||'';
+        row.getCell(22).value=(l.required==='D2'?'2D':l.required==='D3'?'3D':l.required)||'';
         row.getCell(23).value=gradeOf(l.grade).l||'';
         row.getCell(24).value=l.lossReason||'';
         row.getCell(25).value=l.notes||'';
@@ -362,11 +363,11 @@ function Data({db,setDb,toast,mode,badKeys,flush,inCloud,sbCfg,setSbCfg,cloudSb}
 
 /* ============ التطبيق ============ */
 const NAV=[{g:'التشغيل اليومي'},
- {id:'today',l:'يومي',ic:'◈'},{id:'records',l:'سجل العملاء',ic:'▤'},{id:'archive',l:'الأرشيف',ic:'⛃'},{id:'clients',l:'العملاء',ic:'◎',p:'clients'},{id:'tasks',l:'المهام',ic:'✓'},{id:'timer',l:'أوقات العمل',ic:'⏱',cloud:true},
+ {id:'today',l:'يومي',ic:'◈'},{id:'records',l:'سجل العملاء',ic:'▤'},{id:'archive',l:'الأرشيف',ic:'⛃'},{id:'clients',l:'العملاء',ic:'◎',p:'clients'},{id:'tasks',l:'المهام',ic:'✓'},{id:'agenda',l:'جدول المكتب',ic:'▦'},{id:'field',l:'المعاينات والمخططات',ic:'▥'},{id:'timer',l:'أوقات العمل',ic:'⏱',cloud:true},
  {g:'القرار'},{id:'dash',l:'لوحة التحكم',ic:'◆',p:'dash'},{id:'reports',l:'التقارير',ic:'◇',p:'reports'},
  {g:'الإعداد'},{id:'groups',l:'ربط الجروبات',ic:'✆',p:'groups'},{id:'users',l:'المستخدمون',ic:'◍',owner:true},
  {id:'audit',l:'سجل التغييرات',ic:'⟲'},{id:'lookups',l:'القوائم',ic:'≡',p:'lookups'},{id:'data',l:'البيانات والنسخ',ic:'⇪',p:'data'}];
-const TITLES={today:['يومي','المتأخر · اليوم · التسليمات · المتابعة'],
+const TITLES={agenda:['جدول المكتب','المواعيد والفرص وتوزيع العمل'],field:['المعاينات والمخططات','زيارات الموقع · 2D · 3D'],today:['يومي','المتأخر · اليوم · التسليمات · المتابعة'],
  records:['سجل العملاء','كل الاسكتشات والمشاريع في مكان واحد'],clients:['العملاء','عميل واحد وكل اسكتشاته'],
  archive:['الأرشيف','السجلات اللي حالتها Done'],
  tasks:['المهام','مهام المهندسين ومواعيد تسليمها'],
@@ -465,7 +466,9 @@ function CrmTimerPanel({timer,me,db,toast}){
    timer.call(c=>c.rpc('nitaq_crm_timer_adjust_v1',{p_id:r.id,p_started:ps.toISOString(),p_ended:pe.toISOString(),p_note:null}))
      .then(()=>{toast('اتعدّلت');loadReport();}).catch(e=>toast(crmTimerErr(e)));
  };
- const totals=report?report.totals:[];
+ const [worker,chooseWorker]=useState('');
+ const totalRows=report?report.totals:[];
+ const totals=totalRows.filter(t=>!worker||!report?.see_all||t.engineer_name===worker);
  const seeAll=!!(report&&report.see_all);
  const grand=totals.reduce((a,t)=>a+Number(t.seconds||0),0);
  const running=timer.cur;
@@ -506,6 +509,7 @@ function CrmTimerPanel({timer,me,db,toast}){
        <label style={{fontSize:12}}>من <input className="in" type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label>
        <label style={{fontSize:12}}>إلى <input className="in" type="date" value={to} onChange={e=>setTo(e.target.value)}/></label>
        <button className="btn ghost sm" onClick={loadReport} disabled={busy}>تحديث</button>
+        {seeAll&&<select className="in" aria-label="تصفية ساعات المهندس" value={worker} onChange={e=>chooseWorker(e.target.value)}><option value="">كل المهندسين</option>{[...new Set([...totalRows,...(report.recent||[])].map(t=>t.engineer_name).filter(Boolean))].map(t=><option key={t}>{t}</option>)}</select>}
        <button className="btn ghost sm" onClick={exportCsv} disabled={!totals.length}>CSV</button>
      </div>
      <div className="scroll"><table><thead><tr>
@@ -528,7 +532,7 @@ function CrmTimerPanel({timer,me,db,toast}){
      <div className="scroll"><table><thead><tr>
        {seeAll&&<th>المهندس</th>}<th>العميل / المشروع</th><th>النوع</th><th>البداية</th><th>المدة</th><th></th>
      </tr></thead><tbody>
-       {report.recent.slice(0,80).map(r=><tr key={r.id}>
+       {report.recent.filter(r=>!worker||!seeAll||r.engineer_name===worker).slice(0,80).map(r=><tr key={r.id}>
          {seeAll&&<td>{r.engineer_name}</td>}
          <td>{(r.client_name||'—')+(r.lead_name&&r.lead_name!==r.client_name?' · '+r.lead_name:'')}</td>
          <td>{r.kind}{r.auto_closed&&<span className="rsmall"> (أُغلق تلقائيًا)</span>}</td>
@@ -592,6 +596,7 @@ function App(){
   const [db,setDb]=useState(()=>boot.current.db||seed());
   const [meId,setMeId]=useState(()=>{const d=boot.current.db;return (d&&d.ui&&d.ui.me)||null});
   const [view,setView]=useState('today');
+  const [fieldId,setFieldId]=useState('');
   const timer=useCrmTimer(cloud.status==='ready'?cloud.sb:null);
   const [drawer,setDrawer]=useState(null),[call,setCall]=useState(null);
   const [msg,setMsg]=useState(null);
@@ -966,6 +971,7 @@ function App(){
 
   /* استرجاع قيمة واحدة من السجل */
   const revert=e=>{
+    if(e.f==='crmActivityLabel')return;
     const key=e.t==='lead'?'leads':e.t==='client'?'clients':'users';
     commit({...db,[key]:db[key].map(x=>{
       if(x.id!==e.rid) return x;
@@ -1064,18 +1070,27 @@ function App(){
     emirate:'الشارقة',area:'',
     nextDate:addDays(todayISO(),2),lastDate:todayISO(),deliverDate:'',notes:'',waGroup:'',createdAt:todayISO(),gradeLog:[]});
 
+  const checkGroup=v=>{
+    if(!isGroup(normGroup(v))){toast('أدخل رابط دعوة واتساب صحيح أو كود من 15 إلى 80 حرفًا');return false}
+    return /^https:/i.test(v.trim())||confirm('ربط كود الدعوة بهذا الاسكتش؟')
+  };
   const save=(L,C)=>{
+    if(L.waGroup&&L.waGroup!==db.leads.find(x=>x.id===L.id)?.waGroup&&!checkGroup(L.waGroup))return;
     let clients=[...db.clients],cid=C.id;
     const {emirate,area,...cClean}=C;   /* الإمارة والمنطقة بقوا على الاسكتش مش العميل */
     const cc={...cClean,phone:normPhone(C.phone),phoneRaw:C.phone};
     /* حقول التتبّع: الإنشاء ما بيتغيّرش أبداً، والتعديل بيتحدّث مع كل حفظ */
     const nowD=todayISO();
-    if(cid)clients=clients.map(x=>x.id===cid
+    if(cid)clients=clients.map(x=>x.id===cid&&(me.role==='owner'||can(me,'editAll'))
       ?{...x,...cc,createdAt:x.createdAt,createdBy:x.createdBy,updatedAt:nowD,updatedBy:me.id}:x);
     else{cid=uid();clients.push({...cc,id:cid,
       createdAt:nowD,createdBy:me.id,updatedAt:nowD,updatedBy:me.id})}
     let lead={...L,clientId:cid,waGroup:normGroup(L.waGroup)};
     const old=db.leads.find(x=>x.id===lead.id);
+    if(old&&!canEdit(me,old))return toast('ليست لديك صلاحية تعديل هذا السجل');
+    if(lead.id&&!old)return toast('السجل غير موجود. أعد تحميل القائمة.');
+    if((!old||lead.sketchNo!==old.sketchNo)&&db.leads.some(x=>x.id!==lead.id&&cleanSketch(x.sketchNo)===cleanSketch(lead.sketchNo)))return toast('رقم الاسكتش مستخدم بالفعل');
+    if(old?.crmActivities){lead.crmActivities=old.crmActivities;lead.crmActivityLabel=old.crmActivityLabel}
     /* رقم المشروع = توقيع → الدرجة تبقى «مشروع» تلقائياً */
     if(String(lead.projectNo||'').trim()&&lead.grade!=='proj'&&lead.grade!=='dead') lead.grade='proj';
     /* مفيش ترقيم تلقائي — «مشروع» من غير رقم مسموحة لحد ما ييجي رقم الـERP */
@@ -1096,6 +1111,8 @@ function App(){
   };
   /* تعديل مباشر من الجدول — بيحافظ على نفس قواعد الحفظ */
   const patchLead=(id,p)=>{
+    const target=db.leads.find(l=>l.id===id);if(!target||!canEdit(me,target))return toast('راجع صلاحيات تعديل السجل');
+    if(p.waGroup&&!checkGroup(p.waGroup))return false;
     const cur=db.leads.find(x=>x.id===id)||{};
     let note='تعديل '+(FLD[Object.keys(p)[0]]||'سجل'), seq=db.projSeq||0;
     /* الرقم بيتكتب يدوياً من الـERP — مفيش أي توليد تلقائي */
@@ -1137,20 +1154,51 @@ function App(){
        updatedAt:todayISO(),updatedBy:me.id}:x)}),'تعديل '+(FLD[Object.keys(p)[0]]||'بيانات العميل'));
 
   /* تفضيل الأعمدة الظاهرة — بيتحفظ مع البيانات */
-  const cols=(db.ui&&db.ui.cols&&db.ui.cols.length)?db.ui.cols:DEFAULT_COLS;
+  const colKey='nitaq.columns.v2.'+me?.id;
+  const [columnPrefs,pref]=useState({});
+  const cols=columnPrefs[colKey]||(()=>{try{const stored=JSON.parse(localStorage.getItem(colKey));if(Array.isArray(stored))return orderedColumns(stored).map(c=>c.id)}catch{}return DEFAULT_COLS})();
   /* فلاتر "سجل العملاء" — متعمّدين نخليها هنا في App مش جوه Records نفسها،
      عشان لما تروح لتاب تاني (زي العملاء) وترجع، الفلاتر تفضل زي ما سيبتها
      بالظبط بدل ما تترجع فاضية (Records بيتشال من الشاشة تماماً وقت التبديل). */
   const [recF,setRecF]=useState({q:'',fg:[],fo:[],fe:[],fr:[],ff:[],ft:[],fw:[],sort:'follow',page:1,per:50});
   const [archF,setArchF]=useState({q:'',fg:[],fo:[],fe:[],fr:[],ff:[],ft:[],fw:[],sort:'follow',page:1,per:50});
-  const setCols=c=>setDb(d=>({...d,ui:{...(d.ui||{}),cols:c}}));
+  const setCols=c=>{const ids=orderedColumns(c).map(x=>x.id);pref(old=>({...old,[colKey]:ids}));try{localStorage.setItem(colKey,JSON.stringify(ids))}catch{toast('تعذر حفظ ترتيب الأعمدة على الجهاز')}};
+  const field=id=>{setFieldId(id);setView('field')};
+  const applyField=(base,item)=>commit(fieldUpdate(dbRef.current,me,base,item),item.kind==='visit'?'تحديث معاينة':'إصدار مخطط');
+  const batch=(selected,key,value)=>{
+    const prev=dbRef.current,ids=new Set(selected.map(r=>r.l.id));
+    if(selected.length>50||pendingRef.current.size)return toast('انتظر تأكيد الحفظ وحدد حتى 50 سجلًا للدفعة');
+    if(me.role!=='owner'||!['required','workst','ownerId','engineerId'].includes(key)||!ids.size)return false;
+    if(selected.some(r=>!prev.leads.includes(r.l)||!canEdit(me,r.l)))return toast('تغيّرت النتائج، راجع التحديد');
+    if(key.endsWith('Id')&&!prev.users.some(u=>u.id===value&&u.active!==false))return false;
+    return commit({...prev,leads:prev.leads.map(l=>ids.has(l.id)?{...l,[key]:value}:l)},'تعديل جماعي · '+ids.size)
+  };
 
-  const del=L=>{if(!can(me,'del'))return toast('مش مسموحلك تحذف — اطلب الصلاحية من المالك');
+  const cleanSketch=v=>officeFind(v).replace(/^0+/,'');
+  const restoreRecord=r=>{
+    if(me.role!=='owner'||!inCloud||db!==dbRef.current)return false;
+    const l=r.before_data,isLead=r.entity==='lead',key=isLead?'leads':'inter';
+    if(!l?.id||!['lead','inter'].includes(r.entity)||db[key].some(x=>x.id===l.id))return toast('راجع السجل الحالي');
+    if(isLead){
+      if(!db.clients.some(c=>c.id===l.clientId)||db.leads.some(x=>cleanSketch(x.sketchNo)===cleanSketch(l.sketchNo)))return toast('العميل غير موجود أو رقم الاسكتش مستخدم');
+      if([l.ownerId,l.engineerId].some(id=>id&&!db.users.some(u=>u.id===id&&u.active!==false)))return toast('راجع الإسناد قبل الاستعادة');
+    }else if(!db.leads.some(x=>x.id===l.leadId))return toast('استعد الاسكتش أولًا');
+    if(confirm('استعادة هذا السجل إلى السحابة؟'))commit({...db,[key]:[...db[key],l]},'استعادة سجل محذوف')
+  };
+  const importOffice=plan=>{
+   if(me.role!=='owner'||plan.base!==dbRef.current||plan.leads.length>25||pendingRef.current.size)return toast('راجع آخر نسخة وانتظر تأكيد الحفظ ثم أعد اختيار الملف');
+   return commit({...db,clients:[...db.clients,...plan.clients],leads:[...db.leads,...plan.leads]},'إضافة من Excel')
+  };
+  const del=L=>{
+    if(!canEdit(me,L)||!db.leads.includes(L))return toast('راجع الصلاحيات وأعد فتح السجل');
+    if(L.projectNo||L.accountingId||activities(L).length)return toast('السجل مرتبط بمشروع أو معاينة أو إصدار. استخدم الأرشيف.');
+    if(!can(me,'del'))return toast('مش مسموحلك تحذف — اطلب الصلاحية من المالك');
     if(!confirm('تمسح السجل ده؟'))return;
     commit({...db,leads:db.leads.filter(x=>x.id!==L.id),inter:db.inter.filter(i=>i.leadId!==L.id)},'حذف سجل');
     setDrawer(null)};
   /* «تم» — بيقفل المهمة ويحدّد الموعد الجاي حسب درجة الجدية */
   const done=(L,isDeliv)=>{
+    if(!canEdit(me,L))return toast('راجع صلاحيات تعديل السجل');
     const T=todayISO();
     if(isDeliv){
       commit({...db,leads:db.leads.map(x=>x.id===L.id?{...x,workst:'جاهز'}:x),
@@ -1167,8 +1215,12 @@ function App(){
   };
   /* «ترحيل» — بيأجّل وبيعدّ كام مرة اتأجّل */
   const snooze=(L,n)=>{
+    if(!canEdit(me,L))return toast('راجع صلاحيات تعديل السجل');
+    const reason=prompt('سبب تأجيل المتابعة')?.trim();
+    if(!reason)return;
+
     commit({...db,leads:db.leads.map(x=>x.id===L.id
-      ?{...x,nextDate:addDays(todayISO(),n),snoozed:(x.snoozed||0)+1}:x)},'ترحيل '+n+' يوم');
+      ?{...x,nextDate:addDays(todayISO(),n),snoozed:(x.snoozed||0)+1,snoozeReason:reason}:x)},'ترحيل '+n+' يوم · '+reason);
   };
 
   /* ===== مهام المهندسين — مستقلة عن سجلات الجدول ===== */
@@ -1186,6 +1238,8 @@ function App(){
     ?{...x,workst:'',doneAt:''}:x)},'إعادة فتح مهمة');
 
   const submitCall=(L,f)=>{
+    if(!canEdit(me,L))return toast('تسجيل التواصل متاح للمسؤول عن السجل');
+    if(L.projectNo&&f.grade!=='proj')return toast('راجع ربط المشروع قبل تغيير الجدية');
     const inter=[...db.inter,{id:uid(),leadId:L.id,date:f.date,channel:f.channel,outcome:f.outcome,note:f.note,byId:f.byId}];
     const leads=db.leads.map(x=>{
       if(x.id!==L.id)return x;
@@ -1223,13 +1277,13 @@ function App(){
         <p>الاستشارات الهندسية · الشارقة</p>
       </div>
       <nav className="nav">{nav.map((n,i)=>n.g?<b key={i}>{n.g}</b>
-        :<a href={'#'+n.id} key={n.id} className={view===n.id?'on':''} onClick={e=>{e.preventDefault();setView(n.id)}}>
+        :<a href={'#'+n.id} key={n.id} className={view===n.id?'on':''} onClick={e=>{e.preventDefault();setFieldId("");setView(n.id)}}>
           <span className="ic">{n.ic}</span>{n.l}
           {n.id==='today'&&late>0&&<span className="pill">{late}</span>}
           {n.id==='today'&&!late&&(tod+deliv)>0&&<span className="pill q">{tod+deliv}</span>}
           {n.id==='groups'&&noGrp>0&&<span className="pill q">{noGrp}</span>}
           {n.id==='tasks'&&myTasksDue>0&&<span className="pill">{myTasksDue}</span>}</a>)}</nav>
-      <div className="sfoot"><span className="vchip">CRM 18.12</span> نظام متابعة العملاء<br/>SHARJAH–UAE · <span className="num">+971 56 816 6402</span></div>
+      <div className="sfoot"><span className="vchip">CRM 18.12 R2</span> نظام متابعة العملاء<br/>SHARJAH–UAE · <span className="num">+971 56 816 6402</span></div>
     </aside>
     <div className="main">
       <header className="top">
@@ -1254,19 +1308,23 @@ function App(){
         <span role="alert">{sv.message||('تعذر حفظ: '+sv.fail.map(k=>SLICE_AR[k]||k).join(' · '))}
           <button className="btn sm" onClick={()=>cloudFlush(true)}>إعادة تأكيد الحفظ</button><button className="btn sm" onClick={downloadDraft}>تنزيل تعديلاتك</button><button className="btn sm" onClick={refreshAfterConflict}>قراءة النسخة الحالية</button> · البيانات كلها لسه في الذاكرة لحد ما تقفل الصفحة</span>
       </div>}
+      {view==='agenda'&&<Agenda key={me.id} db={scoped} me={me} open={setDrawer} field={field}/>}
+      {view==='field'&&<FieldDesk key={me.id} db={scoped} me={me} initialId={fieldId} apply={applyField}/>}
       {view==='today'&&<Daily db={db} me={me} open={setDrawer} logCall={setCall} done={done} snooze={snooze} go={setView} onPrint={()=>setPDlg(true)} taskDone={taskDone}/>}
-      {view==='records'&&<Records key={"live"+me.id} db={scoped} me={me} open={setDrawer} add={()=>setDrawer(blank())} logCall={setCall} patchLead={patchLead} patchClient={patchClient} cols={cols} setCols={setCols} onPrint={p=>setPRec(p)} toast={toast} recF={recF} setRecF={setRecF} done={done}/>}
-      {view==='archive'&&<Records key={"archive"+me.id} db={scoped} me={me} open={setDrawer} add={()=>setDrawer(blank())} logCall={setCall} patchLead={patchLead} patchClient={patchClient} cols={cols} setCols={setCols} onPrint={p=>setPRec(p)} toast={toast} recF={archF} setRecF={setArchF} archived done={done}/>}
+      {view==='records'&&<Records field={field} batch={batch} key={"live"+me.id} db={scoped} me={me} open={setDrawer} add={()=>setDrawer(blank())} logCall={setCall} patchLead={patchLead} patchClient={patchClient} cols={cols} setCols={setCols} onPrint={p=>setPRec(p)} toast={toast} recF={recF} setRecF={setRecF} done={done}/>}
+      {view==='archive'&&<Records field={field} batch={batch} key={"archive"+me.id} db={scoped} me={me} open={setDrawer} add={()=>setDrawer(blank())} logCall={setCall} patchLead={patchLead} patchClient={patchClient} cols={cols} setCols={setCols} onPrint={p=>setPRec(p)} toast={toast} recF={archF} setRecF={setArchF} archived done={done}/>}
       {view==='clients'&&<Clients db={scoped} open={setDrawer} addFor={c=>setDrawer(blank(c))} onPrint={p=>setPCli(p)}/>}
       {view==='tasks'&&<Tasks db={db} available={scoped.leads} me={me} addTask={addTask} patchTask={patchTask} delTask={delTask} taskDone={taskDone} taskReopen={taskReopen} toast={toast}/>}
       {view==='timer'&&inCloud&&<CrmTimerPanel timer={timer} me={me} db={db} toast={toast}/>}
-      {view==='dash'&&<Dashboard db={scoped} all={db} me={me} go={setView}/>}
-      {view==='reports'&&<Reports db={scoped}/>}
+      {view==='dash'&&can(me,'dash')&&<Dashboard open={setDrawer} db={scoped} all={db} me={me} go={setView}/>}
+      {view==='reports'&&can(me,'reports')&&<><div className="wrap reportLens"><CrmLens db={scoped} open={setDrawer}/></div><Reports db={scoped}/></>}
       {view==='audit'&&<>{inCloud&&me.role==='owner'&&<ServerAudit sb={cloud.sb} users={db.users}/>}<Audit db={db} me={me} revert={revert} open={setDrawer}/></>}
-      {view==='users'&&<Users db={db} setDb={(u,l)=>setDbC(u,l||'تعديل مستخدم')} me={me} toast={toast} inCloud={inCloud} invite={invite} mergeProfile={mergeProfile}/>}
+      {view==='users'&&me.role==='owner'&&<Users db={db} setDb={(u,l)=>setDbC(u,l||'تعديل مستخدم')} me={me} toast={toast} inCloud={inCloud} invite={invite} mergeProfile={mergeProfile}/>}
       {view==='groups'&&<Groups db={db} patchLead={patchLead} toast={toast}/>}
       {view==='lookups'&&<Lookups db={db} setDb={d=>setDbC(d,'تعديل القوائم')} toast={toast}/>}
-      {view==='data'&&<Data db={db} setDb={(d,l)=>setDbC(d,l||'استبدال البيانات')} toast={toast}
+      {view==='data'&&me.role==='owner'&&<div className="wrap reportLens"><OfficeImport key={me.id} db={db} me={me} commit={importOffice}/></div>}
+      {view==='audit'&&me.role==='owner'&&inCloud&&<div className="wrap reportLens"><DeletedRecords key={me.id} sb={cloud.sb} db={db} restore={restoreRecord}/></div>}
+      {view==='data'&&can(me,'data')&&<Data db={db} setDb={(d,l)=>setDbC(d,l||'استبدال البيانات')} toast={toast}
         mode={sv.state==='saved'?(inCloud?'محفوظ على السحابة':'محفوظ على الجهاز'):sv.state==='saving'?'جارٍ الحفظ…':'🔴 فشل الحفظ — '+(inCloud?'السحابة':sv.fail.map(k=>SLICE_AR[k]).join(' · '))}
         badKeys={badKeys} flush={()=>flush(true)}
         inCloud={inCloud} sbCfg={sbCfg} setSbCfg={c=>{saveSbConfig(c);setSbCfg(c);}} cloudSb={cloud.sb}/>}
@@ -1290,3 +1348,82 @@ function App(){
 
 /* ============ اختيار المستخدم عند الفتح ============ */
 /* ============ شاشات الربط السحابي ============ */
+
+function planCrmSheet(ws,db,owner){
+ if(!ws||ws.rowCount>3001||ws.columnCount>100)throw Error('الحد 3000 صف و100 عمود');
+ const headers=ws.getRow(1).values.map(x=>String(x).trim());
+ if(!['المالك','الهاتف','رقم الاسكتش'].every(k=>headers.includes(k))||new Set(headers.filter(Boolean)).size!==headers.filter(Boolean).length)throw Error('استخدم عناوين ملف Excel الكامل من شاشة البيانات');
+ const leads=[],clients=[],errors=[],known=new Set(db.leads.map(l=>officeFind(l.sketchNo).replace(/^0+/,'')));
+ for(let n=2;n<=ws.rowCount;n++){
+  const row=ws.getRow(n);if(!row.actualCellCount)continue;
+  try{
+   const read=k=>{
+    const j=headers.indexOf(k);if(j<1)return '';
+    const v=row.getCell(j).value;
+    if(v instanceof Date)return v.toISOString().slice(0,10);
+    if(v!=null&&!['number','string'].includes(typeof v))throw Error('استخدم قيمًا ثابتة في '+k);
+    return String(v??'').trim()
+   };
+   const day=k=>{const v=read(k);if(v&&(!/^\d{4}-\d{2}-\d{2}$/.test(v)||new Date(v).toISOString().slice(0,10)!==v))throw Error('راجع '+k);return v};
+   const name=read('المالك'),phoneRaw=read('الهاتف'),phone=normPhone(officeFind(phoneRaw)),sketchNo=read('رقم الاسكتش'),number=officeFind(sketchNo).replace(/^0+/,'');
+   if(!name||!/^\+?\d{7,15}$/.test(phone)||!/^\d+$/.test(number))throw Error('راجع الاسم والهاتف ورقم الاسكتش');
+   if(known.has(number))throw Error('رقم اسكتش مستخدم');
+   const matches=[...db.clients,...clients].filter(c=>normPhone(officeFind(c.phone))===phone);
+   if(matches.length>1||matches.length&&officeFind(matches[0].name)!==officeFind(name))throw Error('الهاتف يحتاج مراجعة مطابقة العميل');
+   const client=matches[0]||{id:uid(),name,phone,phoneRaw,source:read('المصدر'),refBy:read('من طرف'),createdBy:owner.id,createdAt:todayISO()};
+   const staff=k=>{const t=read(k);if(!t)return owner.id;const found=db.users.filter(u=>u.active!==false&&u.name===t);if(found.length!==1)throw Error('راجع '+k);return found[0].id};
+   const projectNo=read('رقم المشروع'),grade=GRADES.find(g=>g.l===read('التصنيف'))?.id||(read('التصنيف')?'':projectNo?'proj':'active');
+   const raw=read('المطلوب').replace(/[\u2066\u2069]/g,''),required=({'2D':'D2','3D':'D3'})[raw]||raw||'تواصل',workst=read('حالة العمل')||'مطلوب';
+   if(!grade||!REQUIRED.includes(required)||!WORKST.includes(workst))throw Error('راجع التصنيف والمطلوب والحالة');
+   const lead={id:uid(),clientId:client.id,sketchNo,projectNo,grade,required,workst,ownerId:staff('المسؤول'),engineerId:staff('المهندس'),lastDate:day('آخر تواصل'),nextDate:day('الموعد القادم'),deliverDate:day('موعد التسليم'),area:read('المنطقة'),emirate:read('الإمارة'),desc:read('وصف المشروع'),mainType:read('النوع الرئيسي'),subType:read('النوع الفرعي'),notes:read('الملاحظات'),lossReason:read('سبب الإغلاق'),createdAt:todayISO(),gradeLog:[]};
+   const problem=checkOfficeLinks(db.leads,[...db.leads,...leads,lead]);if(problem)throw Error(problem);
+   if(!matches.length)clients.push(client);
+   known.add(number);leads.push(lead);
+  }catch(err){errors.push('الصف '+n+' · '+err.message)}
+ }
+ return {clients,leads,errors,base:db}
+}
+function OfficeImport({db,me,commit}){
+ const [plan,review]=useState(null),[message,show]=useState('');
+ const ref=useRef(0);
+ async function read(e){
+  const file=e.target.files[0],token=++ref.current;e.target.value='';review(null);show('');
+  if(!file)return;
+  try{
+   if(!window.ExcelJS||file.size>5242880)throw Error('راجع توفر Excel وحجم الملف حتى 5 ميجابايت');
+   const book=new window.ExcelJS.Workbook();await book.xlsx.load(await file.arrayBuffer());
+   if(token===ref.current)review(planCrmSheet(book.worksheets[0],db,me));
+  }catch(err){show('تعذرت القراءة · '+err.message)}
+ }
+ return <details className="card fieldItem"><summary>إضافة من Excel · مراجعة قبل الحفظ</summary>
+ <p>استخدم ملف التصدير الكامل. الإسناد الفارغ يعود للمالك الحالي. تُضاف السجلات الجديدة فقط بتاريخ اليوم ولا يُستورد سجل التغييرات أو الملفات.</p>
+ <input aria-label="ملف Excel" type="file" accept=".xlsx" onChange={read}/>
+ {message&&<p role="alert">{message}</p>}
+ {plan&&<><p>{plan.clients.length} عميل جديد · {plan.leads.length} اسكتش جديد · {plan.errors.length} صف مستبعد</p>
+ <div className="bulkList">{plan.errors.map(t=><span key={t}>{t}</span>)}{plan.leads.map(l=><span key={l.id}>{l.sketchNo} · {uName(db,l.ownerId)} · {gradeOf(l.grade).l}</span>)}</div>
+ <button className="btn gold" disabled={!plan.leads.length||plan.leads.length>25} onClick={()=>{if(plan.base!==db)return show('تغيرت البيانات. أعد اختيار الملف');if(confirm('إضافة السجلات المقبولة فقط؟')&&commit(plan)){review(null);show('تابع مؤشر الحفظ للتأكد من المزامنة')}}}>إضافة المقبول فقط</button>
+ {plan.leads.length>25&&<p>قسّم الملف إلى دفعات من 25 سجلًا أو أقل لتأكيد كل دفعة على حدة.</p>}</>}
+ </details>
+}
+function DeletedRecords({sb,db,restore}){
+ const [list,set]=useState([]),[error,warn]=useState(''),[busy,wait]=useState(false);
+ async function load(before){
+  wait(true);warn('');
+  try{
+   let q=sb.from('nitaq_crm_audit_v2').select('id,at,entity,before_data').eq('operation','DELETE').in('entity',['lead','inter']).order('id',{ascending:false}).limit(50);
+   if(before)q=q.lt('id',before);
+   const r=await q;if(r.error)throw r.error;
+   set(before?[...list,...r.data]:r.data);if(!r.data.length)warn('لا توجد محذوفات أخرى');
+  }catch{warn('تعذر قراءة سجل المحذوفات')}finally{wait(false)}
+ }
+ return <details className="card fieldItem"><summary>المحذوفات من سجل الخادم</summary><p>استعد الاسكتش أولًا ثم تواصلاته، كل سجل على حدة.</p>
+ <button disabled={busy} className="btn ghost" onClick={()=>load()}>قراءة المحذوفات</button>
+ {error&&<p role="status">{error}</p>}
+ <div className="bulkList">{list.map(r=>{
+  const l=r.before_data,isLead=r.entity==='lead';
+  if(!l?.id)return null;
+  const exists=(isLead?db.leads:db.inter).some(x=>x.id===l.id);
+  return <button className="btn ghost" key={r.id} disabled={exists||busy} onClick={()=>restore(r)}>{String(r.at).slice(0,10)} · {isLead?'اسكتش '+l.sketchNo:'تواصل '+(db.leads.find(x=>x.id===l.leadId)?.sketchNo||l.leadId)} · {exists?'موجود':'استعادة'}</button>
+ })}</div>
+ {list.length>=50&&<button disabled={busy} className="btn ghost" onClick={()=>load(list.at(-1).id)}>الأقدم</button>}</details>
+}

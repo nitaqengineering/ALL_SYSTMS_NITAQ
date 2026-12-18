@@ -407,7 +407,7 @@ const gradeOf = id => _GM.get(id) || GRADES[0];
 
 /* عرض النصوص اللاتينية (D2 / D3 / villa twin) داخل نص عربي بدون انعكاس.
    عزل ثنائي الاتجاه — للعرض فقط، القيمة المخزّنة والمصدّرة تفضل نظيفة. */
-const dsp = v => typeof v === 'string' && /[A-Za-z]/.test(v) ? '\u2066' + v + '\u2069' : v;
+const dsp = v => v === 'D2' ? '2D' : v === 'D3' ? '3D' : typeof v === 'string' && /[A-Za-z]/.test(v) ? '\u2066' + v + '\u2069' : v;
 
 /* نوع السجل — آلي، زي الشيت بالظبط */
 const recType = l => l.projectNo ? 'مشروع' : 'اسكتش';
@@ -443,10 +443,10 @@ const phoneOut = v => String(v || '').replace(/^\+/, '');
 function normGroup(v) {
   if (!v) return '';
   const t = String(v).trim();
-  const m = t.match(/chat\.whatsapp\.com\/([A-Za-z0-9_-]{10,})/) || t.match(/^([A-Za-z0-9_-]{15,})$/);
+  const m = t.match(/^https:\/\/chat\.whatsapp\.com\/([A-Za-z0-9_-]{10,80})(?:[?#][^\s]*)?$/i) || t.match(/^([A-Za-z0-9_-]{15,80})$/);
   return m ? 'https://chat.whatsapp.com/' + m[1] : t;
 }
-const isGroup = v => /^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9_-]{10,}$/.test(v || '');
+const isGroup = v => /^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9_-]{10,80}$/.test(v || '');
 
 /* محرك المتابعة — للنشطين فقط (فعال / هام / هام جدا) */
 function followUp(l) {
@@ -1200,6 +1200,9 @@ function seed() {
    الطبقة 3: استرجاع أي قيمة قديمة في أي وقت من السجل */
 
 const FLD = {
+  snoozeReason: 'سبب التأجيل',
+  snoozed: 'عدد التأجيلات',
+  crmActivityLabel: 'المعاينات والإصدارات',
   sketchNo: 'رقم الاسكتش',
   projectNo: 'رقم المشروع',
   desc: 'الوصف',
@@ -1211,7 +1214,7 @@ const FLD = {
   lossReason: 'سبب عدم الفاعلية',
   ownerId: 'المسؤول',
   engineerId: 'المهندس',
-  nextDate: 'الموعد المتوقع',
+  nextDate: 'موعد المتابعة',
   lastDate: 'آخر تواصل',
   deliverDate: 'موعد التسليم',
   notes: 'ملاحظات',
@@ -1228,7 +1231,7 @@ const FLD = {
   pin: 'الرقم السري',
   active: 'مفعّل'
 };
-const LEAD_F = ['sketchNo', 'projectNo', 'desc', 'mainType', 'subType', 'grade', 'required', 'workst', 'lossReason', 'ownerId', 'engineerId', 'nextDate', 'lastDate', 'deliverDate', 'notes', 'waGroup', 'emirate', 'area'];
+const LEAD_F = ['snoozeReason', 'snoozed', 'crmActivityLabel', 'sketchNo', 'projectNo', 'desc', 'mainType', 'subType', 'grade', 'required', 'workst', 'lossReason', 'ownerId', 'engineerId', 'nextDate', 'lastDate', 'deliverDate', 'notes', 'waGroup', 'emirate', 'area'];
 const CLIENT_F = ['name', 'phone', 'source', 'refBy', 'vip'];
 const USER_F = ['name', 'role', 'pin', 'active'];
 /* المهمة: عنوان + تفاصيل + المهندس المسند له + موعد التسليم + الحالة (Done؟) + تواريخ */
@@ -1423,7 +1426,8 @@ function Dashboard({
   db,
   go,
   me,
-  all
+  all,
+  open
 }) {
   const leads = db.leads;
   /* حساب واحد لكل سجل (المتابعة · الركود · العميل) يتعاد استخدامه في كل الأقسام */
@@ -1512,7 +1516,10 @@ function Dashboard({
   };
   return /*#__PURE__*/React.createElement("div", {
     className: "wrap"
-  }, /*#__PURE__*/React.createElement("div", {
+  }, open && /*#__PURE__*/React.createElement(CrmLens, {
+    db: db,
+    open: open
+  }), /*#__PURE__*/React.createElement("div", {
     className: "kpis",
     style: {
       marginBottom: 16
@@ -2023,8 +2030,8 @@ function TaskCard({
     c: "t-gray"
   }, dsp(l.required) || '—'), !isD && s.stale && /*#__PURE__*/React.createElement(Tag, {
     c: "t-amber"
-  }, "\u0631\u0627\u0643\u062F ", s.days, " \u064A\u0648\u0645"), l.snoozed >= 3 && /*#__PURE__*/React.createElement(Tag, {
-    c: "t-red"
+  }, "\u0631\u0627\u0643\u062F ", s.days, " \u064A\u0648\u0645"), l.snoozed > 0 && /*#__PURE__*/React.createElement(Tag, {
+    c: l.snoozed >= 3 ? "t-red" : "t-gray"
   }, "\u0627\u062A\u0631\u062D\u0651\u0644 ", l.snoozed, " \u0645\u0631\u0627\u062A")), /*#__PURE__*/React.createElement("div", {
     className: "nm"
   }, c.name), /*#__PURE__*/React.createElement("div", {
@@ -2112,7 +2119,7 @@ function Daily({
   taskDone
 }) {
   /* الأقسام بتتحسب مرة واحدة وتتعاد لحد ما السجلات أو المستخدم يتغيّروا */
-  const B = useMemo(() => taskBuckets(db, l => isMine(me, l)), [db.leads, db.clients, me]);
+  const B = useMemo(() => taskBuckets(db, l => isMine(me, l) && l.workst !== 'Done'), [db.leads, db.clients, me]);
   const umap = useMemo(() => uIdx(db), [db.users]);
   const noGrp = useMemo(() => db.leads.reduce((n, l) => n + (isGroup(l.waGroup) ? 0 : 1), 0), [db.leads]);
   const total = B.late.length + B.now.length + B.deliv.length + B.foll.length;
@@ -2129,6 +2136,7 @@ function Daily({
     deliv: STEP,
     foll: STEP
   });
+  const [staff, person] = useState('');
   const [section, choose] = useState('all'),
     [query, search] = useState('');
   const pref = 'nitaq.daily.layout.' + me.id;
@@ -2145,16 +2153,22 @@ function Daily({
       localStorage.setItem(pref, value ? 'cards' : 'rows');
     } catch {}
   };
-  const matches = (...parts) => parts.join(' ').toLowerCase().includes(query.trim().toLowerCase());
-  const lists = DSEC.map(sc => ({
+  const matches = (...parts) => officeFind(parts.join(' ')).includes(officeFind(query));
+  const dailyGroups = [...DSEC, ...[['missing', 'بدون موعد', x => x.f.k === 'none'], ['idle', 'راكد', x => x.s.stale && gradeOf(x.l.grade).live], ['week', 'الأسبوع القادم', x => x.f.k === 'next' && -x.f.days <= 7 || x.l.deliverDate > todayISO() && x.l.deliverDate <= addDays(todayISO(), 7) && x.l.workst !== 'جاهز']].map(([id, l, test]) => ({
+    id,
+    l,
+    test,
+    kind: 'next'
+  }))];
+  const lists = dailyGroups.map(sc => ({
     ...sc,
-    items: B[sc.id].filter(({
+    items: (sc.test ? Object.values(B).flat().filter(sc.test) : B[sc.id]).filter(({
       c,
       l
-    }) => matches(c.name, l.sketchNo, l.projectNo, l.notes, umap.get(l.engineerId)?.name))
+    }) => (!staff || l.engineerId === staff) && matches(c.name, l.sketchNo, l.projectNo, l.notes, umap.get(l.engineerId)?.name))
   }));
-  const tasks = myTasks.filter(t => matches(t.title, t.desc, umap.get(t.engineerId)?.name));
-  const count = lists.reduce((n, x) => n + x.items.length, tasks.length);
+  const tasks = myTasks.filter(t => (!staff || t.engineerId === staff) && matches(t.title, t.desc, umap.get(t.engineerId)?.name));
+  const count = lists.filter(x => !x.test).reduce((n, x) => n + x.items.length, tasks.length);
   const tabs = [['all', 'الكل', count], ...lists.map(x => [x.id, x.l, x.items.length]), ['tasks', 'المهام', tasks.length]];
   const empty = !tabs.find(t => t[0] === section)?.[2];
   return /*#__PURE__*/React.createElement("div", {
@@ -2167,7 +2181,17 @@ function Daily({
     placeholder: "\u0627\u0633\u0645 \u0627\u0644\u0639\u0645\u064A\u0644\u060C \u0631\u0642\u0645 \u0627\u0644\u0627\u0633\u0643\u062A\u0634 \u0623\u0648 \u0627\u0644\u0645\u0634\u0631\u0648\u0639\u060C \u0627\u0644\u0645\u0647\u0646\u062F\u0633 \u0623\u0648 \u0627\u0644\u0645\u0644\u0627\u062D\u0638\u0627\u062A",
     value: query,
     onChange: e => search(e.target.value)
-  }), /*#__PURE__*/React.createElement("div", {
+  }), can(me, 'seeAll') && /*#__PURE__*/React.createElement("select", {
+    "aria-label": "\u0645\u0647\u0646\u062F\u0633 \u0627\u0644\u0645\u062A\u0627\u0628\u0639\u0629",
+    className: "in",
+    value: staff,
+    onChange: e => person(e.target.value)
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "\u0643\u0644 \u0627\u0644\u0645\u0647\u0646\u062F\u0633\u064A\u0646"), db.users.map(u => /*#__PURE__*/React.createElement("option", {
+    key: u.id,
+    value: u.id
+  }, u.name))), /*#__PURE__*/React.createElement("div", {
     className: "dayLayout"
   }, ['صفوف', 'كروت'].map((label, i) => /*#__PURE__*/React.createElement("button", {
     key: label,
@@ -2191,6 +2215,7 @@ function Daily({
     className: "btn ghost",
     onClick: () => {
       search('');
+      person('');
       choose('all');
       setShut({});
     }
@@ -2258,11 +2283,11 @@ function Daily({
     style: {
       marginTop: 6
     }
-  }, me.role === 'owner' ? 'كل المواعيد قدّام ومفيش سجل راكد.' : 'شغلك نضيف. لو محتاج تشوف سجلات تانية اطلب الصلاحية من المالك.')) : lists.filter(sc => section === 'all' || section === sc.id).map(sc => {
+  }, me.role === 'owner' ? 'كل المواعيد قدّام ومفيش سجل راكد.' : 'شغلك نضيف. لو محتاج تشوف سجلات تانية اطلب الصلاحية من المالك.')) : lists.filter(sc => section === 'all' ? !sc.test : section === sc.id).map(sc => {
     const items = sc.items;
     if (!items.length) return null;
     const isOpen = !shut[sc.id];
-    const n = Math.min(lim[sc.id], items.length);
+    const n = Math.min(lim[sc.id] || STEP, items.length);
     return /*#__PURE__*/React.createElement("div", {
       key: sc.id
     }, /*#__PURE__*/React.createElement("div", {
@@ -2301,7 +2326,7 @@ function Daily({
     }, items.slice(0, n).map(x => /*#__PURE__*/React.createElement(TaskCard, _extends({
       key: x.l.id
     }, x, {
-      kind: sc.kind,
+      kind: sc.id === 'week' && x.l.deliverDate > todayISO() && x.l.deliverDate <= addDays(todayISO(), 7) && x.l.workst !== 'جاهز' ? 'deliv' : sc.kind,
       me: me,
       uname: (umap.get(x.l.engineerId) || {}).name || '',
       open: open,
@@ -2314,7 +2339,7 @@ function Daily({
       className: "btn ghost sm",
       onClick: () => setLim(o => ({
         ...o,
-        [sc.id]: o[sc.id] + STEP
+        [sc.id]: (o[sc.id] || STEP) + STEP
       }))
     }, "\u062A\u062D\u0645\u064A\u0644 \u0627\u0644\u0645\u0632\u064A\u062F \u2014 \u0641\u0627\u0636\u0644 ", /*#__PURE__*/React.createElement("span", {
       className: "num"
@@ -2457,9 +2482,6 @@ const COLS = [{
   id: 'eng',
   l: 'المهندس'
 }, {
-  id: 'deliver',
-  l: 'موعد التسليم'
-}, {
   id: 'stale',
   l: 'في الدرجة'
 }, {
@@ -2488,7 +2510,10 @@ const COLS = [{
   l: 'آخر تواصل'
 }, {
   id: 'next',
-  l: 'الموعد المتوقع'
+  l: 'موعد المتابعة'
+}, {
+  id: 'deliver',
+  l: 'موعد التسليم'
 }, {
   id: 'notes',
   l: 'ملاحظات'
@@ -2500,7 +2525,7 @@ const COLS = [{
 /* أعمدة الهوية: بتتقرا في الجدول وبتتعدّل من داخل الملف بس */
 const ID_COLS = ['name', 'phone', 'sk'];
 const recordNumberClass = (id, lead) => ['proj', 'sk'].includes(id) && String(lead[id === 'proj' ? 'projectNo' : 'sketchNo'] ?? '').trim() ? 'record-id record-id-' + id : '';
-const DEFAULT_COLS = ['name', 'proj', 'sk', 'phone', 'group', 'grade', 'req', 'work', 'follow', 'last', 'next', 'stale', 'type', 'owner', 'area', 'act'];
+const DEFAULT_COLS = ['name', 'proj', 'sk', 'grade', 'last', 'next', 'deliver', 'req', 'work', 'owner', 'eng', 'area', 'notes', 'act'];
 /* الأعمدة المثبّتة عند التمرير الأفقي — لازم تكون متجاورة في أول الجدول */
 const STK = {
   name: 158,
@@ -2554,7 +2579,15 @@ function ColPicker({
 }) {
   const [o, setO] = useState(false);
   const on = id => vis.includes(id);
-  const tog = id => setVis(on(id) ? vis.filter(x => x !== id) : COLS.filter(c => vis.includes(c.id) || c.id === id).map(c => c.id));
+  const tog = id => setVis(on(id) ? vis.filter(x => x !== id) : [...vis, id]);
+  const free = orderedColumns(vis).filter(c => !c.fixed && STK[c.id] === undefined).map(c => c.id);
+  const move = (id, step) => {
+    const list = free.slice(),
+      i = list.indexOf(id);
+    list.splice(i, 1);
+    list.splice(i + step, 0, id);
+    setVis([...vis.filter(k => !free.includes(k)), ...list]);
+  };
   const hidden = COLS.filter(c => !c.fixed && !on(c.id)).length;
   return /*#__PURE__*/React.createElement("span", {
     className: "pop"
@@ -2574,7 +2607,7 @@ function ColPicker({
   }, "\u0625\u0638\u0647\u0627\u0631 \u0627\u0644\u0643\u0644"), /*#__PURE__*/React.createElement("button", {
     className: "btn sm ghost",
     onClick: () => setVis(DEFAULT_COLS)
-  }, "\u0627\u0644\u0627\u0641\u062A\u0631\u0627\u0636\u064A")), COLS.filter(c => c.l).map(c => /*#__PURE__*/React.createElement("label", {
+  }, "\u0627\u0644\u0627\u0641\u062A\u0631\u0627\u0636\u064A")), [...orderedColumns(vis), ...COLS.filter(c => !vis.includes(c.id) && !c.fixed)].filter(c => c.l).map(c => /*#__PURE__*/React.createElement("label", {
     key: c.id,
     className: c.fixed ? 'lock' : ''
   }, /*#__PURE__*/React.createElement("input", {
@@ -2582,9 +2615,21 @@ function ColPicker({
     checked: on(c.id),
     disabled: c.fixed,
     onChange: () => tog(c.id)
-  }), c.l, c.fixed && ' (ثابت)')))));
+  }), c.l, c.fixed && ' (ثابت)', free.includes(c.id) && [-1, 1].map(n => /*#__PURE__*/React.createElement("button", {
+    key: n,
+    type: "button",
+    "aria-label": (n < 0 ? 'تقديم ' : 'تأخير ') + c.l,
+    className: "btn xs ghost",
+    disabled: !free[free.indexOf(c.id) + n],
+    onClick: e => {
+      e.preventDefault();
+      move(c.id, n);
+    }
+  }, n < 0 ? '↑' : '↓')))))));
 }
 function Records({
+  field,
+  batch,
   db,
   me,
   open,
@@ -2605,7 +2650,7 @@ function Records({
   const [views, setViews] = useState(() => {
     try {
       const a = JSON.parse(localStorage.getItem(viewKey) || '[]');
-      return Array.isArray(a) ? a.filter(v => v && typeof v.name === 'string' && Array.isArray(v.cols) && v.cols.length && v.cols.every(c => typeof c === 'string') && v.f && [25, 50, 100].includes(Number(v.f.per)) && typeof v.f.sort === 'string') : [];
+      return Array.isArray(a) ? a.filter(v => v && typeof v.name === 'string' && Array.isArray(v.cols) && v.cols.length && v.cols.every(c => typeof c === 'string') && v.f && [25, 50, 100, 1000000].includes(Number(v.f.per)) && typeof v.f.sort === 'string') : [];
     } catch {
       return [];
     }
@@ -2626,6 +2671,7 @@ function Records({
     if (!name || views.some(v => v.name === name) && !confirm('تحديث العرض الموجود؟')) return;
     const item = {
       name,
+      cards,
       f: {
         ...recF,
         q: '',
@@ -2702,7 +2748,36 @@ function Records({
     return m;
   }, [db.clients]);
   const cOf = id => cmap.get(id) || {};
-  const vis = COLS.filter(c => cols.includes(c.id));
+  const vis = orderedColumns(cols);
+  const extra = recF.extra || {},
+    signature = JSON.stringify(extra);
+  const setExtra = (key, v) => setRecF(s => ({
+    ...s,
+    page: 1,
+    extra: key ? {
+      ...s.extra,
+      [key]: v
+    } : {}
+  }));
+  const [cards, layout] = useState(() => {
+    try {
+      return localStorage.getItem(viewKey + '.cards') === '1';
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(viewKey + '.cards', cards ? '1' : '0');
+    } catch {}
+  }, [cards, viewKey]);
+  const optionMap = useMemo(() => Object.fromEntries(Object.keys(extraFields).map(k => [k, [...new Set(db.leads.map(l => extraValue({
+    l,
+    c: cOf(l.clientId)
+  }, k)))].sort().map(v => ({
+    v,
+    l: v
+  }))])), [db.leads, cmap]);
   /* ترتيب الصفوف بيتثبّت — يتغيّر بس لما الفلاتر/البحث/الترتيب يتغيّروا فعلياً،
      مش كل ما تعدّل قيمة في سجل. كده الصف مش بيقفز من تحتك وانت بتعدّل. */
   const orderRef = useRef({
@@ -2722,6 +2797,10 @@ function Records({
       c
     }) => {
       if (archived ? l.workst !== 'Done' : l.workst === 'Done') return false;
+      if (Object.keys(extraFields).some(k => extra[k]?.length && !extra[k].includes(extraValue({
+        l,
+        c
+      }, k)))) return false;
       if (fg.length && !fg.includes(l.grade)) return false;
       if (fo.length && !fo.includes(l.ownerId)) return false;
       if (fe.length && !fe.includes(l.engineerId)) return false;
@@ -2731,13 +2810,13 @@ function Records({
       if (fw.length && !fw.includes(l.workst)) return false;
       if (q) {
         const t = (c.name + ' ' + c.phone + ' ' + (l.area || '') + ' ' + l.sketchNo + ' ' + (l.projectNo || '') + ' ' + (l.desc || '') + ' ' + (l.notes || '')).toLowerCase();
-        if (!t.includes(q.toLowerCase())) return false;
+        if (!officeFind(t + ' ' + (c.source || '') + ' ' + (l.subType || '')).includes(officeFind(q))) return false;
       }
       return true;
     });
     /* الترتيب بيتحسب من جديد بس لو فعلاً الفلاتر/البحث/طريقة الترتيب اتغيّروا.
        غير كده بنحافظ على نفس ترتيب الصفوف اللي كان ظاهر، ونضيف أي سجل جديد في الآخر. */
-    const sigKey = JSON.stringify([archived, q, fg, fo, fe, fr, ff, ft, fw, sort].map(x => Array.isArray(x) ? x.slice().sort() : x));
+    const sigKey = JSON.stringify([archived, signature, q, fg, fo, fe, fr, ff, ft, fw, sort].map(x => Array.isArray(x) ? x.slice().sort() : x));
     let ordered;
     if (orderRef.current.key !== sigKey) {
       ordered = r.slice();
@@ -2765,7 +2844,7 @@ function Records({
       ids: ordered.map(x => x.l.id)
     };
     return ordered;
-  }, [db.leads, cmap, me, q, fg.join(','), fo.join(','), fe.join(','), fr.join(','), ff.join(','), ft.join(','), fw.join(','), sort, archived]);
+  }, [db.leads, cmap, me, signature, q, fg.join(','), fo.join(','), fe.join(','), fr.join(','), ff.join(','), ft.join(','), fw.join(','), sort, archived]);
 
   /* وصف الفلاتر الشغّالة — بيتطبع فوق الجدول عشان الورقة تفسّر نفسها */
   const ffL = {
@@ -2774,7 +2853,7 @@ function Records({
     next: 'قادم',
     none: 'بدون موعد'
   };
-  const filterLabel = [q && 'بحث: ' + q, ft.length && 'النوع: ' + ft.join('، '), fg.length && 'الجدية: ' + fg.map(x => gradeOf(x).l).join('، '), fr.length && 'المطلوب: ' + fr.map(dsp).join('، '), fo.length && 'المسؤول: ' + fo.map(x => uName(db, x)).join('، '), fe.length && 'المهندس: ' + fe.map(x => uName(db, x)).join('، '), fw.length && 'الحالة: ' + fw.join('، '), ff.length && 'المتابعة: ' + ff.map(x => ffL[x]).join('، ')].filter(Boolean).join(' · ');
+  const filterLabel = [q && 'بحث: ' + q, ft.length && 'النوع: ' + ft.join('، '), fg.length && 'الجدية: ' + fg.map(x => gradeOf(x).l).join('، '), fr.length && 'المطلوب: ' + fr.map(dsp).join('، '), fo.length && 'المسؤول: ' + fo.map(x => uName(db, x)).join('، '), fe.length && 'المهندس: ' + fe.map(x => uName(db, x)).join('، '), fw.length && 'الحالة: ' + fw.join('، '), ...Object.keys(extraFields).filter(k => extra[k]?.length).map(k => extraFields[k] + ' ' + extra[k].join('، ')), ff.length && 'المتابعة: ' + ff.map(x => ffL[x]).join('، ')].filter(Boolean).join(' · ');
 
   /* الإزاحة التراكمية: كل عمود مثبّت يبدأ بعد مجموع عرض اللي قبله */
   const stk = {};
@@ -2867,7 +2946,7 @@ function Records({
     const edC = canEditClientData;
     const LEAD_C = ['proj', 'sk', 'grade', 'req', 'work', 'type', 'main', 'desc', 'owner', 'eng', 'last', 'next', 'deliver', 'notes'];
     const CLI_C = ['name', 'phone', 'emirate', 'area', 'source', 'refBy'];
-    if (LEAD_C.includes(id) && !ed || CLI_C.includes(id) && !edC) {
+    if (LEAD_C.includes(id) && !ed || CLI_C.includes(id) && !edC && id !== 'name') {
       return /*#__PURE__*/React.createElement("span", {
         className: "ro",
         title: "\u0645\u0634 \u0645\u0633\u0645\u0648\u062D\u0644\u0643 \u062A\u0639\u062F\u0651\u0644 \u0627\u0644\u0633\u062C\u0644 \u062F\u0647"
@@ -2952,10 +3031,12 @@ function Records({
           cls: "ltr"
         });
       case 'grade':
-        return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(EdSel, {
+        return /*#__PURE__*/React.createElement(React.Fragment, null, l.projectNo && l.grade === 'proj' ? /*#__PURE__*/React.createElement(Tag, {
+          c: "t-green"
+        }, "\u0645\u0634\u0631\u0648\u0639") : /*#__PURE__*/React.createElement(EdSel, {
           v: l.grade,
           on: P(l.id, 'grade'),
-          opts: GRADES,
+          opts: GRADES.filter(g => g.id !== 'proj'),
           cls: 'g ' + gradeOf(l.grade).c
         }), l.grade === 'dead' && !l.lossReason && /*#__PURE__*/React.createElement("div", {
           style: {
@@ -3078,7 +3159,10 @@ function Records({
       case 'act':
         return /*#__PURE__*/React.createElement("div", {
           className: "rowbtns"
-        }, ed && l.deliverDate && l.workst !== 'Done' && l.workst !== 'جاهز' && /*#__PURE__*/React.createElement("button", {
+        }, field && /*#__PURE__*/React.createElement("button", {
+          className: "btn sm ghost",
+          onClick: () => field(l.id)
+        }, "\u0627\u0644\u0645\u0639\u0627\u064A\u0646\u0627\u062A \u0648\u0627\u0644\u0645\u062E\u0637\u0637\u0627\u062A"), ed && l.deliverDate && l.workst !== 'Done' && l.workst !== 'جاهز' && /*#__PURE__*/React.createElement("button", {
           className: "btn sm gold",
           onClick: () => done(l, true)
         }, "\u062A\u0645 \u0627\u0644\u062A\u0633\u0644\u064A\u0645"), /*#__PURE__*/React.createElement("button", {
@@ -3193,6 +3277,7 @@ function Records({
       const v = views.find(x => x.name === e.target.value);
       choose(e.target.value);
       if (v) {
+        layout(!!v.cards);
         setRecF({
           ...v.f,
           q: '',
@@ -3214,7 +3299,11 @@ function Records({
     onClick: () => {
       if (confirm('حذف العرض؟') && storeViews(views.filter(v => v.name !== chosen))) choose('');
     }
-  }, "\u062D\u0630\u0641 \u0627\u0644\u0639\u0631\u0636"), /*#__PURE__*/React.createElement(ColPicker, {
+  }, "\u062D\u0630\u0641 \u0627\u0644\u0639\u0631\u0636"), /*#__PURE__*/React.createElement("button", {
+    className: "btn sm ghost",
+    "aria-pressed": cards,
+    onClick: () => layout(!cards)
+  }, cards ? 'عرض الجدول' : 'عرض الكروت'), /*#__PURE__*/React.createElement(ColPicker, {
     vis: cols,
     setVis: setCols
   }), /*#__PURE__*/React.createElement("button", {
@@ -3224,9 +3313,10 @@ function Records({
       colIds: cols,
       label: filterLabel
     })
-  }, "\uD83D\uDDA8 \u0637\u0628\u0627\u0639\u0629"), (q || fg.length || fo.length || fe.length || fr.length || ff.length || ft.length || fw.length) && /*#__PURE__*/React.createElement("button", {
+  }, "\uD83D\uDDA8 \u0637\u0628\u0627\u0639\u0629"), (Object.values(extra).some(x => x.length) || q || fg.length || fo.length || fe.length || fr.length || ff.length || ft.length || fw.length > 0) && /*#__PURE__*/React.createElement("button", {
     className: "btn sm ghost",
     onClick: () => {
+      setExtra();
       setQ('');
       setFg([]);
       setFo([]);
@@ -3253,9 +3343,41 @@ function Records({
     style: {
       marginBottom: 12
     }
-  }, "\u25C6 ", /*#__PURE__*/React.createElement("b", null, orphan), " \u0633\u062C\u0644 \u0645\u0633\u0624\u0648\u0644\u0647 \u0623\u0648 \u0645\u0647\u0646\u062F\u0633\u0647 \u0645\u0634 \u0645\u0648\u062C\u0648\u062F \u0641\u064A \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645\u064A\u0646 \u2014 ", /*#__PURE__*/React.createElement("b", null, "\u0645\u0634 \u0638\u0627\u0647\u0631 \u0644\u0623\u064A \u0645\u0647\u0646\u062F\u0633"), ". \u062D\u062F\u0651\u062F \u0644\u0647 \u0645\u0633\u0624\u0648\u0644 \u0645\u0646 \u0639\u0645\u0648\u062F \xAB\u0627\u0644\u0645\u0633\u0624\u0648\u0644\xBB."), /*#__PURE__*/React.createElement("div", {
+  }, "\u25C6 ", /*#__PURE__*/React.createElement("b", null, orphan), " \u0633\u062C\u0644 \u0645\u0633\u0624\u0648\u0644\u0647 \u0623\u0648 \u0645\u0647\u0646\u062F\u0633\u0647 \u0645\u0634 \u0645\u0648\u062C\u0648\u062F \u0641\u064A \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645\u064A\u0646 \u2014 ", /*#__PURE__*/React.createElement("b", null, "\u0645\u0634 \u0638\u0627\u0647\u0631 \u0644\u0623\u064A \u0645\u0647\u0646\u062F\u0633"), ". \u062D\u062F\u0651\u062F \u0644\u0647 \u0645\u0633\u0624\u0648\u0644 \u0645\u0646 \u0639\u0645\u0648\u062F \xAB\u0627\u0644\u0645\u0633\u0624\u0648\u0644\xBB."), /*#__PURE__*/React.createElement("details", {
+    className: "moreFilters"
+  }, /*#__PURE__*/React.createElement("summary", null, "\u0641\u0644\u0627\u062A\u0631 \u0625\u0636\u0627\u0641\u064A\u0629 \xB7 ", Object.values(extra).filter(x => x.length).length), /*#__PURE__*/React.createElement("div", {
+    className: "filt"
+  }, Object.entries(extraFields).map(([k, t]) => /*#__PURE__*/React.createElement(MultiFilter, {
+    key: k,
+    label: t,
+    sel: extra[k] || [],
+    setSel: v => setExtra(k, v),
+    opts: optionMap[k]
+  })), /*#__PURE__*/React.createElement("button", {
+    className: "btn sm ghost",
+    onClick: () => onPrint({
+      rows: pageRows,
+      colIds: cols,
+      label: filterLabel
+    })
+  }, "\u0637\u0628\u0627\u0639\u0629 \u0627\u0644\u0635\u0641\u062D\u0629"), /*#__PURE__*/React.createElement(RecordTools, {
+    db,
+    rows,
+    pageRows,
+    vis,
+    toast,
+    batch,
+    me,
+    archived
+  }))), /*#__PURE__*/React.createElement("div", {
     className: "card"
-  }, /*#__PURE__*/React.createElement("div", {
+  }, cards && rows.length > 0 ? /*#__PURE__*/React.createElement("div", {
+    className: "recordGrid"
+  }, pageRows.map(r => /*#__PURE__*/React.createElement("article", {
+    key: r.l.id
+  }, vis.map(c => /*#__PURE__*/React.createElement("div", {
+    key: c.id
+  }, /*#__PURE__*/React.createElement("small", null, c.l), cell(c.id, r)))))) : /*#__PURE__*/React.createElement("div", {
     className: "scroll"
   }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, vis.map(c => /*#__PURE__*/React.createElement("th", _extends({
     key: c.id
@@ -3315,7 +3437,9 @@ function Records({
     value: 50
   }, "50 \u0641\u064A \u0627\u0644\u0635\u0641\u062D\u0629"), /*#__PURE__*/React.createElement("option", {
     value: 100
-  }, "100 \u0641\u064A \u0627\u0644\u0635\u0641\u062D\u0629")))));
+  }, "100 \u0641\u064A \u0627\u0644\u0635\u0641\u062D\u0629"), /*#__PURE__*/React.createElement("option", {
+    value: 1000000
+  }, "\u0627\u0644\u0643\u0644")))));
 }
 
 /* ============ درج السجل ============ */
@@ -3355,7 +3479,7 @@ function LeadDrawer({
   const logs = useMemo(() => (idxGroup(db.inter, 'leadId').get(lead.id) || []).slice().sort((a, b) => b.date.localeCompare(a.date)), [db.inter, lead.id]);
   const sib = useMemo(() => (idxGroup(db.leads, 'clientId').get(L.clientId) || []).filter(l => l.id !== L.id), [db.leads, L.clientId]);
   /* لو اتكتب رقم مشروع، الجدية هتبقى «مشروع» عند الحفظ — فالتحقق لازم يحسبها كده
-     وإلا هيطلب «الموعد المتوقع» لسجل مش هيبقى نشط أصلاً */
+     وإلا هيطلب «موعد المتابعة» لسجل مش هيبقى نشط أصلاً */
   const effGrade = String(L.projectNo || '').trim() && L.grade !== 'dead' ? 'proj' : L.grade;
   const live = gradeOf(effGrade).live;
   const dup = db.clients.find(x => x.id !== C.id && x.phone === normPhone(C.phone));
@@ -3363,13 +3487,13 @@ function LeadDrawer({
   const mayEdit = isNew || canEdit(me, lead);
   /* بيانات العميل تتعدّل بصلاحية «يعدّل سجلات غيره» بس — إلا وقت إنشاء سجل جديد،
      لازم تدخل بيانات العميل ولو أول مرة، حتى لو مفيش عندك الصلاحية دي */
-  const mayEditClient = isNew || me.role === 'owner' || can(me, 'editAll');
+  const mayEditClient = isNew && !C.id || me.role === 'owner' || can(me, 'editAll');
   const pdup = (() => {
     const v = String(L.projectNo || '').trim();
     if (!v) return null;
     return db.leads.find(x => x.id !== L.id && String(x.projectNo || '').trim() === v) || null;
   })();
-  const err = !mayEdit ? 'مش مسموحلك تعدّل السجل ده' : pdup ? 'رقم المشروع ' + String(L.projectNo).trim() + ' مستخدم في سجل تاني' : !C.name.trim() ? 'الاسم مطلوب' : !C.phone.trim() ? 'رقم التليفون مطلوب' : live && !L.nextDate ? 'حدّد الموعد المتوقع للتواصل' : L.grade === 'dead' && !L.lossReason ? 'اختر سبب عدم الفاعلية' : '';
+  const err = !mayEdit ? 'مش مسموحلك تعدّل السجل ده' : pdup ? 'رقم المشروع ' + String(L.projectNo).trim() + ' مستخدم في سجل تاني' : !C.name.trim() ? 'الاسم مطلوب' : !C.phone.trim() ? 'رقم التليفون مطلوب' : live && !L.nextDate ? 'حدّد موعد المتابعة للتواصل' : L.grade === 'dead' && !L.lossReason ? 'اختر سبب عدم الفاعلية' : '';
   return /*#__PURE__*/React.createElement("div", {
     className: "ov",
     onClick: e => e.target === e.currentTarget && close()
@@ -3390,6 +3514,9 @@ function LeadDrawer({
     className: tab === 'info' ? 'on' : '',
     onClick: () => setTab('info')
   }, "\u0627\u0644\u0628\u064A\u0627\u0646\u0627\u062A"), /*#__PURE__*/React.createElement("button", {
+    className: tab === 'brief' ? 'on' : '',
+    onClick: () => setTab('brief')
+  }, "\u0645\u0644\u062E\u0635 \u0648\u0645\u0631\u0627\u0633\u0644\u0629"), /*#__PURE__*/React.createElement("button", {
     className: tab === 'log' ? 'on' : '',
     onClick: () => setTab('log')
   }, "\u0633\u062C\u0644 \u0627\u0644\u062A\u0648\u0627\u0635\u0644 (", logs.length, ")"), /*#__PURE__*/React.createElement("button", {
@@ -3401,7 +3528,11 @@ function LeadDrawer({
   }, "\u0633\u062C\u0644 \u0627\u0644\u062A\u0639\u062F\u064A\u0644\u0627\u062A"), sib.length > 0 && /*#__PURE__*/React.createElement("button", {
     className: tab === 'sib' ? 'on' : '',
     onClick: () => setTab('sib')
-  }, "\u0633\u062C\u0644\u0627\u062A \u0627\u0644\u0639\u0645\u064A\u0644 (", sib.length + 1, ")")), tab === 'info' && /*#__PURE__*/React.createElement(React.Fragment, null, dup && /*#__PURE__*/React.createElement("div", {
+  }, "\u0633\u062C\u0644\u0627\u062A \u0627\u0644\u0639\u0645\u064A\u0644 (", sib.length + 1, ")")), tab === 'brief' && /*#__PURE__*/React.createElement(FollowBrief, {
+    db: db,
+    l: lead,
+    client: c0
+  }), tab === 'info' && /*#__PURE__*/React.createElement(React.Fragment, null, dup && /*#__PURE__*/React.createElement("div", {
     className: "warn",
     style: {
       marginBottom: 14
@@ -3550,6 +3681,7 @@ function LeadDrawer({
   }, /*#__PURE__*/React.createElement("input", {
     className: "in num",
     value: L.projectNo || '',
+    disabled: !!lead.projectNo && me.role !== 'owner',
     onChange: e => set('projectNo', e.target.value),
     placeholder: "\u0627\u0633\u0643\u062A\u0634"
   })), /*#__PURE__*/React.createElement(Field, {
@@ -3605,9 +3737,11 @@ function LeadDrawer({
   }, /*#__PURE__*/React.createElement(Field, {
     label: "\u062F\u0631\u062C\u0629 \u0627\u0644\u062C\u062F\u064A\u0629 (\u0627\u0644\u062A\u0648\u0642\u064A\u0639)",
     req: true
-  }, /*#__PURE__*/React.createElement(Sel, {
+  }, L.projectNo ? /*#__PURE__*/React.createElement(Tag, {
+    c: "t-green"
+  }, "\u0645\u0634\u0631\u0648\u0639") : /*#__PURE__*/React.createElement(Sel, {
     v: L.grade,
-    opts: GRADES,
+    opts: GRADES.filter(g => g.id !== 'proj'),
     ph: "\u0627\u062E\u062A\u0631",
     on: v => {
       setL(pv => {
@@ -3632,7 +3766,7 @@ function LeadDrawer({
     style: {
       marginTop: 5
     }
-  }, gradeOf(L.grade).d)), L.grade === 'dead' && /*#__PURE__*/React.createElement(Field, {
+  }, gradeOf(effGrade).d)), L.grade === 'dead' && /*#__PURE__*/React.createElement(Field, {
     label: "\u0633\u0628\u0628 \u0639\u062F\u0645 \u0627\u0644\u0641\u0627\u0639\u0644\u064A\u0629",
     req: true,
     hint: "\u0645\u0646 \u063A\u064A\u0631 \u0633\u0628\u0628 \u0645\u0643\u062A\u0648\u0628 \u0645\u0634 \u0647\u062A\u0639\u0631\u0641 \u062A\u0633\u062F\u0651 \u0627\u0644\u062A\u0633\u0631\u064A\u0628"
@@ -3684,7 +3818,7 @@ function LeadDrawer({
     value: L.lastDate || '',
     onChange: e => set('lastDate', e.target.value)
   })), /*#__PURE__*/React.createElement(Field, {
-    label: "\u0627\u0644\u0645\u0648\u0639\u062F \u0627\u0644\u0645\u062A\u0648\u0642\u0639 \u0644\u0644\u062A\u0648\u0627\u0635\u0644",
+    label: "\u0645\u0648\u0639\u062F \u0627\u0644\u0645\u062A\u0627\u0628\u0639\u0629 \u0644\u0644\u062A\u0648\u0627\u0635\u0644",
     req: live
   }, /*#__PURE__*/React.createElement("input", {
     type: "date",
@@ -3824,7 +3958,7 @@ function LeadDrawer({
     className: "grow"
   }), /*#__PURE__*/React.createElement("button", {
     className: "btn danger sm",
-    onClick: () => del(L)
+    onClick: () => del(lead)
   }, "\u062D\u0630\u0641")))));
 }
 
@@ -3909,10 +4043,12 @@ function CallModal({
     }
   }, /*#__PURE__*/React.createElement(Field, {
     label: "\u0627\u0644\u062C\u062F\u064A\u0629 \u0628\u0639\u062F \u0627\u0644\u0645\u0643\u0627\u0644\u0645\u0629"
-  }, /*#__PURE__*/React.createElement(Sel, {
+  }, lead.projectNo ? /*#__PURE__*/React.createElement(Tag, {
+    c: "t-green"
+  }, "\u0645\u0634\u0631\u0648\u0639") : /*#__PURE__*/React.createElement(Sel, {
     v: f.grade,
     on: v => set('grade', v),
-    opts: GRADES,
+    opts: GRADES.filter(g => g.id !== 'proj'),
     ph: "\u0627\u062E\u062A\u0631"
   })), /*#__PURE__*/React.createElement(Field, {
     label: "\u0627\u0644\u0645\u0637\u0644\u0648\u0628"
@@ -3929,7 +4065,7 @@ function CallModal({
     opts: LOSS,
     ph: "\u0627\u062E\u062A\u0631 \u0627\u0644\u0633\u0628\u0628"
   })), live && /*#__PURE__*/React.createElement(Field, {
-    label: "\u0627\u0644\u0645\u0648\u0639\u062F \u0627\u0644\u0645\u062A\u0648\u0642\u0639 \u0644\u0644\u062A\u0648\u0627\u0635\u0644 \u0627\u0644\u062C\u0627\u064A",
+    label: "\u0645\u0648\u0639\u062F \u0627\u0644\u0645\u062A\u0627\u0628\u0639\u0629 \u0644\u0644\u062A\u0648\u0627\u0635\u0644 \u0627\u0644\u062C\u0627\u064A",
     req: true
   }, /*#__PURE__*/React.createElement("input", {
     type: "date",
@@ -3961,13 +4097,625 @@ function CallModal({
 }
 
 /* ============ العملاء ============ */
+
+const visitSteps = ['تحديد موقع القطعة والمداخل', 'توثيق الوضع القائم بالصور', 'مراجعة الأبعاد وتسجيل القياسات', 'تحديد الخدمات والعوائق الظاهرة', 'تأكيد متطلبات العميل والخطوة التالية'];
+const visitLabels = ['مجدولة', 'مسودة معاينة', 'مكتملة', 'ملغاة'];
+const drawingSteps = ['مسودة', 'مراجعة داخلية', 'عُرض على العميل', 'طلب تعديلات'];
+const activities = l => Array.isArray(l.crmActivities) ? l.crmActivities : [];
+const officeFind = v => String(v ?? '').normalize('NFKC').toLowerCase().replace(/[٠-٩۰-۹]/g, c => c.charCodeAt(0) & 15).replace(/[أإآ]/g, 'ا').replace(/[\u064B-\u065Fـ]/g, '').trim();
+function fieldUpdate(db, user, base, item) {
+  const l = db.leads.find(x => x.id === base.id);
+  if (!l || !isMine(user, l) || !canEdit(user, l) || l.workst === 'Done') throw Error('هذا السجل غير متاح للتعديل');
+  if (JSON.stringify(l) !== JSON.stringify(base)) throw Error('تغيّر السجل. افتحه من جديد لمراجعة التحديث.');
+  const entries = activities(l),
+    old = entries.find(x => x.id === item.id);
+  const visit = item.kind === 'visit';
+  if (old && (!visit || old.kind !== 'visit' || old.status >= 2)) throw Error('السجل مغلق');
+  if (visit) {
+    if (!item.date || !item.time || !item.place || !item.purpose || !db.users.some(u => u.id === item.staff && u.active !== false)) throw Error('أكمل الموعد والمسؤول والموقع والغرض');
+    if (item.status < 2 && db.leads.some(x => isMine(user, x) && activities(x).some(y => y.kind === 'visit' && y.id !== item.id && y.status < 2 && y.staff === item.staff && y.date === item.date && y.time === item.time))) throw Error('المسؤول لديه معاينة بنفس الموعد');
+    if (item.status >= 2 && !item.note) throw Error('سجّل النتيجة والخطوة التالية أو سبب الإلغاء');
+    if (item.status === 2) {
+      if (!(Date.parse(item.date + 'T' + item.time + ':00+04:00') <= Date.now())) throw Error('لا يمكن إكمال زيارة قبل موعدها');
+      if (item.checks.length !== 5 || item.checks.some(x => ![1, 2, 3].includes(x))) throw Error('راجع البنود الخمسة');
+      if ((item.checks[1] === 1 || item.checks[2] === 1) && !item.reference) throw Error('أدخل مرجع الصور أو القياسات');
+    }
+  } else if (!['2D', '3D'].includes(item.kind) || !item.reference || !drawingSteps.includes(item.stage)) throw Error('راجع بيانات الإصدار');
+  const entry = {
+    ...item,
+    byId: user.id,
+    at: new Date().toISOString()
+  };
+  if (!visit) entry.number = entries.filter(x => x.kind === item.kind).length + 1;
+  const changed = {
+    ...l,
+    crmActivityLabel: (visit ? visitLabels[item.status] + ' ' + item.date : item.kind + ' R' + entry.number + ' ' + item.stage) + ' · ' + entry.at,
+    crmActivities: old ? entries.map(x => x.id === item.id ? entry : x) : [...entries, entry]
+  };
+  let inter = db.inter;
+  if (visit && item.status === 2) {
+    inter = [...inter, {
+      id: uid(),
+      leadId: l.id,
+      visitId: item.id,
+      date: item.date,
+      channel: 'زيارة موقع',
+      outcome: item.checks.includes(2) ? 'تحتاج متابعة' : 'تمت المعاينة',
+      note: item.purpose + ' · ' + item.note,
+      byId: user.id
+    }];
+    if (!l.lastDate || l.lastDate < item.date) changed.lastDate = item.date;
+  }
+  return {
+    ...db,
+    inter,
+    leads: db.leads.map(x => x.id === l.id ? changed : x)
+  };
+}
+function FieldDesk({
+  db,
+  me,
+  apply,
+  initialId
+}) {
+  const [sel, select] = useState(initialId || ''),
+    [q, search] = useState(''),
+    [mode, filter] = useState('all'),
+    [draft, edit] = useState(null),
+    [error, warn] = useState('');
+  const leads = db.leads.filter(l => isMine(me, l)),
+    names = cIdx(db);
+  const title = l => [l.sketchNo, l.projectNo, names.get(l.clientId)?.name].filter(Boolean).join(' · ');
+  const current = leads.find(l => l.id === sel);
+  const rows = leads.filter(l => (!sel || sel === l.id) && officeFind(title(l)).includes(officeFind(q))).flatMap(l => activities(l).map(e => ({
+    l,
+    e
+  }))).filter(({
+    e
+  }) => mode === 'all' || mode === e.kind || mode === 'due' && e.kind === 'visit' && e.status < 2 && e.date <= todayISO()).sort((a, b) => b.e.date.localeCompare(a.e.date));
+  const start = (l, e) => {
+    warn('');
+    edit({
+      base: l,
+      e
+    });
+  };
+  const submit = event => {
+    event.preventDefault();
+    const f = new FormData(event.target),
+      val = k => String(f.get(k) || '').trim();
+    const {
+      base,
+      e
+    } = draft;
+    const item = {
+      id: e.id || uid(),
+      kind: val('kind'),
+      reference: val('reference'),
+      date: todayISO()
+    };
+    if (e.kind === 'visit') {
+      for (const k of ['date', 'time', 'staff', 'place', 'purpose', 'note']) item[k] = val(k);
+      item.status = Number(val('status'));
+      item.checks = visitSteps.map((_, i) => Number(val('step' + i)));
+    } else item.stage = val('stage');
+    try {
+      if (apply(base, item)) {
+        edit(null);
+        filter('all');
+        search('');
+        select(base.id);
+      } else warn('لم يُحفظ التعديل. راجع حالة الاتصال.');
+    } catch (err) {
+      warn(err.message);
+    }
+  };
+  if (draft) {
+    const {
+        base,
+        e
+      } = draft,
+      visit = e.kind === 'visit';
+    const input = (key, label, type = 'text', required = true) => /*#__PURE__*/React.createElement("label", null, label, /*#__PURE__*/React.createElement("input", {
+      className: "in",
+      name: key,
+      type: type,
+      required: required,
+      defaultValue: e[key] || (key === 'date' ? todayISO() : ''),
+      maxLength: 500
+    }));
+    return /*#__PURE__*/React.createElement("div", {
+      className: "wrap"
+    }, /*#__PURE__*/React.createElement("form", {
+      className: "card fieldForm",
+      onChange: () => warn(""),
+      onSubmit: submit
+    }, /*#__PURE__*/React.createElement("h3", null, visit ? 'معاينة الموقع' : 'إصدار مخطط', " \xB7 ", title(base)), visit ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("input", {
+      type: "hidden",
+      name: "kind",
+      value: "visit"
+    }), input('date', 'التاريخ', 'date'), input('time', 'الوقت بتوقيت دبي', 'time'), /*#__PURE__*/React.createElement("label", null, "\u0627\u0644\u0645\u0633\u0624\u0648\u0644", /*#__PURE__*/React.createElement("select", {
+      className: "in",
+      name: "staff",
+      required: true,
+      defaultValue: e.staff || base.engineerId || me.id
+    }, db.users.filter(u => u.active !== false).map(u => /*#__PURE__*/React.createElement("option", {
+      key: u.id,
+      value: u.id
+    }, u.name)))), /*#__PURE__*/React.createElement("label", null, "\u0627\u0644\u062D\u0627\u0644\u0629", /*#__PURE__*/React.createElement("select", {
+      className: "in",
+      name: "status",
+      defaultValue: e.status || 0
+    }, visitLabels.map((x, i) => /*#__PURE__*/React.createElement("option", {
+      key: x,
+      value: i
+    }, x)))), input('place', 'الموقع'), input('purpose', 'الغرض'), visitSteps.map((x, i) => /*#__PURE__*/React.createElement("label", {
+      key: x
+    }, x, /*#__PURE__*/React.createElement("select", {
+      className: "in",
+      name: 'step' + i,
+      defaultValue: e.checks?.[i] || 0
+    }, ['لم يُراجع', 'تم', 'يحتاج متابعة', 'لا ينطبق'].map((t, j) => /*#__PURE__*/React.createElement("option", {
+      key: t,
+      value: j
+    }, t))))), input('note', 'النتيجة والخطوة التالية أو سبب الإلغاء', 'text', false)) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("label", null, "\u0646\u0648\u0639 \u0627\u0644\u0645\u062E\u0637\u0637", /*#__PURE__*/React.createElement("select", {
+      className: "in",
+      name: "kind"
+    }, /*#__PURE__*/React.createElement("option", null, "2D"), /*#__PURE__*/React.createElement("option", null, "3D"))), /*#__PURE__*/React.createElement("label", null, "\u0627\u0644\u0625\u062C\u0631\u0627\u0621", /*#__PURE__*/React.createElement("select", {
+      name: "stage",
+      className: "in"
+    }, drawingSteps.map(t => /*#__PURE__*/React.createElement("option", {
+      key: t
+    }, t))))), input('reference', visit ? 'مرجع الصور أو القياسات' : 'مرجع المخطط أو ملاحظات المراجعة', 'text', !visit), /*#__PURE__*/React.createElement("p", {
+      className: "hint"
+    }, "\u064A\u0638\u0647\u0631 \u0627\u0644\u0645\u0631\u062C\u0639 \u0644\u0645\u0646 \u064A\u0645\u0643\u0646\u0647 \u0642\u0631\u0627\u0621\u0629 \u0627\u0644\u0627\u0633\u0643\u062A\u0634. \u0644\u0627 \u064A\u063A\u064A\u0651\u0631 \u0627\u0644\u0625\u0633\u0646\u0627\u062F \u0623\u0648 \u0627\u0644\u0627\u0639\u062A\u0645\u0627\u062F\u0627\u062A."), error && /*#__PURE__*/React.createElement("p", {
+      className: "warn",
+      role: "alert"
+    }, error), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("button", {
+      className: "btn gold"
+    }, "\u062D\u0641\u0638"), " ", /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn ghost",
+      onClick: () => edit(null)
+    }, "\u0625\u0644\u063A\u0627\u0621"))));
+  }
+  return /*#__PURE__*/React.createElement("div", {
+    className: "wrap"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "dayTools"
+  }, /*#__PURE__*/React.createElement("input", {
+    className: "in",
+    type: "search",
+    placeholder: "\u0628\u062D\u062B \u0628\u0627\u0644\u0627\u0633\u0645 \u0623\u0648 \u0627\u0644\u0631\u0642\u0645",
+    "aria-label": "\u0628\u062D\u062B \u0628\u0627\u0644\u0627\u0633\u0645 \u0623\u0648 \u0627\u0644\u0631\u0642\u0645",
+    value: q,
+    onChange: e => {
+      search(e.target.value);
+      select('');
+    }
+  }), /*#__PURE__*/React.createElement("select", {
+    className: "in",
+    "aria-label": "\u0627\u0644\u0627\u0633\u0643\u062A\u0634",
+    value: sel,
+    onChange: e => select(e.target.value)
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "\u0643\u0644 \u0627\u0644\u0633\u062C\u0644\u0627\u062A \xB7 \u0627\u062E\u062A\u0631 \u0644\u0644\u0625\u0636\u0627\u0641\u0629"), leads.filter(l => officeFind(title(l)).includes(officeFind(q))).map(l => /*#__PURE__*/React.createElement("option", {
+    key: l.id,
+    value: l.id
+  }, title(l)))), current && canEdit(me, current) && current.workst !== 'Done' && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
+    className: "btn gold",
+    onClick: () => start(current, {
+      kind: 'visit'
+    })
+  }, "+ \u0645\u0639\u0627\u064A\u0646\u0629"), /*#__PURE__*/React.createElement("button", {
+    className: "btn ghost",
+    onClick: () => start(current, {
+      kind: '2D'
+    })
+  }, "+ \u0625\u0635\u062F\u0627\u0631 \u0645\u062E\u0637\u0637"))), /*#__PURE__*/React.createElement("div", {
+    className: "dayTabs"
+  }, [['all', 'الكل'], ['due', 'معاينات مستحقة'], ['visit', 'الزيارات'], ['2D', '2D'], ['3D', '3D']].map(([k, t]) => /*#__PURE__*/React.createElement("button", {
+    key: k,
+    className: 'btn ' + (mode === k ? 'gold' : 'ghost'),
+    "aria-pressed": mode === k,
+    onClick: () => filter(k)
+  }, t))), !rows.length && /*#__PURE__*/React.createElement("p", {
+    className: "card empty"
+  }, "\u0644\u0627 \u062A\u0648\u062C\u062F \u0646\u062A\u0627\u0626\u062C. \u0627\u062E\u062A\u0631 \u0627\u0633\u0643\u062A\u0634\u064B\u0627 \u0644\u0625\u0636\u0627\u0641\u0629 \u0645\u0639\u0627\u064A\u0646\u0629 \u0623\u0648 \u0625\u0635\u062F\u0627\u0631."), rows.map(({
+    l,
+    e
+  }) => /*#__PURE__*/React.createElement("article", {
+    className: "card fieldItem",
+    key: e.id
+  }, /*#__PURE__*/React.createElement("h3", null, title(l)), /*#__PURE__*/React.createElement("p", null, e.date, " \xB7 ", e.kind === 'visit' ? visitLabels[e.status] + ' · ' + e.time + ' · ' + uName(db, e.staff) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("bdi", {
+    dir: "ltr"
+  }, e.kind, " R", e.number), " \xB7 ", e.stage)), e.kind === 'visit' && /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, e.place, " \xB7 ", e.purpose), visitSteps.map((x, i) => /*#__PURE__*/React.createElement("p", {
+    key: x
+  }, x, " \xB7 ", ['لم يُراجع', 'تم', 'يحتاج متابعة', 'لا ينطبق'][e.checks[i]])), e.note), /*#__PURE__*/React.createElement("p", null, e.reference), /*#__PURE__*/React.createElement("small", null, "\u0633\u062C\u0651\u0644\u0647\u0627 ", uName(db, e.byId)), e.kind === 'visit' && e.status < 2 && canEdit(me, l) && l.workst !== 'Done' && /*#__PURE__*/React.createElement("button", {
+    className: "btn ghost sm",
+    onClick: () => start(l, e)
+  }, "\u062A\u062D\u062F\u064A\u062B \u0627\u0644\u0632\u064A\u0627\u0631\u0629"))));
+}
+const extraFields = {
+  area: 'المنطقة',
+  emirate: 'الإمارة',
+  source: 'المصدر',
+  mainType: 'النوع الرئيسي',
+  subType: 'النوع الفرعي',
+  refBy: 'الإحالة'
+};
+const extraValue = (r, key) => String((['source', 'refBy'].includes(key) ? r.c : r.l)[key] || 'غير محدد');
+const orderedColumns = ids => [...new Set(['name', ...ids.filter(k => ['proj', 'sk'].includes(k)), ...ids.filter(k => !['name', 'proj', 'sk', 'act'].includes(k)), 'act'])].map(id => COLS.find(c => c.id === id)).filter(Boolean);
+function RecordTools({
+  db,
+  rows,
+  pageRows,
+  vis,
+  toast,
+  batch,
+  me,
+  archived
+}) {
+  const [key, setKey] = useState('required'),
+    [value, pick] = useState(''),
+    [marked, mark] = useState([]);
+  const team = db.users.filter(u => u.active !== false).map(u => ({
+    id: u.id,
+    l: u.name
+  }));
+  const options = key === 'required' ? REQUIRED : key === 'workst' ? WORKST : team;
+  const selected = rows.filter(r => marked.includes(r.l.id));
+  async function download(excel) {
+    try {
+      const columns = vis.filter(x => x.id !== 'act'),
+        data = [columns.map(c => c.l), ...(excel ? rows : pageRows).map(r => columns.map(c => String(printCell(c.id, r, db) ?? '')))];
+      let blob;
+      if (excel) {
+        if (!window.ExcelJS) return toast('مكتبة Excel غير متاحة حاليًا');
+        const wb = new window.ExcelJS.Workbook(),
+          sheet = wb.addWorksheet('CRM', {
+            views: [{
+              rightToLeft: true,
+              state: 'frozen',
+              ySplit: 1
+            }]
+          });
+        sheet.addRows(data);
+        sheet.getRow(1).font = {
+          bold: true
+        };
+        sheet.columns.forEach(c => c.width = 22);
+        blob = new Blob([await wb.xlsx.writeBuffer()], {
+          type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        });
+      } else {
+        const safe = t => '"' + (/^[\s\u200b\ufeff]*[=+@-]/.test(t) ? "'" : '') + t.replace(/"/g, '""') + '"';
+        blob = new Blob(['\ufeff', data.map(row => row.map(safe).join(',')).join('\r\n')], {
+          type: 'text/csv;charset=utf-8'
+        });
+      }
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'CRM-' + todayISO() + (excel ? '.xlsx' : '.csv');
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+    } catch (err) {
+      toast(err.message);
+    }
+  }
+  return /*#__PURE__*/React.createElement("div", {
+    className: "dayTools"
+  }, can(me, 'data') && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
+    className: "btn sm ghost",
+    onClick: () => download(false)
+  }, "CSV \u0644\u0644\u0635\u0641\u062D\u0629"), /*#__PURE__*/React.createElement("button", {
+    className: "btn sm ghost",
+    onClick: () => download(true)
+  }, "Excel \u0644\u0644\u0646\u062A\u0627\u0626\u062C")), me.role === 'owner' && !archived && batch && /*#__PURE__*/React.createElement("details", {
+    className: "bulk"
+  }, /*#__PURE__*/React.createElement("summary", null, "\u062A\u0639\u062F\u064A\u0644 \u062C\u0645\u0627\u0639\u064A \xB7 ", selected.length), /*#__PURE__*/React.createElement("div", {
+    className: "dayTools"
+  }, /*#__PURE__*/React.createElement("select", {
+    "aria-label": "\u0627\u0644\u062D\u0642\u0644",
+    className: "in",
+    value: key,
+    onChange: e => {
+      setKey(e.target.value);
+      pick('');
+    }
+  }, Object.entries({
+    required: 'المطلوب',
+    workst: 'حالة العمل',
+    ownerId: 'المسؤول',
+    engineerId: 'المهندس'
+  }).map(([k, v]) => /*#__PURE__*/React.createElement("option", {
+    key: k,
+    value: k
+  }, v))), /*#__PURE__*/React.createElement("select", {
+    "aria-label": "\u0627\u0644\u0642\u064A\u0645\u0629",
+    className: "in",
+    value: value,
+    onChange: e => pick(e.target.value)
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "\u0627\u062E\u062A\u0631 \u0642\u064A\u0645\u0629"), options.map(o => /*#__PURE__*/React.createElement("option", {
+    key: o.id || o,
+    value: o.id || o
+  }, dsp(o.l || o)))), /*#__PURE__*/React.createElement("button", {
+    className: "btn sm ghost",
+    onClick: () => mark(rows.map(r => r.l.id))
+  }, "\u0643\u0644 \u0627\u0644\u0646\u062A\u0627\u0626\u062C"), /*#__PURE__*/React.createElement("button", {
+    className: "btn sm ghost",
+    onClick: () => mark([])
+  }, "\u0645\u0633\u062D \u0627\u0644\u062A\u062D\u062F\u064A\u062F")), /*#__PURE__*/React.createElement("div", {
+    className: "bulkList"
+  }, rows.map(({
+    l,
+    c
+  }) => /*#__PURE__*/React.createElement("label", {
+    key: l.id
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
+    checked: marked.includes(l.id),
+    onChange: e => mark(e.target.checked ? [...marked, l.id] : marked.filter(x => x !== l.id))
+  }), " ", l.sketchNo, " \xB7 ", c.name))), /*#__PURE__*/React.createElement("button", {
+    className: "btn gold",
+    disabled: !value || !selected.length,
+    onClick: () => {
+      if (confirm('تعديل ' + selected.length + ' سجل إلى ' + (options.find(o => o.id === value)?.l || dsp(value)) + '؟') && batch(selected, key, value)) mark([]);
+    }
+  }, "\u062A\u0637\u0628\u064A\u0642 \u0639\u0644\u0649 \u0627\u0644\u0645\u062D\u062F\u062F")));
+}
+function CrmLens({
+  db,
+  open
+}) {
+  const [dim, setDim] = useState('engineerId'),
+    [choice, choose] = useState(null),
+    [start, from] = useState(''),
+    [end, to] = useState('');
+  const names = cIdx(db),
+    groups = new Map();
+  for (const l of db.leads) {
+    const date = String(l.createdAt || '').slice(0, 10);
+    if (start && date < start || end && (!date || date > end)) continue;
+    const c = names.get(l.clientId) || {};
+    const label = dim === 'grade' ? gradeOf(l.grade).l : dim.endsWith('Id') ? uName(db, l[dim]) : extraFields[dim] ? extraValue({
+      l,
+      c
+    }, dim) : l[dim];
+    const k = label || 'غير محدد';
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push({
+      l,
+      c
+    });
+  }
+  const all = [...groups].sort((a, b) => b[1].length - a[1].length);
+  return /*#__PURE__*/React.createElement("section", {
+    className: "card lens"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "dayTools"
+  }, /*#__PURE__*/React.createElement("h3", null, "\u062A\u062D\u0644\u064A\u0644 \u0627\u0644\u0633\u062C\u0644\u0627\u062A"), /*#__PURE__*/React.createElement("select", {
+    className: "in",
+    "aria-label": "\u062A\u062C\u0645\u064A\u0639 \u062D\u0633\u0628",
+    value: dim,
+    onChange: e => {
+      setDim(e.target.value);
+      choose(null);
+    }
+  }, Object.entries({
+    engineerId: 'المهندس',
+    ownerId: 'المسؤول',
+    grade: 'الجدية',
+    workst: 'الحالة',
+    required: 'المطلوب',
+    ...extraFields
+  }).map(([k, t]) => /*#__PURE__*/React.createElement("option", {
+    key: k,
+    value: k
+  }, t))), /*#__PURE__*/React.createElement("label", null, "\u0625\u0646\u0634\u0627\u0621 \u0645\u0646 ", /*#__PURE__*/React.createElement("input", {
+    type: "date",
+    value: start,
+    onChange: e => from(e.target.value)
+  })), /*#__PURE__*/React.createElement("label", null, "\u0625\u0644\u0649 ", /*#__PURE__*/React.createElement("input", {
+    type: "date",
+    value: end,
+    onChange: e => to(e.target.value)
+  }))), /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "\u0645\u0642\u0627\u0631\u0646\u0629 \u0627\u0644\u0623\u062F\u0627\u0621 \u0648\u0627\u0644\u062A\u062D\u0648\u064A\u0644"), /*#__PURE__*/React.createElement("div", {
+    className: "scroll"
+  }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, ['المجموعة', 'العدد', 'موقّع', 'نشط', 'غير فعال', 'تحويل المحسوم', 'متوسط أيام التوقيع'].map(x => /*#__PURE__*/React.createElement("th", {
+    key: x
+  }, x)))), /*#__PURE__*/React.createElement("tbody", null, all.map(([k, rs]) => {
+    const win = rs.filter(({
+        l
+      }) => l.grade === 'proj'),
+      lost = rs.filter(({
+        l
+      }) => l.grade === 'dead').length;
+    const days = win.map(({
+      l
+    }) => {
+      const at = l.gradeLog?.find(h => h.g === 'proj')?.date;
+      return at && l.createdAt ? diffDays(at, l.createdAt.slice(0, 10)) : NaN;
+    }).filter(n => Number.isFinite(n) && n >= 0);
+    return /*#__PURE__*/React.createElement("tr", {
+      key: k
+    }, /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("button", {
+      className: "btn sm ghost",
+      onClick: () => choose(k)
+    }, dsp(k))), /*#__PURE__*/React.createElement("td", null, rs.length), /*#__PURE__*/React.createElement("td", null, win.length), /*#__PURE__*/React.createElement("td", null, rs.filter(({
+      l
+    }) => gradeOf(l.grade).live).length), /*#__PURE__*/React.createElement("td", null, lost), /*#__PURE__*/React.createElement("td", null, win.length + lost ? Math.round(win.length * 100 / (win.length + lost)) + '%' : '—'), /*#__PURE__*/React.createElement("td", null, days.length ? Math.round(days.reduce((a, b) => a + b, 0) / days.length) : '—'));
+  }))))), /*#__PURE__*/React.createElement("div", {
+    className: "lensBars"
+  }, all.map(([k, rs]) => /*#__PURE__*/React.createElement("button", {
+    key: k,
+    "aria-pressed": choice === k,
+    onClick: () => choose(choice === k ? null : k)
+  }, /*#__PURE__*/React.createElement("span", null, dsp(k)), /*#__PURE__*/React.createElement("meter", {
+    min: "0",
+    max: all[0][1].length,
+    value: rs.length
+  }), /*#__PURE__*/React.createElement("b", null, rs.length)))), !all.length && /*#__PURE__*/React.createElement("p", null, "\u0644\u0627 \u062A\u0648\u062C\u062F \u0633\u062C\u0644\u0627\u062A \u0641\u064A \u0627\u0644\u0641\u062A\u0631\u0629 \u0627\u0644\u0645\u062D\u062F\u062F\u0629"), groups.has(choice) && /*#__PURE__*/React.createElement("div", {
+    className: "bulkList"
+  }, groups.get(choice).map(({
+    l,
+    c
+  }) => /*#__PURE__*/React.createElement("button", {
+    key: l.id,
+    className: "btn ghost sm",
+    onClick: () => open(l)
+  }, l.sketchNo, " \xB7 ", c.name, " \xB7 ", l.nextDate || 'بدون موعد'))));
+}
+function FollowBrief({
+  db,
+  l,
+  client
+}) {
+  const last = (db.inter || []).filter(i => i.leadId === l.id).sort((a, b) => String(b.date).localeCompare(a.date))[0];
+  const lead = db.leads.find(x => x.id === l.id) || l;
+  const entries = activities(lead);
+  const next = entries.filter(e => e.kind === 'visit' && e.status < 2).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))[0];
+  const [msg, write] = useState('');
+  const texts = ['نرجو تأكيد موعد المتابعة' + (l.nextDate ? ' يوم ' + l.nextDate : '') + '.', 'هل يناسبكم تحديد موعد لمعاينة الموقع؟', 'نرجو موافاتنا بملاحظاتكم على المخطط.'];
+  const drawings = entries.filter(e => ['2D', '3D'].includes(e.kind));
+  return /*#__PURE__*/React.createElement("section", {
+    className: "fieldItem"
+  }, /*#__PURE__*/React.createElement("h3", null, "\u0645\u0644\u062E\u0635 \u0627\u0644\u0645\u062A\u0627\u0628\u0639\u0629"), /*#__PURE__*/React.createElement("p", null, l.workst || 'الحالة غير محددة', " \xB7 ", dsp(l.required) || 'المطلوب غير محدد', " \xB7 ", uName(db, l.engineerId) || 'غير مسند'), /*#__PURE__*/React.createElement("p", null, "\u0622\u062E\u0631 \u062A\u0648\u0627\u0635\u0644 \u0645\u0648\u062B\u0651\u0642 \xB7 ", last ? [last.date, last.channel, last.note].filter(Boolean).join(' · ') : 'لا يوجد'), /*#__PURE__*/React.createElement("p", null, "\u0627\u0644\u0645\u062A\u0627\u0628\u0639\u0629 \xB7 ", l.nextDate || 'غير محددة', " \xB7 \u0627\u0644\u062A\u0633\u0644\u064A\u0645 \xB7 ", l.deliverDate || 'غير محدد'), l.snoozeReason && l.snoozed > 0 && /*#__PURE__*/React.createElement("p", null, "\u0633\u0628\u0628 \u0627\u0644\u062A\u0623\u062C\u064A\u0644 \xB7 ", l.snoozeReason), next && /*#__PURE__*/React.createElement("p", null, "\u0627\u0644\u0645\u0639\u0627\u064A\u0646\u0629 \xB7 ", next.date, " \xB7 ", next.time, " \xB7 ", next.place, " \xB7 ", uName(db, next.staff)), /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "\u0645\u0642\u0627\u0631\u0646\u0629 \u0645\u0631\u0627\u062C\u0639 \u0627\u0644\u0625\u0635\u062F\u0627\u0631\u0627\u062A \xB7 ", drawings.length), drawings.map(e => /*#__PURE__*/React.createElement("p", {
+    key: e.id
+  }, /*#__PURE__*/React.createElement("bdi", {
+    dir: "ltr"
+  }, e.kind, " R", e.number), " \xB7 ", e.date, " \xB7 ", e.stage, " \xB7 ", e.reference))), /*#__PURE__*/React.createElement("h3", null, "\u0645\u0633\u0648\u062F\u0629 \u0644\u0644\u062A\u0648\u0627\u0635\u0644 \u0627\u0644\u064A\u062F\u0648\u064A"), /*#__PURE__*/React.createElement("select", {
+    className: "in",
+    "aria-label": "\u063A\u0631\u0636 \u0627\u0644\u0631\u0633\u0627\u0644\u0629",
+    onChange: e => write(e.target.value ? 'أهلًا ' + client.name + '، بخصوص ' + (l.projectNo ? 'المشروع ' + l.projectNo : 'الاسكتش ' + l.sketchNo) + '، ' + e.target.value : '')
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "\u0627\u062E\u062A\u0631 \u0627\u0644\u063A\u0631\u0636"), texts.map(t => /*#__PURE__*/React.createElement("option", {
+    key: t
+  }, t))), /*#__PURE__*/React.createElement("textarea", {
+    rows: "4",
+    "aria-label": "\u0645\u0633\u0648\u062F\u0629 \u0627\u0644\u0631\u0633\u0627\u0644\u0629",
+    className: "in",
+    value: msg,
+    onChange: e => write(e.target.value)
+  }), /*#__PURE__*/React.createElement("p", {
+    className: "hint"
+  }, "\u0627\u0646\u0633\u062E \u0627\u0644\u0646\u0635 \u0628\u0639\u062F \u0627\u0644\u0645\u0631\u0627\u062C\u0639\u0629. \u0644\u0627 \u064A\u064F\u062D\u0641\u0638 \u0648\u0644\u0627 \u064A\u064F\u0631\u0633\u0644 \u062A\u0644\u0642\u0627\u0626\u064A\u064B\u0627."));
+}
+function Agenda({
+  db,
+  me,
+  open,
+  field
+}) {
+  const [mode, tab] = useState('calendar'),
+    [date, day] = useState(todayISO()),
+    [user, person] = useState(''),
+    [q, search] = useState('');
+  const people = cIdx(db),
+    name = l => (people.get(l.clientId)?.name || '—') + ' · ' + l.sketchNo;
+  const leads = db.leads.filter(l => isMine(me, l) && l.workst !== 'Done' && officeFind(name(l) + ' ' + (l.projectNo || '')).includes(officeFind(q)));
+  const events = leads.flatMap(l => [...(gradeOf(l.grade).live && l.nextDate ? [{
+    l,
+    date: l.nextDate,
+    what: 'متابعة',
+    who: l.ownerId
+  }] : []), ...(l.deliverDate && l.workst !== 'جاهز' ? [{
+    l,
+    date: l.deliverDate,
+    what: 'تسليم',
+    who: l.engineerId
+  }] : []), ...activities(l).filter(e => e.kind === 'visit' && e.status < 2).map(e => ({
+    l,
+    date: e.date,
+    what: 'معاينة ' + e.time,
+    who: e.staff,
+    visit: true
+  }))]).filter(e => !user || e.who === user).sort((a, b) => a.date.localeCompare(b.date) || a.what.localeCompare(b.what));
+  const week = Array.from({
+    length: 7
+  }, (_, i) => addDays(date, i));
+  const selected = leads.filter(l => !user || l.engineerId === user || l.ownerId === user);
+  const row = l => /*#__PURE__*/React.createElement("button", {
+    className: "btn ghost",
+    key: l.id,
+    onClick: () => open(l)
+  }, name(l), " \xB7 ", dsp(l.required) || '—', " \xB7 ", l.nextDate || l.deliverDate || 'بدون موعد');
+  return /*#__PURE__*/React.createElement("div", {
+    className: "wrap"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "dayTools"
+  }, /*#__PURE__*/React.createElement("input", {
+    className: "in",
+    type: "search",
+    placeholder: "\u0628\u062D\u062B \u0628\u0627\u0644\u0627\u0633\u0645 \u0623\u0648 \u0631\u0642\u0645 \u0627\u0644\u0627\u0633\u0643\u062A\u0634 \u0623\u0648 \u0627\u0644\u0645\u0634\u0631\u0648\u0639",
+    value: q,
+    onChange: e => search(e.target.value)
+  }), /*#__PURE__*/React.createElement("select", {
+    className: "in",
+    "aria-label": "\u062A\u0635\u0641\u064A\u0629 \u0627\u0644\u0645\u0648\u0638\u0641\u064A\u0646",
+    value: user,
+    onChange: e => person(e.target.value)
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "\u0643\u0644 \u0627\u0644\u0645\u0648\u0638\u0641\u064A\u0646"), db.users.map(u => /*#__PURE__*/React.createElement("option", {
+    key: u.id,
+    value: u.id
+  }, u.name))), /*#__PURE__*/React.createElement("label", null, "\u0628\u062F\u0627\u064A\u0629 \u0627\u0644\u0623\u0633\u0628\u0648\u0639 ", /*#__PURE__*/React.createElement("input", {
+    className: "in",
+    type: "date",
+    value: date,
+    onChange: e => day(e.target.value || todayISO())
+  }))), /*#__PURE__*/React.createElement("div", {
+    className: "dayTabs"
+  }, [['calendar', 'الأسبوع'], ['load', 'عبء العمل'], ['pipeline', 'الفرص'], ['alerts', 'تنبيهات البيانات']].map(([id, t]) => /*#__PURE__*/React.createElement("button", {
+    className: 'btn ' + (mode === id ? 'gold' : 'ghost'),
+    key: id,
+    onClick: () => tab(id)
+  }, t))), /*#__PURE__*/React.createElement("div", {
+    className: "agendaGrid"
+  }, mode === 'calendar' && week.map(d => /*#__PURE__*/React.createElement("article", {
+    className: "card fieldItem",
+    key: d
+  }, /*#__PURE__*/React.createElement("h3", null, new Date(d + 'T12:00:00Z').toLocaleDateString('ar-EG', {
+    weekday: 'long',
+    timeZone: 'Asia/Dubai'
+  }), " \xB7 ", d), !events.some(e => e.date === d) && /*#__PURE__*/React.createElement("p", null, "\u0644\u0627 \u0645\u0648\u0627\u0639\u064A\u062F"), events.filter(e => e.date === d).map((e, i) => /*#__PURE__*/React.createElement("button", {
+    key: i,
+    className: "btn ghost",
+    onClick: () => e.visit ? field(e.l.id) : open(e.l)
+  }, e.what, " \xB7 ", name(e.l), " \xB7 ", uName(db, e.who) || 'غير مسند')))), mode === 'load' && [...new Set(events.map(e => e.who))].map(id => {
+    const list = events.filter(e => e.who === id);
+    return /*#__PURE__*/React.createElement("article", {
+      key: id || 'none',
+      className: "card fieldItem"
+    }, /*#__PURE__*/React.createElement("h3", null, uName(db, id) || 'غير مسند'), /*#__PURE__*/React.createElement("p", null, "\u0645\u062A\u0623\u062E\u0631 ", list.filter(e => e.date < todayISO()).length, " \xB7 \u0647\u0630\u0627 \u0627\u0644\u0623\u0633\u0628\u0648\u0639 ", list.filter(e => week.includes(e.date)).length), list.filter(e => week.includes(e.date) || e.date < todayISO()).map((e, i) => /*#__PURE__*/React.createElement("button", {
+      className: "btn ghost",
+      key: i,
+      onClick: () => open(e.l)
+    }, e.date, " \xB7 ", e.what, " \xB7 ", name(e.l))));
+  }), mode === 'load' && !events.length && /*#__PURE__*/React.createElement("p", null, "\u0644\u0627 \u0645\u0648\u0627\u0639\u064A\u062F"), mode === 'pipeline' && GRADES.map(g => {
+    const entries = selected.filter(l => l.grade === g.id);
+    return /*#__PURE__*/React.createElement("article", {
+      className: "card fieldItem",
+      key: g.id
+    }, /*#__PURE__*/React.createElement("h3", null, g.l, " \xB7 ", entries.length), entries.map(row));
+  }), mode === 'alerts' && [['بدون موعد', l => gradeOf(l.grade).live && !l.nextDate], ['بدون مهندس نشط', l => !db.users.some(u => u.active !== false && u.id === l.engineerId)], ['تأجيل متكرر', l => l.snoozed >= 3], ['مراجعة الربط', l => Boolean(l.projectNo) !== (l.grade === 'proj')]].map(([t, match]) => /*#__PURE__*/React.createElement("article", {
+    key: t,
+    className: "card fieldItem"
+  }, /*#__PURE__*/React.createElement("h3", null, t, " \xB7 ", selected.filter(match).length), selected.filter(match).map(row)))));
+}
 function Clients({
   db,
   open,
   addFor,
   onPrint
 }) {
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(''),
+    [alpha, order] = useState(false);
   const byC = useMemo(() => idxGroup(db.leads, 'clientId'), [db.leads]);
   const areasOf = ls => {
     const s = [...new Set(ls.map(l => l.area || l.emirate).filter(Boolean))];
@@ -3979,7 +4727,7 @@ function Clients({
   })).filter(({
     c,
     ls
-  }) => !q || (c.name + c.phone + areasOf(ls) + (c.refBy || '')).toLowerCase().includes(q.toLowerCase())).sort((a, b) => b.ls.length - a.ls.length);
+  }) => !q || officeFind([c.name, c.phone, areasOf(ls), c.refBy, c.source, c.notes, c.phoneRaw, ...ls.flatMap(l => [l.sketchNo, l.projectNo])].join(' ')).includes(officeFind(q))).sort((a, b) => alpha ? String(a.c.name).localeCompare(b.c.name, 'ar') : b.ls.length - a.ls.length);
   return /*#__PURE__*/React.createElement("div", {
     className: "wrap"
   }, /*#__PURE__*/React.createElement("div", {
@@ -3994,6 +4742,9 @@ function Clients({
     value: q,
     onChange: e => setQ(e.target.value)
   }), /*#__PURE__*/React.createElement("button", {
+    className: "btn ghost sm",
+    onClick: () => order(!alpha)
+  }, alpha ? 'ترتيب حسب العدد' : 'ترتيب أبجدي'), /*#__PURE__*/React.createElement("button", {
     className: "btn ghost sm",
     onClick: () => onPrint({
       rows,
@@ -4194,7 +4945,7 @@ function Groups({
   })).filter(({
     l,
     c
-  }) => (!only || !isGroup(l.waGroup)) && (!q || (c.name + c.phone).toLowerCase().includes(q.toLowerCase()))).sort((a, b) => (a.c.name || '').localeCompare(b.c.name || '', 'ar'));
+  }) => (!only || !isGroup(l.waGroup)) && (!q || officeFind([c.name, c.phone, l.sketchNo, l.projectNo].join(' ')).includes(officeFind(q)))).sort((a, b) => (a.c.name || '').localeCompare(b.c.name || '', 'ar'));
   const paste = async l => {
     try {
       const t = await navigator.clipboard.readText();
@@ -4202,9 +4953,8 @@ function Groups({
       const v = normGroup(t);
       if (!isGroup(v)) return toast('اللي في الحافظة مش رابط جروب');
       patchLead(l.id, {
-        waGroup: v
+        waGroup: t
       });
-      toast('اتربط');
     } catch (e) {
       toast('المتصفح مش سامح بقراءة الحافظة — الصق يدوياً');
     }
@@ -4538,7 +5288,7 @@ function Data({
       const c = ci.get(l.clientId) || {};
       const f = followUp(l);
       const s = inGrade(l);
-      return [recType(l), l.projectNo || 'اسكتش', l.sketchNo, c.name, phoneOut(c.phone), l.emirate, l.area, c.source, c.refBy, l.waGroup, c.createdAt, uName(db, c.createdBy), c.updatedAt, uName(db, c.updatedBy), uName(db, l.ownerId), l.desc, l.mainType, l.subType, l.workst, uName(db, l.engineerId), l.required, gradeOf(l.grade).l, l.lossReason, l.lastDate, l.nextDate, f.l, f.days > 0 ? f.days : 0, s.days, (l.notes || '').replace(/\n/g, ' ')];
+      return [recType(l), l.projectNo || 'اسكتش', l.sketchNo, c.name, phoneOut(c.phone), l.emirate, l.area, c.source, c.refBy, l.waGroup, c.createdAt, uName(db, c.createdBy), c.updatedAt, uName(db, c.updatedBy), uName(db, l.ownerId), l.desc, l.mainType, l.subType, l.workst, uName(db, l.engineerId), l.required === 'D2' ? '2D' : l.required === 'D3' ? '3D' : l.required, gradeOf(l.grade).l, l.lossReason, l.lastDate, l.nextDate, f.l, f.days > 0 ? f.days : 0, s.days, (l.notes || '').replace(/\n/g, ' ')];
     });
     const csv = '\uFEFF' + [H, ...rows].map(r => r.map(x => '"' + String(x == null ? '' : x).replace(/"/g, '""') + '"').join(',')).join('\n');
     const a = document.createElement('a');
@@ -4627,7 +5377,7 @@ function Data({
         row.getCell(18).value = l.subType || '';
         row.getCell(19).value = l.workst || '';
         row.getCell(20).value = uName(db, l.engineerId) || '';
-        row.getCell(22).value = l.required || '';
+        row.getCell(22).value = (l.required === 'D2' ? '2D' : l.required === 'D3' ? '3D' : l.required) || '';
         row.getCell(23).value = gradeOf(l.grade).l || '';
         row.getCell(24).value = l.lossReason || '';
         row.getCell(25).value = l.notes || '';
@@ -4845,6 +5595,14 @@ const NAV = [{
   l: 'المهام',
   ic: '✓'
 }, {
+  id: 'agenda',
+  l: 'جدول المكتب',
+  ic: '▦'
+}, {
+  id: 'field',
+  l: 'المعاينات والمخططات',
+  ic: '▥'
+}, {
   id: 'timer',
   l: 'أوقات العمل',
   ic: '⏱',
@@ -4889,6 +5647,8 @@ const NAV = [{
   p: 'data'
 }];
 const TITLES = {
+  agenda: ['جدول المكتب', 'المواعيد والفرص وتوزيع العمل'],
+  field: ['المعاينات والمخططات', 'زيارات الموقع · 2D · 3D'],
   today: ['يومي', 'المتأخر · اليوم · التسليمات · المتابعة'],
   records: ['سجل العملاء', 'كل الاسكتشات والمشاريع في مكان واحد'],
   clients: ['العملاء', 'عميل واحد وكل اسكتشاته'],
@@ -5142,7 +5902,9 @@ function CrmTimerPanel({
       loadReport();
     }).catch(e => toast(crmTimerErr(e)));
   };
-  const totals = report ? report.totals : [];
+  const [worker, chooseWorker] = useState('');
+  const totalRows = report ? report.totals : [];
+  const totals = totalRows.filter(t => !worker || !report?.see_all || t.engineer_name === worker);
   const seeAll = !!(report && report.see_all);
   const grand = totals.reduce((a, t) => a + Number(t.seconds || 0), 0);
   const running = timer.cur;
@@ -5257,7 +6019,16 @@ function CrmTimerPanel({
     className: "btn ghost sm",
     onClick: loadReport,
     disabled: busy
-  }, "\u062A\u062D\u062F\u064A\u062B"), /*#__PURE__*/React.createElement("button", {
+  }, "\u062A\u062D\u062F\u064A\u062B"), seeAll && /*#__PURE__*/React.createElement("select", {
+    className: "in",
+    "aria-label": "\u062A\u0635\u0641\u064A\u0629 \u0633\u0627\u0639\u0627\u062A \u0627\u0644\u0645\u0647\u0646\u062F\u0633",
+    value: worker,
+    onChange: e => chooseWorker(e.target.value)
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "\u0643\u0644 \u0627\u0644\u0645\u0647\u0646\u062F\u0633\u064A\u0646"), [...new Set([...totalRows, ...(report.recent || [])].map(t => t.engineer_name).filter(Boolean))].map(t => /*#__PURE__*/React.createElement("option", {
+    key: t
+  }, t))), /*#__PURE__*/React.createElement("button", {
     className: "btn ghost sm",
     onClick: exportCsv,
     disabled: !totals.length
@@ -5293,7 +6064,7 @@ function CrmTimerPanel({
     }
   }, "\u0622\u062E\u0631 \u0627\u0644\u062C\u0644\u0633\u0627\u062A"), /*#__PURE__*/React.createElement("div", {
     className: "scroll"
-  }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, seeAll && /*#__PURE__*/React.createElement("th", null, "\u0627\u0644\u0645\u0647\u0646\u062F\u0633"), /*#__PURE__*/React.createElement("th", null, "\u0627\u0644\u0639\u0645\u064A\u0644 / \u0627\u0644\u0645\u0634\u0631\u0648\u0639"), /*#__PURE__*/React.createElement("th", null, "\u0627\u0644\u0646\u0648\u0639"), /*#__PURE__*/React.createElement("th", null, "\u0627\u0644\u0628\u062F\u0627\u064A\u0629"), /*#__PURE__*/React.createElement("th", null, "\u0627\u0644\u0645\u062F\u0629"), /*#__PURE__*/React.createElement("th", null))), /*#__PURE__*/React.createElement("tbody", null, report.recent.slice(0, 80).map(r => /*#__PURE__*/React.createElement("tr", {
+  }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, seeAll && /*#__PURE__*/React.createElement("th", null, "\u0627\u0644\u0645\u0647\u0646\u062F\u0633"), /*#__PURE__*/React.createElement("th", null, "\u0627\u0644\u0639\u0645\u064A\u0644 / \u0627\u0644\u0645\u0634\u0631\u0648\u0639"), /*#__PURE__*/React.createElement("th", null, "\u0627\u0644\u0646\u0648\u0639"), /*#__PURE__*/React.createElement("th", null, "\u0627\u0644\u0628\u062F\u0627\u064A\u0629"), /*#__PURE__*/React.createElement("th", null, "\u0627\u0644\u0645\u062F\u0629"), /*#__PURE__*/React.createElement("th", null))), /*#__PURE__*/React.createElement("tbody", null, report.recent.filter(r => !worker || !seeAll || r.engineer_name === worker).slice(0, 80).map(r => /*#__PURE__*/React.createElement("tr", {
     key: r.id
   }, seeAll && /*#__PURE__*/React.createElement("td", null, r.engineer_name), /*#__PURE__*/React.createElement("td", null, (r.client_name || '—') + (r.lead_name && r.lead_name !== r.client_name ? ' · ' + r.lead_name : '')), /*#__PURE__*/React.createElement("td", null, r.kind, r.auto_closed && /*#__PURE__*/React.createElement("span", {
     className: "rsmall"
@@ -5403,6 +6174,7 @@ function App() {
     return d && d.ui && d.ui.me || null;
   });
   const [view, setView] = useState('today');
+  const [fieldId, setFieldId] = useState('');
   const timer = useCrmTimer(cloud.status === 'ready' ? cloud.sb : null);
   const [drawer, setDrawer] = useState(null),
     [call, setCall] = useState(null);
@@ -6161,6 +6933,7 @@ function App() {
 
   /* استرجاع قيمة واحدة من السجل */
   const revert = e => {
+    if (e.f === 'crmActivityLabel') return;
     const key = e.t === 'lead' ? 'leads' : e.t === 'client' ? 'clients' : 'users';
     commit({
       ...db,
@@ -6338,7 +7111,15 @@ function App() {
     createdAt: todayISO(),
     gradeLog: []
   });
+  const checkGroup = v => {
+    if (!isGroup(normGroup(v))) {
+      toast('أدخل رابط دعوة واتساب صحيح أو كود من 15 إلى 80 حرفًا');
+      return false;
+    }
+    return /^https:/i.test(v.trim()) || confirm('ربط كود الدعوة بهذا الاسكتش؟');
+  };
   const save = (L, C) => {
+    if (L.waGroup && L.waGroup !== db.leads.find(x => x.id === L.id)?.waGroup && !checkGroup(L.waGroup)) return;
     let clients = [...db.clients],
       cid = C.id;
     const {
@@ -6353,7 +7134,7 @@ function App() {
     };
     /* حقول التتبّع: الإنشاء ما بيتغيّرش أبداً، والتعديل بيتحدّث مع كل حفظ */
     const nowD = todayISO();
-    if (cid) clients = clients.map(x => x.id === cid ? {
+    if (cid) clients = clients.map(x => x.id === cid && (me.role === 'owner' || can(me, 'editAll')) ? {
       ...x,
       ...cc,
       createdAt: x.createdAt,
@@ -6377,6 +7158,13 @@ function App() {
       waGroup: normGroup(L.waGroup)
     };
     const old = db.leads.find(x => x.id === lead.id);
+    if (old && !canEdit(me, old)) return toast('ليست لديك صلاحية تعديل هذا السجل');
+    if (lead.id && !old) return toast('السجل غير موجود. أعد تحميل القائمة.');
+    if ((!old || lead.sketchNo !== old.sketchNo) && db.leads.some(x => x.id !== lead.id && cleanSketch(x.sketchNo) === cleanSketch(lead.sketchNo))) return toast('رقم الاسكتش مستخدم بالفعل');
+    if (old?.crmActivities) {
+      lead.crmActivities = old.crmActivities;
+      lead.crmActivityLabel = old.crmActivityLabel;
+    }
     /* رقم المشروع = توقيع → الدرجة تبقى «مشروع» تلقائياً */
     if (String(lead.projectNo || '').trim() && lead.grade !== 'proj' && lead.grade !== 'dead') lead.grade = 'proj';
     /* مفيش ترقيم تلقائي — «مشروع» من غير رقم مسموحة لحد ما ييجي رقم الـERP */
@@ -6414,6 +7202,9 @@ function App() {
   };
   /* تعديل مباشر من الجدول — بيحافظ على نفس قواعد الحفظ */
   const patchLead = (id, p) => {
+    const target = db.leads.find(l => l.id === id);
+    if (!target || !canEdit(me, target)) return toast('راجع صلاحيات تعديل السجل');
+    if (p.waGroup && !checkGroup(p.waGroup)) return false;
     const cur = db.leads.find(x => x.id === id) || {};
     let note = 'تعديل ' + (FLD[Object.keys(p)[0]] || 'سجل'),
       seq = db.projSeq || 0;
@@ -6494,7 +7285,15 @@ function App() {
   }), 'تعديل ' + (FLD[Object.keys(p)[0]] || 'بيانات العميل'));
 
   /* تفضيل الأعمدة الظاهرة — بيتحفظ مع البيانات */
-  const cols = db.ui && db.ui.cols && db.ui.cols.length ? db.ui.cols : DEFAULT_COLS;
+  const colKey = 'nitaq.columns.v2.' + me?.id;
+  const [columnPrefs, pref] = useState({});
+  const cols = columnPrefs[colKey] || (() => {
+    try {
+      const stored = JSON.parse(localStorage.getItem(colKey));
+      if (Array.isArray(stored)) return orderedColumns(stored).map(c => c.id);
+    } catch {}
+    return DEFAULT_COLS;
+  })();
   /* فلاتر "سجل العملاء" — متعمّدين نخليها هنا في App مش جوه Records نفسها،
      عشان لما تروح لتاب تاني (زي العملاء) وترجع، الفلاتر تفضل زي ما سيبتها
      بالظبط بدل ما تترجع فاضية (Records بيتشال من الشاشة تماماً وقت التبديل). */
@@ -6524,14 +7323,65 @@ function App() {
     page: 1,
     per: 50
   });
-  const setCols = c => setDb(d => ({
-    ...d,
-    ui: {
-      ...(d.ui || {}),
-      cols: c
+  const setCols = c => {
+    const ids = orderedColumns(c).map(x => x.id);
+    pref(old => ({
+      ...old,
+      [colKey]: ids
+    }));
+    try {
+      localStorage.setItem(colKey, JSON.stringify(ids));
+    } catch {
+      toast('تعذر حفظ ترتيب الأعمدة على الجهاز');
     }
-  }));
+  };
+  const field = id => {
+    setFieldId(id);
+    setView('field');
+  };
+  const applyField = (base, item) => commit(fieldUpdate(dbRef.current, me, base, item), item.kind === 'visit' ? 'تحديث معاينة' : 'إصدار مخطط');
+  const batch = (selected, key, value) => {
+    const prev = dbRef.current,
+      ids = new Set(selected.map(r => r.l.id));
+    if (selected.length > 50 || pendingRef.current.size) return toast('انتظر تأكيد الحفظ وحدد حتى 50 سجلًا للدفعة');
+    if (me.role !== 'owner' || !['required', 'workst', 'ownerId', 'engineerId'].includes(key) || !ids.size) return false;
+    if (selected.some(r => !prev.leads.includes(r.l) || !canEdit(me, r.l))) return toast('تغيّرت النتائج، راجع التحديد');
+    if (key.endsWith('Id') && !prev.users.some(u => u.id === value && u.active !== false)) return false;
+    return commit({
+      ...prev,
+      leads: prev.leads.map(l => ids.has(l.id) ? {
+        ...l,
+        [key]: value
+      } : l)
+    }, 'تعديل جماعي · ' + ids.size);
+  };
+  const cleanSketch = v => officeFind(v).replace(/^0+/, '');
+  const restoreRecord = r => {
+    if (me.role !== 'owner' || !inCloud || db !== dbRef.current) return false;
+    const l = r.before_data,
+      isLead = r.entity === 'lead',
+      key = isLead ? 'leads' : 'inter';
+    if (!l?.id || !['lead', 'inter'].includes(r.entity) || db[key].some(x => x.id === l.id)) return toast('راجع السجل الحالي');
+    if (isLead) {
+      if (!db.clients.some(c => c.id === l.clientId) || db.leads.some(x => cleanSketch(x.sketchNo) === cleanSketch(l.sketchNo))) return toast('العميل غير موجود أو رقم الاسكتش مستخدم');
+      if ([l.ownerId, l.engineerId].some(id => id && !db.users.some(u => u.id === id && u.active !== false))) return toast('راجع الإسناد قبل الاستعادة');
+    } else if (!db.leads.some(x => x.id === l.leadId)) return toast('استعد الاسكتش أولًا');
+    if (confirm('استعادة هذا السجل إلى السحابة؟')) commit({
+      ...db,
+      [key]: [...db[key], l]
+    }, 'استعادة سجل محذوف');
+  };
+  const importOffice = plan => {
+    if (me.role !== 'owner' || plan.base !== dbRef.current || plan.leads.length > 25 || pendingRef.current.size) return toast('راجع آخر نسخة وانتظر تأكيد الحفظ ثم أعد اختيار الملف');
+    return commit({
+      ...db,
+      clients: [...db.clients, ...plan.clients],
+      leads: [...db.leads, ...plan.leads]
+    }, 'إضافة من Excel');
+  };
   const del = L => {
+    if (!canEdit(me, L) || !db.leads.includes(L)) return toast('راجع الصلاحيات وأعد فتح السجل');
+    if (L.projectNo || L.accountingId || activities(L).length) return toast('السجل مرتبط بمشروع أو معاينة أو إصدار. استخدم الأرشيف.');
     if (!can(me, 'del')) return toast('مش مسموحلك تحذف — اطلب الصلاحية من المالك');
     if (!confirm('تمسح السجل ده؟')) return;
     commit({
@@ -6543,6 +7393,7 @@ function App() {
   };
   /* «تم» — بيقفل المهمة ويحدّد الموعد الجاي حسب درجة الجدية */
   const done = (L, isDeliv) => {
+    if (!canEdit(me, L)) return toast('راجع صلاحيات تعديل السجل');
     const T = todayISO();
     if (isDeliv) {
       commit({
@@ -6585,14 +7436,18 @@ function App() {
   };
   /* «ترحيل» — بيأجّل وبيعدّ كام مرة اتأجّل */
   const snooze = (L, n) => {
+    if (!canEdit(me, L)) return toast('راجع صلاحيات تعديل السجل');
+    const reason = prompt('سبب تأجيل المتابعة')?.trim();
+    if (!reason) return;
     commit({
       ...db,
       leads: db.leads.map(x => x.id === L.id ? {
         ...x,
         nextDate: addDays(todayISO(), n),
-        snoozed: (x.snoozed || 0) + 1
+        snoozed: (x.snoozed || 0) + 1,
+        snoozeReason: reason
       } : x)
-    }, 'ترحيل ' + n + ' يوم');
+    }, 'ترحيل ' + n + ' يوم · ' + reason);
   };
 
   /* ===== مهام المهندسين — مستقلة عن سجلات الجدول ===== */
@@ -6641,6 +7496,8 @@ function App() {
     } : x)
   }, 'إعادة فتح مهمة');
   const submitCall = (L, f) => {
+    if (!canEdit(me, L)) return toast('تسجيل التواصل متاح للمسؤول عن السجل');
+    if (L.projectNo && f.grade !== 'proj') return toast('راجع ربط المشروع قبل تغيير الجدية');
     const inter = [...db.inter, {
       id: uid(),
       leadId: L.id,
@@ -6732,6 +7589,7 @@ function App() {
     className: view === n.id ? 'on' : '',
     onClick: e => {
       e.preventDefault();
+      setFieldId("");
       setView(n.id);
     }
   }, /*#__PURE__*/React.createElement("span", {
@@ -6748,7 +7606,7 @@ function App() {
     className: "sfoot"
   }, /*#__PURE__*/React.createElement("span", {
     className: "vchip"
-  }, "CRM 18.12"), " \u0646\u0638\u0627\u0645 \u0645\u062A\u0627\u0628\u0639\u0629 \u0627\u0644\u0639\u0645\u0644\u0627\u0621", /*#__PURE__*/React.createElement("br", null), "SHARJAH\u2013UAE \xB7 ", /*#__PURE__*/React.createElement("span", {
+  }, "CRM 18.12 R2"), " \u0646\u0638\u0627\u0645 \u0645\u062A\u0627\u0628\u0639\u0629 \u0627\u0644\u0639\u0645\u0644\u0627\u0621", /*#__PURE__*/React.createElement("br", null), "SHARJAH\u2013UAE \xB7 ", /*#__PURE__*/React.createElement("span", {
     className: "num"
   }, "+971 56 816 6402"))), /*#__PURE__*/React.createElement("div", {
     className: "main"
@@ -6800,7 +7658,19 @@ function App() {
   }, "\u062A\u0646\u0632\u064A\u0644 \u062A\u0639\u062F\u064A\u0644\u0627\u062A\u0643"), /*#__PURE__*/React.createElement("button", {
     className: "btn sm",
     onClick: refreshAfterConflict
-  }, "\u0642\u0631\u0627\u0621\u0629 \u0627\u0644\u0646\u0633\u062E\u0629 \u0627\u0644\u062D\u0627\u0644\u064A\u0629"), " \xB7 \u0627\u0644\u0628\u064A\u0627\u0646\u0627\u062A \u0643\u0644\u0647\u0627 \u0644\u0633\u0647 \u0641\u064A \u0627\u0644\u0630\u0627\u0643\u0631\u0629 \u0644\u062D\u062F \u0645\u0627 \u062A\u0642\u0641\u0644 \u0627\u0644\u0635\u0641\u062D\u0629")), view === 'today' && /*#__PURE__*/React.createElement(Daily, {
+  }, "\u0642\u0631\u0627\u0621\u0629 \u0627\u0644\u0646\u0633\u062E\u0629 \u0627\u0644\u062D\u0627\u0644\u064A\u0629"), " \xB7 \u0627\u0644\u0628\u064A\u0627\u0646\u0627\u062A \u0643\u0644\u0647\u0627 \u0644\u0633\u0647 \u0641\u064A \u0627\u0644\u0630\u0627\u0643\u0631\u0629 \u0644\u062D\u062F \u0645\u0627 \u062A\u0642\u0641\u0644 \u0627\u0644\u0635\u0641\u062D\u0629")), view === 'agenda' && /*#__PURE__*/React.createElement(Agenda, {
+    key: me.id,
+    db: scoped,
+    me: me,
+    open: setDrawer,
+    field: field
+  }), view === 'field' && /*#__PURE__*/React.createElement(FieldDesk, {
+    key: me.id,
+    db: scoped,
+    me: me,
+    initialId: fieldId,
+    apply: applyField
+  }), view === 'today' && /*#__PURE__*/React.createElement(Daily, {
     db: db,
     me: me,
     open: setDrawer,
@@ -6811,6 +7681,8 @@ function App() {
     onPrint: () => setPDlg(true),
     taskDone: taskDone
   }), view === 'records' && /*#__PURE__*/React.createElement(Records, {
+    field: field,
+    batch: batch,
     key: "live" + me.id,
     db: scoped,
     me: me,
@@ -6827,6 +7699,8 @@ function App() {
     setRecF: setRecF,
     done: done
   }), view === 'archive' && /*#__PURE__*/React.createElement(Records, {
+    field: field,
+    batch: batch,
     key: "archive" + me.id,
     db: scoped,
     me: me,
@@ -6863,14 +7737,20 @@ function App() {
     me: me,
     db: db,
     toast: toast
-  }), view === 'dash' && /*#__PURE__*/React.createElement(Dashboard, {
+  }), view === 'dash' && can(me, 'dash') && /*#__PURE__*/React.createElement(Dashboard, {
+    open: setDrawer,
     db: scoped,
     all: db,
     me: me,
     go: setView
-  }), view === 'reports' && /*#__PURE__*/React.createElement(Reports, {
+  }), view === 'reports' && can(me, 'reports') && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "wrap reportLens"
+  }, /*#__PURE__*/React.createElement(CrmLens, {
+    db: scoped,
+    open: setDrawer
+  })), /*#__PURE__*/React.createElement(Reports, {
     db: scoped
-  }), view === 'audit' && /*#__PURE__*/React.createElement(React.Fragment, null, inCloud && me.role === 'owner' && /*#__PURE__*/React.createElement(ServerAudit, {
+  })), view === 'audit' && /*#__PURE__*/React.createElement(React.Fragment, null, inCloud && me.role === 'owner' && /*#__PURE__*/React.createElement(ServerAudit, {
     sb: cloud.sb,
     users: db.users
   }), /*#__PURE__*/React.createElement(Audit, {
@@ -6878,7 +7758,7 @@ function App() {
     me: me,
     revert: revert,
     open: setDrawer
-  })), view === 'users' && /*#__PURE__*/React.createElement(Users, {
+  })), view === 'users' && me.role === 'owner' && /*#__PURE__*/React.createElement(Users, {
     db: db,
     setDb: (u, l) => setDbC(u, l || 'تعديل مستخدم'),
     me: me,
@@ -6894,7 +7774,21 @@ function App() {
     db: db,
     setDb: d => setDbC(d, 'تعديل القوائم'),
     toast: toast
-  }), view === 'data' && /*#__PURE__*/React.createElement(Data, {
+  }), view === 'data' && me.role === 'owner' && /*#__PURE__*/React.createElement("div", {
+    className: "wrap reportLens"
+  }, /*#__PURE__*/React.createElement(OfficeImport, {
+    key: me.id,
+    db: db,
+    me: me,
+    commit: importOffice
+  })), view === 'audit' && me.role === 'owner' && inCloud && /*#__PURE__*/React.createElement("div", {
+    className: "wrap reportLens"
+  }, /*#__PURE__*/React.createElement(DeletedRecords, {
+    key: me.id,
+    sb: cloud.sb,
+    db: db,
+    restore: restoreRecord
+  })), view === 'data' && can(me, 'data') && /*#__PURE__*/React.createElement(Data, {
     db: db,
     setDb: (d, l) => setDbC(d, l || 'استبدال البيانات'),
     toast: toast,
@@ -6984,6 +7878,210 @@ function App() {
 
 /* ============ اختيار المستخدم عند الفتح ============ */
 /* ============ شاشات الربط السحابي ============ */
+
+function planCrmSheet(ws, db, owner) {
+  if (!ws || ws.rowCount > 3001 || ws.columnCount > 100) throw Error('الحد 3000 صف و100 عمود');
+  const headers = ws.getRow(1).values.map(x => String(x).trim());
+  if (!['المالك', 'الهاتف', 'رقم الاسكتش'].every(k => headers.includes(k)) || new Set(headers.filter(Boolean)).size !== headers.filter(Boolean).length) throw Error('استخدم عناوين ملف Excel الكامل من شاشة البيانات');
+  const leads = [],
+    clients = [],
+    errors = [],
+    known = new Set(db.leads.map(l => officeFind(l.sketchNo).replace(/^0+/, '')));
+  for (let n = 2; n <= ws.rowCount; n++) {
+    const row = ws.getRow(n);
+    if (!row.actualCellCount) continue;
+    try {
+      const read = k => {
+        const j = headers.indexOf(k);
+        if (j < 1) return '';
+        const v = row.getCell(j).value;
+        if (v instanceof Date) return v.toISOString().slice(0, 10);
+        if (v != null && !['number', 'string'].includes(typeof v)) throw Error('استخدم قيمًا ثابتة في ' + k);
+        return String(v ?? '').trim();
+      };
+      const day = k => {
+        const v = read(k);
+        if (v && (!/^\d{4}-\d{2}-\d{2}$/.test(v) || new Date(v).toISOString().slice(0, 10) !== v)) throw Error('راجع ' + k);
+        return v;
+      };
+      const name = read('المالك'),
+        phoneRaw = read('الهاتف'),
+        phone = normPhone(officeFind(phoneRaw)),
+        sketchNo = read('رقم الاسكتش'),
+        number = officeFind(sketchNo).replace(/^0+/, '');
+      if (!name || !/^\+?\d{7,15}$/.test(phone) || !/^\d+$/.test(number)) throw Error('راجع الاسم والهاتف ورقم الاسكتش');
+      if (known.has(number)) throw Error('رقم اسكتش مستخدم');
+      const matches = [...db.clients, ...clients].filter(c => normPhone(officeFind(c.phone)) === phone);
+      if (matches.length > 1 || matches.length && officeFind(matches[0].name) !== officeFind(name)) throw Error('الهاتف يحتاج مراجعة مطابقة العميل');
+      const client = matches[0] || {
+        id: uid(),
+        name,
+        phone,
+        phoneRaw,
+        source: read('المصدر'),
+        refBy: read('من طرف'),
+        createdBy: owner.id,
+        createdAt: todayISO()
+      };
+      const staff = k => {
+        const t = read(k);
+        if (!t) return owner.id;
+        const found = db.users.filter(u => u.active !== false && u.name === t);
+        if (found.length !== 1) throw Error('راجع ' + k);
+        return found[0].id;
+      };
+      const projectNo = read('رقم المشروع'),
+        grade = GRADES.find(g => g.l === read('التصنيف'))?.id || (read('التصنيف') ? '' : projectNo ? 'proj' : 'active');
+      const raw = read('المطلوب').replace(/[\u2066\u2069]/g, ''),
+        required = {
+          '2D': 'D2',
+          '3D': 'D3'
+        }[raw] || raw || 'تواصل',
+        workst = read('حالة العمل') || 'مطلوب';
+      if (!grade || !REQUIRED.includes(required) || !WORKST.includes(workst)) throw Error('راجع التصنيف والمطلوب والحالة');
+      const lead = {
+        id: uid(),
+        clientId: client.id,
+        sketchNo,
+        projectNo,
+        grade,
+        required,
+        workst,
+        ownerId: staff('المسؤول'),
+        engineerId: staff('المهندس'),
+        lastDate: day('آخر تواصل'),
+        nextDate: day('الموعد القادم'),
+        deliverDate: day('موعد التسليم'),
+        area: read('المنطقة'),
+        emirate: read('الإمارة'),
+        desc: read('وصف المشروع'),
+        mainType: read('النوع الرئيسي'),
+        subType: read('النوع الفرعي'),
+        notes: read('الملاحظات'),
+        lossReason: read('سبب الإغلاق'),
+        createdAt: todayISO(),
+        gradeLog: []
+      };
+      const problem = checkOfficeLinks(db.leads, [...db.leads, ...leads, lead]);
+      if (problem) throw Error(problem);
+      if (!matches.length) clients.push(client);
+      known.add(number);
+      leads.push(lead);
+    } catch (err) {
+      errors.push('الصف ' + n + ' · ' + err.message);
+    }
+  }
+  return {
+    clients,
+    leads,
+    errors,
+    base: db
+  };
+}
+function OfficeImport({
+  db,
+  me,
+  commit
+}) {
+  const [plan, review] = useState(null),
+    [message, show] = useState('');
+  const ref = useRef(0);
+  async function read(e) {
+    const file = e.target.files[0],
+      token = ++ref.current;
+    e.target.value = '';
+    review(null);
+    show('');
+    if (!file) return;
+    try {
+      if (!window.ExcelJS || file.size > 5242880) throw Error('راجع توفر Excel وحجم الملف حتى 5 ميجابايت');
+      const book = new window.ExcelJS.Workbook();
+      await book.xlsx.load(await file.arrayBuffer());
+      if (token === ref.current) review(planCrmSheet(book.worksheets[0], db, me));
+    } catch (err) {
+      show('تعذرت القراءة · ' + err.message);
+    }
+  }
+  return /*#__PURE__*/React.createElement("details", {
+    className: "card fieldItem"
+  }, /*#__PURE__*/React.createElement("summary", null, "\u0625\u0636\u0627\u0641\u0629 \u0645\u0646 Excel \xB7 \u0645\u0631\u0627\u062C\u0639\u0629 \u0642\u0628\u0644 \u0627\u0644\u062D\u0641\u0638"), /*#__PURE__*/React.createElement("p", null, "\u0627\u0633\u062A\u062E\u062F\u0645 \u0645\u0644\u0641 \u0627\u0644\u062A\u0635\u062F\u064A\u0631 \u0627\u0644\u0643\u0627\u0645\u0644. \u0627\u0644\u0625\u0633\u0646\u0627\u062F \u0627\u0644\u0641\u0627\u0631\u063A \u064A\u0639\u0648\u062F \u0644\u0644\u0645\u0627\u0644\u0643 \u0627\u0644\u062D\u0627\u0644\u064A. \u062A\u064F\u0636\u0627\u0641 \u0627\u0644\u0633\u062C\u0644\u0627\u062A \u0627\u0644\u062C\u062F\u064A\u062F\u0629 \u0641\u0642\u0637 \u0628\u062A\u0627\u0631\u064A\u062E \u0627\u0644\u064A\u0648\u0645 \u0648\u0644\u0627 \u064A\u064F\u0633\u062A\u0648\u0631\u062F \u0633\u062C\u0644 \u0627\u0644\u062A\u063A\u064A\u064A\u0631\u0627\u062A \u0623\u0648 \u0627\u0644\u0645\u0644\u0641\u0627\u062A."), /*#__PURE__*/React.createElement("input", {
+    "aria-label": "\u0645\u0644\u0641 Excel",
+    type: "file",
+    accept: ".xlsx",
+    onChange: read
+  }), message && /*#__PURE__*/React.createElement("p", {
+    role: "alert"
+  }, message), plan && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", null, plan.clients.length, " \u0639\u0645\u064A\u0644 \u062C\u062F\u064A\u062F \xB7 ", plan.leads.length, " \u0627\u0633\u0643\u062A\u0634 \u062C\u062F\u064A\u062F \xB7 ", plan.errors.length, " \u0635\u0641 \u0645\u0633\u062A\u0628\u0639\u062F"), /*#__PURE__*/React.createElement("div", {
+    className: "bulkList"
+  }, plan.errors.map(t => /*#__PURE__*/React.createElement("span", {
+    key: t
+  }, t)), plan.leads.map(l => /*#__PURE__*/React.createElement("span", {
+    key: l.id
+  }, l.sketchNo, " \xB7 ", uName(db, l.ownerId), " \xB7 ", gradeOf(l.grade).l))), /*#__PURE__*/React.createElement("button", {
+    className: "btn gold",
+    disabled: !plan.leads.length || plan.leads.length > 25,
+    onClick: () => {
+      if (plan.base !== db) return show('تغيرت البيانات. أعد اختيار الملف');
+      if (confirm('إضافة السجلات المقبولة فقط؟') && commit(plan)) {
+        review(null);
+        show('تابع مؤشر الحفظ للتأكد من المزامنة');
+      }
+    }
+  }, "\u0625\u0636\u0627\u0641\u0629 \u0627\u0644\u0645\u0642\u0628\u0648\u0644 \u0641\u0642\u0637"), plan.leads.length > 25 && /*#__PURE__*/React.createElement("p", null, "\u0642\u0633\u0651\u0645 \u0627\u0644\u0645\u0644\u0641 \u0625\u0644\u0649 \u062F\u0641\u0639\u0627\u062A \u0645\u0646 25 \u0633\u062C\u0644\u064B\u0627 \u0623\u0648 \u0623\u0642\u0644 \u0644\u062A\u0623\u0643\u064A\u062F \u0643\u0644 \u062F\u0641\u0639\u0629 \u0639\u0644\u0649 \u062D\u062F\u0629.")));
+}
+function DeletedRecords({
+  sb,
+  db,
+  restore
+}) {
+  const [list, set] = useState([]),
+    [error, warn] = useState(''),
+    [busy, wait] = useState(false);
+  async function load(before) {
+    wait(true);
+    warn('');
+    try {
+      let q = sb.from('nitaq_crm_audit_v2').select('id,at,entity,before_data').eq('operation', 'DELETE').in('entity', ['lead', 'inter']).order('id', {
+        ascending: false
+      }).limit(50);
+      if (before) q = q.lt('id', before);
+      const r = await q;
+      if (r.error) throw r.error;
+      set(before ? [...list, ...r.data] : r.data);
+      if (!r.data.length) warn('لا توجد محذوفات أخرى');
+    } catch {
+      warn('تعذر قراءة سجل المحذوفات');
+    } finally {
+      wait(false);
+    }
+  }
+  return /*#__PURE__*/React.createElement("details", {
+    className: "card fieldItem"
+  }, /*#__PURE__*/React.createElement("summary", null, "\u0627\u0644\u0645\u062D\u0630\u0648\u0641\u0627\u062A \u0645\u0646 \u0633\u062C\u0644 \u0627\u0644\u062E\u0627\u062F\u0645"), /*#__PURE__*/React.createElement("p", null, "\u0627\u0633\u062A\u0639\u062F \u0627\u0644\u0627\u0633\u0643\u062A\u0634 \u0623\u0648\u0644\u064B\u0627 \u062B\u0645 \u062A\u0648\u0627\u0635\u0644\u0627\u062A\u0647\u060C \u0643\u0644 \u0633\u062C\u0644 \u0639\u0644\u0649 \u062D\u062F\u0629."), /*#__PURE__*/React.createElement("button", {
+    disabled: busy,
+    className: "btn ghost",
+    onClick: () => load()
+  }, "\u0642\u0631\u0627\u0621\u0629 \u0627\u0644\u0645\u062D\u0630\u0648\u0641\u0627\u062A"), error && /*#__PURE__*/React.createElement("p", {
+    role: "status"
+  }, error), /*#__PURE__*/React.createElement("div", {
+    className: "bulkList"
+  }, list.map(r => {
+    const l = r.before_data,
+      isLead = r.entity === 'lead';
+    if (!l?.id) return null;
+    const exists = (isLead ? db.leads : db.inter).some(x => x.id === l.id);
+    return /*#__PURE__*/React.createElement("button", {
+      className: "btn ghost",
+      key: r.id,
+      disabled: exists || busy,
+      onClick: () => restore(r)
+    }, String(r.at).slice(0, 10), " \xB7 ", isLead ? 'اسكتش ' + l.sketchNo : 'تواصل ' + (db.leads.find(x => x.id === l.leadId)?.sketchNo || l.leadId), " \xB7 ", exists ? 'موجود' : 'استعادة');
+  })), list.length >= 50 && /*#__PURE__*/React.createElement("button", {
+    disabled: busy,
+    className: "btn ghost",
+    onClick: () => load(list.at(-1).id)
+  }, "\u0627\u0644\u0623\u0642\u062F\u0645"));
+}
 function CloudSplash({
   text,
   hint
@@ -8001,7 +9099,7 @@ function printCell(id, {
     case 'grade':
       return gradeOf(l.grade).l + (l.grade === 'dead' && l.lossReason ? ' — ' + l.lossReason : '');
     case 'req':
-      return l.required || '—';
+      return dsp(l.required) || '—';
     case 'work':
       return l.workst || '—';
     case 'follow':
@@ -8046,7 +9144,7 @@ function PrintRecDialog({
   const [orient, setOrient] = useState('landscape');
   const [cbx, setCbx] = useState(true);
   const [sig, setSig] = useState(true);
-  const cols = COLS.filter(x => payload.colIds.includes(x.id) && x.id !== 'act');
+  const cols = orderedColumns(payload.colIds).filter(x => x.id !== 'act');
   return /*#__PURE__*/React.createElement("div", {
     className: "mo",
     onClick: e => e.target === e.currentTarget && close()
@@ -8139,7 +9237,7 @@ function PrintRecords({
   cfg
 }) {
   if (!cfg || cfg.kind !== 'records') return null;
-  const cols = COLS.filter(x => cfg.colIds.includes(x.id) && x.id !== 'act');
+  const cols = orderedColumns(cfg.colIds).filter(x => x.id !== 'act');
   const T = todayISO();
   return /*#__PURE__*/React.createElement("div", {
     className: "printsheet"
@@ -8230,7 +9328,7 @@ function ChgRow({
     className: "num"
   }, d.slice(0, 10).split('-').reverse().join('/')), ' ', /*#__PURE__*/React.createElement("span", {
     className: "num"
-  }, d.slice(11, 16)), " \xB7 ", uName(db, e.byId) || '—'), !isNew && !isDel && /*#__PURE__*/React.createElement("button", {
+  }, d.slice(11, 16)), " \xB7 ", uName(db, e.byId) || '—'), !isNew && !isDel && e.f !== 'crmActivityLabel' && /*#__PURE__*/React.createElement("button", {
     className: "btn xs ghost",
     onClick: () => revert(e),
     title: "\u0631\u062C\u0651\u0639 \u0627\u0644\u0642\u064A\u0645\u0629 \u0627\u0644\u0642\u062F\u064A\u0645\u0629"
