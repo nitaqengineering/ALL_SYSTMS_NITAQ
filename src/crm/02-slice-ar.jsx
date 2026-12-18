@@ -322,8 +322,9 @@ function Dashboard({db,go,me,all}){
               <div className="bar"><div className="fill" style={{width:(g(x.id)/mx*100)+'%'}}/></div>
               <div className="c">{g(x.id)}</div></div>))}
           <div className="conv">
-            <div className="big">{rate}%</div>
-            <div className="tx">نسبة التحويل لمشروع موقّع<br/>
+            <div className="big">{closed?rate+"%":"—"}</div>
+            <div className="tx">نسبة التحويل من المحسوم<br/>
+              من كل السجلات {leads.length?Math.round(proj*1000/leads.length)/10+'%':'—'}<br/>
               على <b>{closed}</b> سجل خرج من السلّم ({proj} موقّع / {dead} غير فعال)</div>
           </div>
         </div>
@@ -375,7 +376,7 @@ function Dashboard({db,go,me,all}){
 }
 
 /* ============ شاشة المهام — مهام المهندسين المستقلة (المدير بيضيف/يعدّل) ============ */
-function Tasks({db,me,addTask,patchTask,delTask,taskDone,taskReopen,toast}){
+function Tasks({db,available,me,addTask,patchTask,delTask,taskDone,taskReopen,toast}){
   const isOwner=me.role==='owner';
   const umap=useMemo(()=>uIdx(db),[db.users]);
   const engs=useMemo(()=>(db.users||[]).filter(u=>u.active!==false),[db.users]);
@@ -383,7 +384,9 @@ function Tasks({db,me,addTask,patchTask,delTask,taskDone,taskReopen,toast}){
   const [form,setForm]=useState({title:'',engineerId:'',deliverDate:'',desc:''});
   const [edit,setEdit]=useState(null);          /* id بتاع المهمة اللي بتتعدّل */
 
-  const all=db.tasks||[];
+  const [visitId,setVisitId]=useState('')
+  const [visitOnly,setVisitOnly]=useState(false)
+  const all=(db.tasks||[]).filter(t=>!visitOnly||t.title?.startsWith('معاينة · '));
   const open=all.filter(t=>t.workst!=='Done');
   const doneL=all.filter(t=>t.workst==='Done');
   const sortOpen=[...open].sort((a,b)=>{
@@ -397,13 +400,20 @@ function Tasks({db,me,addTask,patchTask,delTask,taskDone,taskReopen,toast}){
   const submit=()=>{
     if(!form.title.trim()) return toast('اكتب عنوان المهمة');
     if(!form.engineerId)   return toast('اختر المهندس');
-    addTask(form);
+    const lead=available.find(x=>String(x.id)===visitId&&x.workst!=='Done')
+    if(visitId&&(!lead||!lead.sketchNo||!form.deliverDate))return toast('حدد الاسكتش وموعد المعاينة')
+    const draft=lead?{...form,title:'معاينة · '+lead.sketchNo+' · '+form.title,desc:form.desc}:form
+    if(!addTask(draft))return
+    setVisitId('')
     setForm({title:'',engineerId:'',deliverDate:'',desc:''});
   };
 
   return <div className="wrap">
+    <label><input type="checkbox" checked={visitOnly} onChange={e=>setVisitOnly(e.target.checked)}/> المعاينات فقط</label>
     {isOwner&&<div className="card" style={{padding:16,marginBottom:18}}>
       <div className="card-h"><span className="dot"/><h3>مهمة جديدة</h3></div>
+      <label>ارتباط المعاينة <select className="in" value={visitId} onChange={e=>setVisitId(e.target.value)}>
+       <option value="">مهمة عادية</option>{available.filter(l=>l.workst!=='Done').map(l=><option key={l.id} value={l.id}>اسكتش {l.sketchNo} · {l.area}</option>)}</select></label>
       <div className="tform">
         <input className="in" style={{flex:'2 1 220px'}} placeholder="عنوان المهمة"
           value={form.title} onChange={e=>setForm(f=>({...f,title:e.target.value}))}/>
@@ -742,6 +752,16 @@ function ColPicker({vis,setVis}){
 }
 
 function Records({db,me,open,add,logCall,patchLead,patchClient,cols,setCols,onPrint,toast,recF,setRecF,archived,done}){
+  const viewKey='nitaq.crm.filters.v1.'+me.id+'.'+(archived?'archive':'live')
+  const [views,setViews]=useState(()=>{try{const a=JSON.parse(localStorage.getItem(viewKey)||'[]');return Array.isArray(a)?a.filter(v=>v&&typeof v.name==='string'&&Array.isArray(v.cols)&&v.cols.length&&v.cols.every(c=>typeof c==='string')&&v.f&&[25,50,100].includes(Number(v.f.per))&&typeof v.f.sort==='string'):[]}catch{return []}})
+  const [chosen,choose]=useState('')
+  const storeViews=a=>{try{localStorage.setItem(viewKey,JSON.stringify(a));setViews(a);return true}catch{toast('تعذر حفظ العرض');return false}}
+  const saveView=()=>{
+    const name=window.prompt('اسم العرض على هذا الجهاز، بدون بيانات العميل')?.trim()
+    if(!name||views.some(v=>v.name===name)&&!confirm('تحديث العرض الموجود؟'))return
+    const item={name,f:{...recF,q:'',page:1},cols}
+    if(storeViews([...views.filter(v=>v.name!==name),item]))choose(name)
+  }
   const [fixN,setFixN]=useState(0);   /* لإرجاع الخانة لقيمتها لو الرقم مرفوض */
   /* القيم بقت مصفوفات (اختيار متعدد). أي قيمة قديمة متخزّنة كنص بتتحوّل لمصفوفة. */
   const A=v=>Array.isArray(v)?v:(v?[v]:[]);
@@ -943,6 +963,10 @@ function Records({db,me,open,add,logCall,patchLead,patchClient,cols,setCols,onPr
       <select className="in" value={sort} onChange={e=>setSort(e.target.value)}>
         <option value="follow">ترتيب: الأكثر تأخيراً</option><option value="stale">ترتيب: الأكثر ركوداً</option>
         <option value="num">ترتيب: رقم الاسكتش</option><option value="name">ترتيب: الاسم</option></select>
+      <select className="in" aria-label="العروض المحفوظة" value={chosen} onChange={e=>{const v=views.find(x=>x.name===e.target.value);choose(e.target.value);if(v){setRecF({...v.f,q:'',page:1});setCols(v.cols)}}}>
+        <option value="">عروضي على الجهاز</option>{views.map(v=><option value={v.name} key={v.name}>{v.name}</option>)}</select>
+      <button className="btn ghost sm" onClick={saveView}>حفظ الفلاتر والأعمدة</button>
+      {chosen&&<button className="btn ghost sm" onClick={()=>{if(confirm('حذف العرض؟')&&storeViews(views.filter(v=>v.name!==chosen)))choose('')}}>حذف العرض</button>}
       <ColPicker vis={cols} setVis={setCols}/>
       <button className="btn ghost sm" onClick={()=>onPrint({rows,colIds:cols,label:filterLabel})}>🖨 طباعة</button>
       {(q||fg.length||fo.length||fe.length||fr.length||ff.length||ft.length||fw.length)&&<button className="btn sm ghost" onClick={()=>{setQ('');setFg([]);setFo([]);setFe([]);setFr([]);setFf([]);setFt([]);setFw([])}}>مسح الفلاتر</button>}

@@ -544,6 +544,20 @@ function CrmTimerPanel({timer,me,db,toast}){
  </>;
 }
 
+function checkOfficeLinks(previous,rows,allowRelink=false){
+ const before=new Map(previous.map(x=>[x.id,x]))
+ const number=v=>String(v??'').normalize('NFKC').replace(/[٠-٩]/g,c=>c.charCodeAt(0)-1632).replace(/[۰-۹]/g,c=>c.charCodeAt(0)-1776).replace(/\s/g,'').toUpperCase().replace(/^0+(?=\d)/,'')
+ const used=new Set(),changed=[]
+ for(const row of rows){
+  const old=before.get(row.id),prior=number(old?.projectNo),now=number(row.projectNo)
+  if(old&&old.grade===row.grade&&old.projectNo===row.projectNo){if(now)used.add(now);continue}
+  if(!allowRelink&&prior&&(now!==prior||row.grade!=='proj'))return 'المشروع مربوط. راجع الربط مع المالك قبل تغيير الرقم أو الجدية.'
+  if((row.grade==='proj')!==Boolean(now))return 'اختر مشروع مع رقم المكتب من ملف الاسكتش.'
+  if(now)changed.push(now)
+ }
+ for(const n of changed){if(used.has(n))return 'رقم المشروع مستخدم بالفعل';used.add(n)}
+ return ''
+}
 function App(){
   /* ============ حالة الربط السحابي ============
      status: idle → connecting → (auth | ready | local | error) */
@@ -916,6 +930,8 @@ function App(){
   };
   const commit=(next,label,silent,noUndo=false)=>{
     const current=dbRef.current;
+    const linkError=current.leads===next.leads?'':checkOfficeLinks(current.leads,next.leads,noUndo||me?.role==='owner');
+    if(linkError){toast(linkError);return false;}
     if(cloudRef.current.status!=='ready'&&cloudRef.current.status!=='local'){toast('انتظر اتصال الحساب قبل التعديل');return false;}
     try{
       const edits=NitaqCrmSafety.delta(current,next).filter(c=>c.entity!=='audit');
@@ -1076,7 +1092,7 @@ function App(){
     if(!old||old.grade!==lead.grade) log.push({g:lead.grade,date:todayISO()});
     lead.gradeLog=log.length?log:[{g:lead.grade,date:lead.createdAt||todayISO()}];
     const leads=lead.id?db.leads.map(x=>x.id===lead.id?lead:x):[...db.leads,{...lead,id:uid()}];
-    commit({...db,clients,leads,projSeq:nseq},lead.id?'حفظ سجل':'إضافة سجل جديد');setDrawer(null);
+    if(commit({...db,clients,leads,projSeq:nseq},lead.id?'حفظ سجل':'إضافة سجل جديد'))setDrawer(null);
   };
   /* تعديل مباشر من الجدول — بيحافظ على نفس قواعد الحفظ */
   const patchLead=(id,p)=>{
@@ -1160,7 +1176,7 @@ function App(){
     const rec={id:uid(),title:t.title||'',desc:t.desc||'',engineerId:t.engineerId||'',
       deliverDate:t.deliverDate||'',workst:'',doneAt:'',
       createdAt:todayISO(),createdBy:(me?me.id:'')};
-    commit({...db,tasks:[rec,...(db.tasks||[])]},'إضافة مهمة');
+    return commit({...db,tasks:[rec,...(db.tasks||[])]},'إضافة مهمة');
   };
   const patchTask=(id,p)=>commit({...db,tasks:(db.tasks||[]).map(x=>x.id===id?{...x,...p}:x)},'تعديل مهمة');
   const delTask=id=>commit({...db,tasks:(db.tasks||[]).filter(x=>x.id!==id)},'حذف مهمة');
@@ -1183,7 +1199,7 @@ function App(){
     let sq=Math.max(db.projSeq||0,...leads.map(l=>parseInt(String(l.projectNo||'0'),10)||0));
     if(L.grade==='proj'&&String(L.projectNo||'').trim()&&f.grade!=='proj')
       sq=releaseProjectSeq({...db,projSeq:sq},L.id,L.projectNo);
-    commit({...db,inter,leads,projSeq:sq},'تسجيل تواصل');setCall(null);setDrawer(null);
+    if(commit({...db,inter,leads,projSeq:sq},'تسجيل تواصل')){setCall(null);setDrawer(null);}
   };
 
   if(cloud.status==='idle'||cloud.status==='connecting') return <CloudSplash text="جاري الاتصال بالسحابة…"/>;
@@ -1239,10 +1255,10 @@ function App(){
           <button className="btn sm" onClick={()=>cloudFlush(true)}>إعادة تأكيد الحفظ</button><button className="btn sm" onClick={downloadDraft}>تنزيل تعديلاتك</button><button className="btn sm" onClick={refreshAfterConflict}>قراءة النسخة الحالية</button> · البيانات كلها لسه في الذاكرة لحد ما تقفل الصفحة</span>
       </div>}
       {view==='today'&&<Daily db={db} me={me} open={setDrawer} logCall={setCall} done={done} snooze={snooze} go={setView} onPrint={()=>setPDlg(true)} taskDone={taskDone}/>}
-      {view==='records'&&<Records db={scoped} me={me} open={setDrawer} add={()=>setDrawer(blank())} logCall={setCall} patchLead={patchLead} patchClient={patchClient} cols={cols} setCols={setCols} onPrint={p=>setPRec(p)} toast={toast} recF={recF} setRecF={setRecF} done={done}/>}
-      {view==='archive'&&<Records db={scoped} me={me} open={setDrawer} add={()=>setDrawer(blank())} logCall={setCall} patchLead={patchLead} patchClient={patchClient} cols={cols} setCols={setCols} onPrint={p=>setPRec(p)} toast={toast} recF={archF} setRecF={setArchF} archived done={done}/>}
+      {view==='records'&&<Records key={"live"+me.id} db={scoped} me={me} open={setDrawer} add={()=>setDrawer(blank())} logCall={setCall} patchLead={patchLead} patchClient={patchClient} cols={cols} setCols={setCols} onPrint={p=>setPRec(p)} toast={toast} recF={recF} setRecF={setRecF} done={done}/>}
+      {view==='archive'&&<Records key={"archive"+me.id} db={scoped} me={me} open={setDrawer} add={()=>setDrawer(blank())} logCall={setCall} patchLead={patchLead} patchClient={patchClient} cols={cols} setCols={setCols} onPrint={p=>setPRec(p)} toast={toast} recF={archF} setRecF={setArchF} archived done={done}/>}
       {view==='clients'&&<Clients db={scoped} open={setDrawer} addFor={c=>setDrawer(blank(c))} onPrint={p=>setPCli(p)}/>}
-      {view==='tasks'&&<Tasks db={db} me={me} addTask={addTask} patchTask={patchTask} delTask={delTask} taskDone={taskDone} taskReopen={taskReopen} toast={toast}/>}
+      {view==='tasks'&&<Tasks db={db} available={scoped.leads} me={me} addTask={addTask} patchTask={patchTask} delTask={delTask} taskDone={taskDone} taskReopen={taskReopen} toast={toast}/>}
       {view==='timer'&&inCloud&&<CrmTimerPanel timer={timer} me={me} db={db} toast={toast}/>}
       {view==='dash'&&<Dashboard db={scoped} all={db} me={me} go={setView}/>}
       {view==='reports'&&<Reports db={scoped}/>}
