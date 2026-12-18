@@ -373,7 +373,7 @@ function renderStageBreakdown(list) {
 }
 
 function isNarrow(){return window.matchMedia('(max-width:760px)').matches}
-function projectActionsSelect(p){return `<select class="project-actions-select" data-project-actions="${esc(p.id)}" aria-label="إجراءات المشروع ${esc(p.id)}"><option value="">إجراءات</option><option value="focus">متابعة المشروع</option><option value="report">📄 تقرير للمالك</option><option value="timer">⏱ العدّاد</option><option value="workflow">التقديمات والتعطيل</option>${managerPreview()&&!stopped(p)?'<option value="task">إضافة مهمة</option>':''}${managerPreview()?'<option value="history">سجل التغييرات</option>':''}${p.stages.design.status==='DONE'?'<option value="linked">مشروع جديد مرتبط</option>':''}${p.stages.design.status==='DONE'&&managerPreview()?'<option value="reopen">إعادة فتح المشروع</option>':''}</select>`}
+function projectActionsSelect(p){return `<select class="project-actions-select" data-project-actions="${esc(p.id)}" aria-label="إجراءات المشروع ${esc(p.id)}"><option value="">إجراءات</option><option value="focus">متابعة المشروع</option><option value="report">📄 تقرير للمالك</option><option value="timer">⏱ العدّاد</option><option value="workflow">التقديمات والتعطيل</option>${managerPreview()&&!stopped(p)?'<option value="task">إضافة مهمة</option><option value="bids">عروض المقاولين · BOQ محلي</option>':''}${managerPreview()?'<option value="history">سجل التغييرات</option>':''}${p.stages.design.status==='DONE'?'<option value="linked">مشروع جديد مرتبط</option>':''}${p.stages.design.status==='DONE'&&managerPreview()?'<option value="reopen">إعادة فتح المشروع</option>':''}</select>`}
 // Mobile card layout for the projects list — reuses badge()/cell markup so the
 // inline-edit, detail, action and reopen handlers (all delegated) keep working.
 const expandedProjectCards=new Set();
@@ -454,6 +454,7 @@ document.addEventListener('change',event=>{
     if(!managerPreview())return toast('إعادة فتح المشروع متاحة للمدير');
     try{updateStage(project,'design','REQ');persist()}catch(err){toast(err.message)}
   }
+  if(action==='bids'&&project)window.projectBids(project);
   if(action==='focus')focusProject(id);
   if(action==='workflow')openProjectWorkflow(id);
   if(action==='task')openTaskForm(undefined,id);
