@@ -87,6 +87,7 @@ function saveUserProfile(id, values) {
   if (users.some(user => user.id !== id && user.name.toLocaleLowerCase() === name.toLocaleLowerCase())) throw Error('الاسم مستخدم بالفعل');
   if (email && users.some(user => user.id !== id && user.email?.toLowerCase() === email.toLowerCase())) throw Error('البريد الإلكتروني مستخدم بالفعل');
 
+  if(current?.active!==false&&current&&['مدير','مالك'].includes(current.role)&&!['مدير','مالك'].includes(values.role)&&!users.some(u=>u.id!==id&&u.active!==false&&['مدير','مالك'].includes(u.role)))throw Error('أضف مديرًا آخر أولًا');
   const updated = {
     id: current?.id || 'user-' + crypto.randomUUID(), name, email, role: values.role,
     active: current?.active !== false,
@@ -98,6 +99,10 @@ function saveUserProfile(id, values) {
       if (project.owner === current.name) project.owner = name;
       for (const stage of Object.values(project.stages)) if (stage.engineer === current.name) stage.engineer = name;
       if (project.supervision?.engineer === current.name) project.supervision.engineer = name;
+      for(const visit of project.supervision?.visits||[]){
+        if(visit.engineer===current.name)visit.engineer=name;
+        if(visit.actionOwner===current.name)visit.actionOwner=name;
+      }
       for (const workflow of Object.values(project.workflow||{})) {
         if(workflow.blocker?.actionOwner===current.name)workflow.blocker.actionOwner=name;
         for(const field of ['preparedBy','checkedBy'])if(workflow.review?.[field]===current.name)workflow.review[field]=name;
@@ -136,6 +141,12 @@ function initUsers() {
       const users = projectUsers();
       const user = users.find(user => user.id === button.dataset.userToggle);
       if (!user) return;
+      if(user.active!==false){
+        if(['مدير','مالك'].includes(user.role)&&!users.some(u=>u.id!==user.id&&u.active!==false&&['مدير','مالك'].includes(u.role)))return alert('لا يمكن تعطيل آخر مدير نشط');
+        const n=user.name,affected=projects.filter(p=>!stopped(p)&&(p.owner===n||Object.values(p.stages).some(s=>s.engineer===n)||p.supervision?.engineer===n||supervisionVisits(p).some(v=>v.engineer===n&&v.status==='مخططة'||v.actionOwner===n&&v.followupStatus==='مفتوحة')||Object.values(p.workflow||{}).some(w=>w.blocker?.actionOwner===n||latestSubmission(w.submissions)?.responseOwner===n)));
+        const tasks=taskList().filter(t=>t.engineer===n&&t.status==='open');
+        if(!confirm('إيقاف '+n+'؟ لديه '+affected.length+' مشروع مرتبط و'+tasks.length+' مهمة مفتوحة. ستبقى الإسنادات حتى تنقلها يدويًا.'))return;
+      }
       db.users = users.map(account => account.id === user.id ? {...account, active: account.active === false} : account);
       syncUserChoices();
       persist();
