@@ -1522,6 +1522,41 @@ function DrawingRoom({sb,me,lead}){
  const revisions=activities(lead).filter(e=>['2D','3D'].includes(e.kind));
  const [stored,set]=useState([]),[reload,refresh]=useState(0),[message,notify]=useState(''),[busy,wait]=useState(false);
  const [ids,pick]=useState([]),[images,view]=useState([]),[zoom,size]=useState(100),[overlay,layer]=useState(false),[alpha,blend]=useState(50);
+ const [cad,setCad]=useState(null);
+ const editOriginal=canEdit(me,lead);
+ useEffect(()=>{
+  let active=true;
+  setCad(null);
+  if(editOriginal)sb.from('nitaq_crm_cad').select('revision_id').eq('lead_id',lead.id).then(({data,error})=>{
+   if(active)setCad(error?false:data.map(row=>row.revision_id));
+  });
+  return ()=>{active=false};
+ },[editOriginal,reload,lead.id,me.authId]);
+ async function original(e,file){
+  if(busy)return;
+  wait(true);notify('');
+  try{
+   await verify();
+   if(file){
+    if(!/\.dwg$/i.test(file.name)||file.size<1024||file.size>5242880)throw Error('اختر ملف DWG من 1 كيلوبايت حتى 5 ميجابايت.');
+    const bytes=new Uint8Array(await file.arrayBuffer());
+    if(!/^AC10(12|14|15|18|21|24|27|32)$/.test(String.fromCharCode(...bytes.slice(0,6))))throw Error('توقيع الملف غير مدعوم. راجع إصدار DWG.');
+    if(!confirm('إرفاق '+file.name+' بالإصدار '+label(e)+'؟ لا يمكن استبدال الأصل بعد رفعه.'))return;
+    let raw='';
+    for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192));
+    await verify();
+    const {error}=await sb.from('nitaq_crm_cad').insert({lead_id:lead.id,revision_id:e.id,payload:btoa(raw)});
+    refresh(n=>n+1);
+    if(error)throw Error(error.code==='23505'?'سبق إرفاق الأصل بهذا الإصدار.':'لم يتأكد رفع الأصل. حدّث الملفات قبل المحاولة مجددًا.');
+    notify('تم حفظ أصل DWG');
+   }else{
+    const {data,error}=await sb.from('nitaq_crm_cad').select('payload').eq('lead_id',lead.id).eq('revision_id',e.id).single();
+    if(error)throw Error('تعذّر تنزيل الأصل. راجع الاتصال والصلاحية.');
+    await verify();
+    download({bytes:Uint8Array.from(atob(data.payload),c=>c.charCodeAt(0)),id:e.id,type:'application/octet-stream'});
+   }
+  }catch(err){notify(err.message)}finally{wait(false)}
+ }
  const files=[...stored.map(x=>({id:x.revision_id,kind:x.kind,number:x.revision_number,reference:x.revision_reference})),...revisions.filter(e=>!stored.some(x=>x.revision_id===e.id))];
  const live=useRef(false);
  useEffect(()=>{
@@ -1567,15 +1602,19 @@ function DrawingRoom({sb,me,lead}){
  function download(x){
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([x.bytes],{type:x.type}));
-  a.download='NITAQ-'+lead.sketchNo+'-'+x.id+'.'+x.type.split('/')[1];
+  a.download='NITAQ-'+lead.sketchNo+'-'+x.id+'.'+(x.type==='application/octet-stream'?'dwg':x.type.split('/')[1]);
   a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
  }
  return <section className="card fieldItem drawings">
  <h3>ملفات المخططات · {lead.sketchNo}</h3>
- <p>احفظ مرجع الإصدار أولًا ثم أرفق ملفًا واحدًا. يراه من يملك قراءة الاسكتش. للتعديل أنشئ إصدارًا جديدًا. لا يمكن حذف السجل المرفق، استخدم الأرشيف.</p>
+ <p>أرفق معاينة PDF أو صورة حتى 2 ميجابايت بعد حفظ الإصدار. يراها من يملك قراءة الاسكتش. للتعديل أنشئ إصدارًا جديدًا. لا يمكن حذف السجل المرفق، استخدم الأرشيف.</p>
  <button className="btn ghost sm" disabled={busy} onClick={()=>{notify('');refresh(n=>n+1)}}>تحديث الملفات</button>
- {files.map(e=><div className="fileRow" key={e.id}>
+ {editOriginal&&<p>{cad===false?'تعذرت قراءة الأصول. اضغط تحديث الملفات.':'بعد حفظ المعاينة، يمكنك إرفاق أصل DWG حتى 5 ميجابايت. المقارنة للمعاينات فقط.'}</p>}
+ {files.map(e=><div className="fileRow"  key={e.id}>
  {stored.some(x=>x.revision_id===e.id&&x.kind===e.kind)?<label><input type="checkbox" checked={ids.includes(e.id)} disabled={busy||ids.length===2&&!ids.includes(e.id)} onChange={ev=>{view([]);pick(ev.target.checked?[...ids,e.id]:ids.filter(id=>id!==e.id))}}/> <bdi>{label(e)}</bdi></label>:<><bdi>{label(e)}</bdi>{canEdit(me,lead)&&lead.workst!=='Done'&&<input aria-label={'رفع '+label(e)} disabled={busy} type="file" accept="application/pdf,image/jpeg,image/png" onChange={ev=>{upload(e,ev.target.files[0]);ev.target.value=''}}/>}</>}
+ {editOriginal&&Array.isArray(cad)&&stored.some(x=>x.revision_id===e.id)&&(cad.includes(e.id)?
+ <button type="button" className="btn ghost sm" disabled={busy} aria-label={'تنزيل DWG '+label(e)} onClick={()=>original(e)}>تنزيل DWG</button>:
+ lead.workst!=='Done'&&<label>أصل DWG <input type="file" accept=".dwg" disabled={busy} aria-label={'إرفاق DWG '+label(e)} onChange={ev=>{const f=ev.target.files[0];ev.target.value='';if(f)original(e,f)}}/></label>)}
  </div>)}
  <p role="status">{busy?'جارٍ معالجة الملف…':message}</p>
  <button className="btn gold" disabled={busy||!ids.length} onClick={()=>load(ids)}>{ids.length===2?'مقارنة الإصدارين':'فتح الإصدار'}</button>

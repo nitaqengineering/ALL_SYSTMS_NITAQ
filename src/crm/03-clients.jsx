@@ -1283,7 +1283,7 @@ function App(){
           {n.id==='today'&&!late&&(tod+deliv)>0&&<span className="pill q">{tod+deliv}</span>}
           {n.id==='groups'&&noGrp>0&&<span className="pill q">{noGrp}</span>}
           {n.id==='tasks'&&myTasksDue>0&&<span className="pill">{myTasksDue}</span>}</a>)}</nav>
-      <div className="sfoot"><span className="vchip">CRM 18.12 R3</span> نظام متابعة العملاء<br/>SHARJAH–UAE · <span className="num">+971 56 816 6402</span></div>
+      <div className="sfoot"><span className="vchip">CRM 18.12 R4</span> نظام متابعة العملاء<br/>SHARJAH–UAE · <span className="num">+971 56 816 6402</span></div>
     </aside>
     <div className="main">
       <header className="top">

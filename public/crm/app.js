@@ -4804,6 +4804,64 @@ function DrawingRoom({
     [zoom, size] = useState(100),
     [overlay, layer] = useState(false),
     [alpha, blend] = useState(50);
+  const [cad, setCad] = useState(null);
+  const editOriginal = canEdit(me, lead);
+  useEffect(() => {
+    let active = true;
+    setCad(null);
+    if (editOriginal) sb.from('nitaq_crm_cad').select('revision_id').eq('lead_id', lead.id).then(({
+      data,
+      error
+    }) => {
+      if (active) setCad(error ? false : data.map(row => row.revision_id));
+    });
+    return () => {
+      active = false;
+    };
+  }, [editOriginal, reload, lead.id, me.authId]);
+  async function original(e, file) {
+    if (busy) return;
+    wait(true);
+    notify('');
+    try {
+      await verify();
+      if (file) {
+        if (!/\.dwg$/i.test(file.name) || file.size < 1024 || file.size > 5242880) throw Error('اختر ملف DWG من 1 كيلوبايت حتى 5 ميجابايت.');
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        if (!/^AC10(12|14|15|18|21|24|27|32)$/.test(String.fromCharCode(...bytes.slice(0, 6)))) throw Error('توقيع الملف غير مدعوم. راجع إصدار DWG.');
+        if (!confirm('إرفاق ' + file.name + ' بالإصدار ' + label(e) + '؟ لا يمكن استبدال الأصل بعد رفعه.')) return;
+        let raw = '';
+        for (let i = 0; i < bytes.length; i += 8192) raw += String.fromCharCode(...bytes.subarray(i, i + 8192));
+        await verify();
+        const {
+          error
+        } = await sb.from('nitaq_crm_cad').insert({
+          lead_id: lead.id,
+          revision_id: e.id,
+          payload: btoa(raw)
+        });
+        refresh(n => n + 1);
+        if (error) throw Error(error.code === '23505' ? 'سبق إرفاق الأصل بهذا الإصدار.' : 'لم يتأكد رفع الأصل. حدّث الملفات قبل المحاولة مجددًا.');
+        notify('تم حفظ أصل DWG');
+      } else {
+        const {
+          data,
+          error
+        } = await sb.from('nitaq_crm_cad').select('payload').eq('lead_id', lead.id).eq('revision_id', e.id).single();
+        if (error) throw Error('تعذّر تنزيل الأصل. راجع الاتصال والصلاحية.');
+        await verify();
+        download({
+          bytes: Uint8Array.from(atob(data.payload), c => c.charCodeAt(0)),
+          id: e.id,
+          type: 'application/octet-stream'
+        });
+      }
+    } catch (err) {
+      notify(err.message);
+    } finally {
+      wait(false);
+    }
+  }
   const files = [...stored.map(x => ({
     id: x.revision_id,
     kind: x.kind,
@@ -4906,20 +4964,20 @@ function DrawingRoom({
     a.href = URL.createObjectURL(new Blob([x.bytes], {
       type: x.type
     }));
-    a.download = 'NITAQ-' + lead.sketchNo + '-' + x.id + '.' + x.type.split('/')[1];
+    a.download = 'NITAQ-' + lead.sketchNo + '-' + x.id + '.' + (x.type === 'application/octet-stream' ? 'dwg' : x.type.split('/')[1]);
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
   }
   return /*#__PURE__*/React.createElement("section", {
     className: "card fieldItem drawings"
-  }, /*#__PURE__*/React.createElement("h3", null, "\u0645\u0644\u0641\u0627\u062A \u0627\u0644\u0645\u062E\u0637\u0637\u0627\u062A \xB7 ", lead.sketchNo), /*#__PURE__*/React.createElement("p", null, "\u0627\u062D\u0641\u0638 \u0645\u0631\u062C\u0639 \u0627\u0644\u0625\u0635\u062F\u0627\u0631 \u0623\u0648\u0644\u064B\u0627 \u062B\u0645 \u0623\u0631\u0641\u0642 \u0645\u0644\u0641\u064B\u0627 \u0648\u0627\u062D\u062F\u064B\u0627. \u064A\u0631\u0627\u0647 \u0645\u0646 \u064A\u0645\u0644\u0643 \u0642\u0631\u0627\u0621\u0629 \u0627\u0644\u0627\u0633\u0643\u062A\u0634. \u0644\u0644\u062A\u0639\u062F\u064A\u0644 \u0623\u0646\u0634\u0626 \u0625\u0635\u062F\u0627\u0631\u064B\u0627 \u062C\u062F\u064A\u062F\u064B\u0627. \u0644\u0627 \u064A\u0645\u0643\u0646 \u062D\u0630\u0641 \u0627\u0644\u0633\u062C\u0644 \u0627\u0644\u0645\u0631\u0641\u0642\u060C \u0627\u0633\u062A\u062E\u062F\u0645 \u0627\u0644\u0623\u0631\u0634\u064A\u0641."), /*#__PURE__*/React.createElement("button", {
+  }, /*#__PURE__*/React.createElement("h3", null, "\u0645\u0644\u0641\u0627\u062A \u0627\u0644\u0645\u062E\u0637\u0637\u0627\u062A \xB7 ", lead.sketchNo), /*#__PURE__*/React.createElement("p", null, "\u0623\u0631\u0641\u0642 \u0645\u0639\u0627\u064A\u0646\u0629 PDF \u0623\u0648 \u0635\u0648\u0631\u0629 \u062D\u062A\u0649 2 \u0645\u064A\u062C\u0627\u0628\u0627\u064A\u062A \u0628\u0639\u062F \u062D\u0641\u0638 \u0627\u0644\u0625\u0635\u062F\u0627\u0631. \u064A\u0631\u0627\u0647\u0627 \u0645\u0646 \u064A\u0645\u0644\u0643 \u0642\u0631\u0627\u0621\u0629 \u0627\u0644\u0627\u0633\u0643\u062A\u0634. \u0644\u0644\u062A\u0639\u062F\u064A\u0644 \u0623\u0646\u0634\u0626 \u0625\u0635\u062F\u0627\u0631\u064B\u0627 \u062C\u062F\u064A\u062F\u064B\u0627. \u0644\u0627 \u064A\u0645\u0643\u0646 \u062D\u0630\u0641 \u0627\u0644\u0633\u062C\u0644 \u0627\u0644\u0645\u0631\u0641\u0642\u060C \u0627\u0633\u062A\u062E\u062F\u0645 \u0627\u0644\u0623\u0631\u0634\u064A\u0641."), /*#__PURE__*/React.createElement("button", {
     className: "btn ghost sm",
     disabled: busy,
     onClick: () => {
       notify('');
       refresh(n => n + 1);
     }
-  }, "\u062A\u062D\u062F\u064A\u062B \u0627\u0644\u0645\u0644\u0641\u0627\u062A"), files.map(e => /*#__PURE__*/React.createElement("div", {
+  }, "\u062A\u062D\u062F\u064A\u062B \u0627\u0644\u0645\u0644\u0641\u0627\u062A"), editOriginal && /*#__PURE__*/React.createElement("p", null, cad === false ? 'تعذرت قراءة الأصول. اضغط تحديث الملفات.' : 'بعد حفظ المعاينة، يمكنك إرفاق أصل DWG حتى 5 ميجابايت. المقارنة للمعاينات فقط.'), files.map(e => /*#__PURE__*/React.createElement("div", {
     className: "fileRow",
     key: e.id
   }, stored.some(x => x.revision_id === e.id && x.kind === e.kind) ? /*#__PURE__*/React.createElement("label", null, /*#__PURE__*/React.createElement("input", {
@@ -4939,7 +4997,23 @@ function DrawingRoom({
       upload(e, ev.target.files[0]);
       ev.target.value = '';
     }
-  })))), /*#__PURE__*/React.createElement("p", {
+  })), editOriginal && Array.isArray(cad) && stored.some(x => x.revision_id === e.id) && (cad.includes(e.id) ? /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn ghost sm",
+    disabled: busy,
+    "aria-label": 'تنزيل DWG ' + label(e),
+    onClick: () => original(e)
+  }, "\u062A\u0646\u0632\u064A\u0644 DWG") : lead.workst !== 'Done' && /*#__PURE__*/React.createElement("label", null, "\u0623\u0635\u0644 DWG ", /*#__PURE__*/React.createElement("input", {
+    type: "file",
+    accept: ".dwg",
+    disabled: busy,
+    "aria-label": 'إرفاق DWG ' + label(e),
+    onChange: ev => {
+      const f = ev.target.files[0];
+      ev.target.value = '';
+      if (f) original(e, f);
+    }
+  }))))), /*#__PURE__*/React.createElement("p", {
     role: "status"
   }, busy ? 'جارٍ معالجة الملف…' : message), /*#__PURE__*/React.createElement("button", {
     className: "btn gold",
@@ -7918,7 +7992,7 @@ function App() {
     className: "sfoot"
   }, /*#__PURE__*/React.createElement("span", {
     className: "vchip"
-  }, "CRM 18.12 R3"), " \u0646\u0638\u0627\u0645 \u0645\u062A\u0627\u0628\u0639\u0629 \u0627\u0644\u0639\u0645\u0644\u0627\u0621", /*#__PURE__*/React.createElement("br", null), "SHARJAH\u2013UAE \xB7 ", /*#__PURE__*/React.createElement("span", {
+  }, "CRM 18.12 R4"), " \u0646\u0638\u0627\u0645 \u0645\u062A\u0627\u0628\u0639\u0629 \u0627\u0644\u0639\u0645\u0644\u0627\u0621", /*#__PURE__*/React.createElement("br", null), "SHARJAH\u2013UAE \xB7 ", /*#__PURE__*/React.createElement("span", {
     className: "num"
   }, "+971 56 816 6402"))), /*#__PURE__*/React.createElement("div", {
     className: "main"
