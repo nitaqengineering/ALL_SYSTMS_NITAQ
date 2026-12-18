@@ -668,7 +668,7 @@ const EdArea=({v,on,cls='',ph='',k})=>{
   const grow=el=>{ if(el){ el.style.height='auto'; el.style.height=el.scrollHeight+'px'; } };
   return <textarea key={k} ref={grow} rows={1} className={'ed area '+cls} defaultValue={v||''} placeholder={ph} title={v||''}
     onClick={e=>e.stopPropagation()}
-    onInput={e=>grow(e.target)}
+    onFocus={e=>grow(e.target)} onInput={e=>grow(e.target)}
     onBlur={e=>{if(e.target.value!==(v||''))on(e.target.value)}}
     onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();e.target.blur()}}}/>;
 };
@@ -707,7 +707,7 @@ const ID_COLS=['name','phone','sk'];
 const recordNumberClass=(id,lead)=>['proj','sk'].includes(id)&&String(lead[id==='proj'?'projectNo':'sketchNo']??'').trim()?'record-id record-id-'+id:'';
 const DEFAULT_COLS=['name','proj','sk','grade','last','next','deliver','req','work','owner','eng','area','notes','act'];
 /* الأعمدة المثبّتة عند التمرير الأفقي — لازم تكون متجاورة في أول الجدول */
-const STK={name:158,proj:104,sk:74};
+const STK={name:180};
 
 /* فلتر متعدد الاختيار — قايمة بتفتح فيها checkboxes.
    sel = مصفوفة القيم المختارة، opts = [{v,l}] القيمة والعنوان. */
@@ -718,12 +718,13 @@ function MultiFilter({label,sel,setSel,opts}){
   const tog=v=>setSel(on(v)?arr.filter(x=>x!==v):[...arr,v]);
   const n=arr.length;
   const cap=n===0?label:(n===1?(opts.find(o=>o.v===arr[0])||{}).l||label:label+' · '+n);
-  return <span className="pop">
-    <button className={'btn ghost sm mfbtn'+(n?' mfon':'')} onClick={()=>setO(!o)}>{cap} ▾</button>
+  return <span className="pop" onKeyDown={e=>{if(o&&e.key==='Escape'){e.stopPropagation();setO(false);e.currentTarget.querySelector('button').focus()}}}>
+    <button className={'btn ghost sm mfbtn'+(n?' mfon':'')} aria-expanded={o} onClick={()=>setO(!o)}>{cap} ▾</button>
     {o&&<>
       <div className="backdrop" onClick={()=>setO(false)}/>
       <div className="panel">
         <div className="hd">
+          <button className="btn sm gold" onClick={()=>setO(false)}>تم</button>
           <button className="btn sm ghost" onClick={()=>setSel(opts.map(x=>x.v))}>الكل</button>
           <button className="btn sm ghost" onClick={()=>setSel([])}>مسح</button>
         </div>
@@ -740,15 +741,16 @@ function ColPicker({vis,setVis}){
   const [o,setO]=useState(false);
   const on=id=>vis.includes(id);
   const tog=id=>setVis(on(id)?vis.filter(x=>x!==id):[...vis,id]);
-  const free=orderedColumns(vis).filter(c=>!c.fixed&&STK[c.id]===undefined).map(c=>c.id);
+  const free=orderedColumns(vis).filter(c=>!c.fixed&&!['proj','sk'].includes(c.id)&&STK[c.id]===undefined).map(c=>c.id);
   const move=(id,step)=>{const list=free.slice(),i=list.indexOf(id);list.splice(i,1);list.splice(i+step,0,id);setVis([...vis.filter(k=>!free.includes(k)),...list])};
   const hidden=COLS.filter(c=>!c.fixed&&!on(c.id)).length;
-  return <span className="pop">
-    <button className="btn ghost sm" onClick={()=>setO(!o)}>الأعمدة{hidden>0?' · مخفي '+hidden:''}</button>
+  return <span className="pop" onKeyDown={e=>{if(o&&e.key==='Escape'){e.stopPropagation();setO(false);e.currentTarget.querySelector('button').focus()}}}>
+    <button className="btn ghost sm" aria-expanded={o} onClick={()=>setO(!o)}>الأعمدة{hidden>0?' · مخفي '+hidden:''}</button>
     {o&&<>
       <div className="backdrop" onClick={()=>setO(false)}/>
       <div className="panel">
         <div className="hd">
+          <button className="btn sm gold" onClick={()=>setO(false)}>تم</button>
           <button className="btn sm ghost" onClick={()=>setVis(COLS.map(c=>c.id))}>إظهار الكل</button>
           <button className="btn sm ghost" onClick={()=>setVis(DEFAULT_COLS)}>الافتراضي</button>
         </div>
@@ -763,6 +765,7 @@ function ColPicker({vis,setVis}){
 }
 
 function Records({field,batch,db,me,open,add,logCall,patchLead,patchClient,cols,setCols,onPrint,toast,recF,setRecF,archived,done}){
+  const [filterOpen,toggleFilters]=useState(false);
   const viewKey='nitaq.crm.filters.v1.'+me.id+'.'+(archived?'archive':'live')
   const [views,setViews]=useState(()=>{try{const a=JSON.parse(localStorage.getItem(viewKey)||'[]');return Array.isArray(a)?a.filter(v=>v&&typeof v.name==='string'&&Array.isArray(v.cols)&&v.cols.length&&v.cols.every(c=>typeof c==='string')&&v.f&&[25,50,100,1000000].includes(Number(v.f.per))&&typeof v.f.sort==='string'):[]}catch{return []}})
   const [chosen,choose]=useState('')
@@ -777,7 +780,7 @@ function Records({field,batch,db,me,open,add,logCall,patchLead,patchClient,cols,
   /* القيم بقت مصفوفات (اختيار متعدد). أي قيمة قديمة متخزّنة كنص بتتحوّل لمصفوفة. */
   const A=v=>Array.isArray(v)?v:(v?[v]:[]);
   const {q,sort,page,per}=recF;
-  const fg=A(recF.fg),fo=A(recF.fo),fe=A(recF.fe),fr=A(recF.fr),ff=A(recF.ff),ft=A(recF.ft),fw=A(recF.fw);
+  const fg=A(recF.fg),fo=A(recF.fo),fe=A(recF.fe),fr=A(recF.fr),ff=A(recF.ff),ft=A(recF.ft),fw=archived?[]:A(recF.fw);
   const setQ=v=>setRecF(s=>({...s,q:v}));
   const setFg=v=>setRecF(s=>({...s,fg:v}));
   const setFo=v=>setRecF(s=>({...s,fo:v}));
@@ -969,9 +972,33 @@ function Records({field,batch,db,me,open,add,logCall,patchLead,patchClient,cols,
     }
   };
 
-  return <div className="wrap">
-    <div className="filt">
-      <input className="in" style={{minWidth:175,flex:'1 1 175px'}} placeholder="بحث بالاسم / التليفون / رقم / ملاحظة…" value={q} onChange={e=>setQ(e.target.value)}/>
+  const dimensions=[['ft',ft,'النوع'],['fg',fg,'الجدية'],['fr',fr,'المطلوب'],['fo',fo,'المسؤول'],['fe',fe,'المهندس'],['ff',ff,'المتابعة'],['fw',fw,'الحالة']];
+  const activeCount=dimensions.reduce((n,[,v])=>n+v.length,0);
+  return <div className="wrap register">
+    <section className="crmStats" aria-label="ملخص النتائج المعروضة">
+     {[[archived?'المؤرشف':'السجلات',rows.length],['اسكتشات',rows.filter(r=>recType(r.l)==='اسكتش').length],['مشاريع',rows.filter(r=>recType(r.l)==='مشروع').length],...(archived?[]:[['متابعة اليوم',rows.filter(r=>r.f.k==='today').length],['متابعة متأخرة',rows.filter(r=>r.f.k==='late').length]])].map(([title,value])=><div key={title}><span>{title}</span><strong>{value}</strong></div>)}
+    </section>
+    <div className="filt registerBar">
+      <input aria-label="بحث في السجلات" type="search" className="in" style={{minWidth:175,flex:'1 1 175px'}} placeholder="بحث بالاسم / التليفون / رقم / ملاحظة…" value={q} onChange={e=>setQ(e.target.value)}/>
+      <button className="btn gold sm" aria-expanded={filterOpen} aria-controls="registerFilters" onClick={()=>toggleFilters(!filterOpen)}>الفلاتر {activeCount||''}</button>
+      <select className="in" aria-label="ترتيب السجلات" value={sort} onChange={e=>setSort(e.target.value)}>
+        <option value="follow">ترتيب: الأكثر تأخيراً</option><option value="stale">ترتيب: الأكثر ركوداً</option>
+        <option value="num">ترتيب: رقم الاسكتش</option><option value="name">ترتيب: الاسم</option></select>
+      <select className="in" aria-label="العروض المحفوظة" value={chosen} onChange={e=>{const v=views.find(x=>x.name===e.target.value);choose(e.target.value);if(v){layout(!!v.cards);setRecF({...v.f,q:'',page:1});setCols(v.cols)}}}>
+        <option value="">عروضي على الجهاز</option>{views.map(v=><option value={v.name} key={v.name}>{v.name}</option>)}</select>
+      <button className="btn ghost sm" onClick={saveView}>حفظ الفلاتر والأعمدة</button>
+      {chosen&&<button className="btn ghost sm" onClick={()=>{if(confirm('حذف العرض؟')&&storeViews(views.filter(v=>v.name!==chosen)))choose('')}}>حذف العرض</button>}
+      <div className="switchView" role="group" aria-label="طريقة العرض">
+        <button className="btn sm" title="عرض الجدول" aria-pressed={!cards} onClick={()=>layout(false)}>جدول</button>
+        <button className="btn sm" title="عرض الكروت" aria-pressed={cards} onClick={()=>layout(true)}>كروت</button>
+      </div>
+      <ColPicker vis={cols} setVis={setCols}/>
+      <button className="btn ghost sm" onClick={()=>onPrint({rows,colIds:cols,label:filterLabel})}>🖨 طباعة</button>
+      {(Object.values(extra).some(x=>x.length)||q||fg.length||fo.length||fe.length||fr.length||ff.length||ft.length||fw.length>0)&&<button className="btn sm ghost" onClick={()=>{setExtra();setQ('');setFg([]);setFo([]);setFe([]);setFr([]);setFf([]);setFt([]);setFw([])}}>مسح الفلاتر</button>}
+      <span className="grow"/><span className="hint">{rows.length} سجل</span>
+      {!archived&&<button className="btn gold" onClick={add}>+ سجل جديد</button>}
+    </div>
+    <div id="registerFilters" hidden={!filterOpen}><div className="filt">
       <MultiFilter label="النوع" sel={ft} setSel={setFt} opts={[{v:'اسكتش',l:'اسكتش'},{v:'مشروع',l:'مشروع'}]}/>
       <MultiFilter label="كل الدرجات" sel={fg} setSel={setFg} opts={GRADES.map(x=>({v:x.id,l:x.l}))}/>
       <MultiFilter label="المطلوب" sel={fr} setSel={setFr} opts={REQUIRED.map(r=>({v:r,l:dsp(r)}))}/>
@@ -979,27 +1006,17 @@ function Records({field,batch,db,me,open,add,logCall,patchLead,patchClient,cols,
       <MultiFilter label="المهندس" sel={fe} setSel={setFe} opts={uOpts(db).map(o=>({v:o.id,l:o.l}))}/>
       <MultiFilter label="المتابعة" sel={ff} setSel={setFf} opts={[{v:'late',l:'متأخر'},{v:'today',l:'اليوم'},{v:'next',l:'قادم'},{v:'none',l:'بدون موعد'}]}/>
       {!archived&&<MultiFilter label="كل الحالات" sel={fw} setSel={setFw} opts={WORKST.map(w=>({v:w,l:w}))}/>}
-      <select className="in" value={sort} onChange={e=>setSort(e.target.value)}>
-        <option value="follow">ترتيب: الأكثر تأخيراً</option><option value="stale">ترتيب: الأكثر ركوداً</option>
-        <option value="num">ترتيب: رقم الاسكتش</option><option value="name">ترتيب: الاسم</option></select>
-      <select className="in" aria-label="العروض المحفوظة" value={chosen} onChange={e=>{const v=views.find(x=>x.name===e.target.value);choose(e.target.value);if(v){layout(!!v.cards);setRecF({...v.f,q:'',page:1});setCols(v.cols)}}}>
-        <option value="">عروضي على الجهاز</option>{views.map(v=><option value={v.name} key={v.name}>{v.name}</option>)}</select>
-      <button className="btn ghost sm" onClick={saveView}>حفظ الفلاتر والأعمدة</button>
-      {chosen&&<button className="btn ghost sm" onClick={()=>{if(confirm('حذف العرض؟')&&storeViews(views.filter(v=>v.name!==chosen)))choose('')}}>حذف العرض</button>}
-      <button className="btn sm ghost" aria-pressed={cards} onClick={()=>layout(!cards)}>{cards?'عرض الجدول':'عرض الكروت'}</button>
-      <ColPicker vis={cols} setVis={setCols}/>
-      <button className="btn ghost sm" onClick={()=>onPrint({rows,colIds:cols,label:filterLabel})}>🖨 طباعة</button>
-      {(Object.values(extra).some(x=>x.length)||q||fg.length||fo.length||fe.length||fr.length||ff.length||ft.length||fw.length>0)&&<button className="btn sm ghost" onClick={()=>{setExtra();setQ('');setFg([]);setFo([]);setFe([]);setFr([]);setFf([]);setFt([]);setFw([])}}>مسح الفلاتر</button>}
-      <span className="grow"/><span className="hint">{rows.length} سجل</span>
-      {!archived&&<button className="btn gold" onClick={add}>+ سجل جديد</button>}
-    </div>
-    <div className="hint" style={{marginBottom:10}}>
+    </div></div>
+    {activeCount>0&&<div className="filterChips">{dimensions.map(([key,values,title])=>values.length?<button className="btn ghost sm" key={key} onClick={()=>setRecF(old=>({...old,[key]:[],page:1}))}>{title} · {values.length} ×</button>:null)}</div>}
+    <details className="regHelp"><summary>دليل السجل</summary>
       {archived
         ?<>السجلات دي حالتها <b>Done</b> فاتنقلت هنا تلقائياً من «سجل العملاء». غيّر «الحالة» لأي قيمة تانية من عمودها عشان السجل يرجع تاني لسجل العملاء العادي.</>
         :<>عدّل أي خانة من مكانها — بتتحفظ لوحدها. المنطقة والمصدر بيتغيّروا على العميل وكل اسكتشاته.
       <b>الاسم · رقم التليفون · اسكتش</b> بيتعدّلوا من <b>داخل الملف</b> بس — اضغط على اسم العميل يفتحلك.
       رقم المشروع بيتكتب يدوياً من الـERP — وأول ما تكتبه الجدية بتبقى «مشروع». والنظام بيرفض أي رقم مستخدم في سجل تاني.
       السجل اللي حالته Done بيتنقل تلقائياً لـ«الأرشيف».</>}
+    </details>
+    <div className="hint">
       {locked>0&&<> <b>{locked}</b> سجل معروض للقراءة بس — انت مش مسؤول ولا مهندس فيه.</>}
     </div>
     {orphan>0&&me.role==='owner'&&<div className="warn" style={{marginBottom:12}}>
@@ -1016,7 +1033,7 @@ function Records({field,batch,db,me,open,add,logCall,patchLead,patchClient,cols,
       <thead><tr>{vis.map(c=><th key={c.id} {...stkProps(c.id)}>{c.l}</th>)}</tr></thead>
       <tbody>{pageRows.map(r=>(
         <tr key={r.l.id} className={r.dl.k==='late'?'late':r.dl.k==='today'?'today':''}>
-          {vis.map(c=><td key={c.id} {...stkProps(c.id)}>{['proj','sk'].includes(c.id)?<span className={recordNumberClass(c.id,r.l)}>{cell(c.id,r)}</span>:cell(c.id,r)}</td>)}
+          {vis.map(c=><td key={c.id} data-col={c.id} {...stkProps(c.id)}>{['proj','sk'].includes(c.id)?<span className={recordNumberClass(c.id,r.l)}>{cell(c.id,r)}</span>:cell(c.id,r)}</td>)}
         </tr>))}</tbody>
     </table>{rows.length===0&&<div className="empty">{archived?'مفيش سجلات في الأرشيف.':'مفيش سجلات مطابقة.'}</div>}</div>}
 

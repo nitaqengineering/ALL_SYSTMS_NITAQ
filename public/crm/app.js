@@ -2423,6 +2423,7 @@ const EdArea = ({
     placeholder: ph,
     title: v || '',
     onClick: e => e.stopPropagation(),
+    onFocus: e => grow(e.target),
     onInput: e => grow(e.target),
     onBlur: e => {
       if (e.target.value !== (v || '')) on(e.target.value);
@@ -2528,9 +2529,7 @@ const recordNumberClass = (id, lead) => ['proj', 'sk'].includes(id) && String(le
 const DEFAULT_COLS = ['name', 'proj', 'sk', 'grade', 'last', 'next', 'deliver', 'req', 'work', 'owner', 'eng', 'area', 'notes', 'act'];
 /* الأعمدة المثبّتة عند التمرير الأفقي — لازم تكون متجاورة في أول الجدول */
 const STK = {
-  name: 158,
-  proj: 104,
-  sk: 74
+  name: 180
 };
 
 /* فلتر متعدد الاختيار — قايمة بتفتح فيها checkboxes.
@@ -2548,9 +2547,17 @@ function MultiFilter({
   const n = arr.length;
   const cap = n === 0 ? label : n === 1 ? (opts.find(o => o.v === arr[0]) || {}).l || label : label + ' · ' + n;
   return /*#__PURE__*/React.createElement("span", {
-    className: "pop"
+    className: "pop",
+    onKeyDown: e => {
+      if (o && e.key === 'Escape') {
+        e.stopPropagation();
+        setO(false);
+        e.currentTarget.querySelector('button').focus();
+      }
+    }
   }, /*#__PURE__*/React.createElement("button", {
     className: 'btn ghost sm mfbtn' + (n ? ' mfon' : ''),
+    "aria-expanded": o,
     onClick: () => setO(!o)
   }, cap, " \u25BE"), o && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     className: "backdrop",
@@ -2560,6 +2567,9 @@ function MultiFilter({
   }, /*#__PURE__*/React.createElement("div", {
     className: "hd"
   }, /*#__PURE__*/React.createElement("button", {
+    className: "btn sm gold",
+    onClick: () => setO(false)
+  }, "\u062A\u0645"), /*#__PURE__*/React.createElement("button", {
     className: "btn sm ghost",
     onClick: () => setSel(opts.map(x => x.v))
   }, "\u0627\u0644\u0643\u0644"), /*#__PURE__*/React.createElement("button", {
@@ -2580,7 +2590,7 @@ function ColPicker({
   const [o, setO] = useState(false);
   const on = id => vis.includes(id);
   const tog = id => setVis(on(id) ? vis.filter(x => x !== id) : [...vis, id]);
-  const free = orderedColumns(vis).filter(c => !c.fixed && STK[c.id] === undefined).map(c => c.id);
+  const free = orderedColumns(vis).filter(c => !c.fixed && !['proj', 'sk'].includes(c.id) && STK[c.id] === undefined).map(c => c.id);
   const move = (id, step) => {
     const list = free.slice(),
       i = list.indexOf(id);
@@ -2590,9 +2600,17 @@ function ColPicker({
   };
   const hidden = COLS.filter(c => !c.fixed && !on(c.id)).length;
   return /*#__PURE__*/React.createElement("span", {
-    className: "pop"
+    className: "pop",
+    onKeyDown: e => {
+      if (o && e.key === 'Escape') {
+        e.stopPropagation();
+        setO(false);
+        e.currentTarget.querySelector('button').focus();
+      }
+    }
   }, /*#__PURE__*/React.createElement("button", {
     className: "btn ghost sm",
+    "aria-expanded": o,
     onClick: () => setO(!o)
   }, "\u0627\u0644\u0623\u0639\u0645\u062F\u0629", hidden > 0 ? ' · مخفي ' + hidden : ''), o && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     className: "backdrop",
@@ -2602,6 +2620,9 @@ function ColPicker({
   }, /*#__PURE__*/React.createElement("div", {
     className: "hd"
   }, /*#__PURE__*/React.createElement("button", {
+    className: "btn sm gold",
+    onClick: () => setO(false)
+  }, "\u062A\u0645"), /*#__PURE__*/React.createElement("button", {
     className: "btn sm ghost",
     onClick: () => setVis(COLS.map(c => c.id))
   }, "\u0625\u0638\u0647\u0627\u0631 \u0627\u0644\u0643\u0644"), /*#__PURE__*/React.createElement("button", {
@@ -2646,6 +2667,7 @@ function Records({
   archived,
   done
 }) {
+  const [filterOpen, toggleFilters] = useState(false);
   const viewKey = 'nitaq.crm.filters.v1.' + me.id + '.' + (archived ? 'archive' : 'live');
   const [views, setViews] = useState(() => {
     try {
@@ -2696,7 +2718,7 @@ function Records({
     fr = A(recF.fr),
     ff = A(recF.ff),
     ft = A(recF.ft),
-    fw = A(recF.fw);
+    fw = archived ? [] : A(recF.fw);
   const setQ = v => setRecF(s => ({
     ...s,
     q: v
@@ -3176,11 +3198,20 @@ function Records({
         return null;
     }
   };
+  const dimensions = [['ft', ft, 'النوع'], ['fg', fg, 'الجدية'], ['fr', fr, 'المطلوب'], ['fo', fo, 'المسؤول'], ['fe', fe, 'المهندس'], ['ff', ff, 'المتابعة'], ['fw', fw, 'الحالة']];
+  const activeCount = dimensions.reduce((n, [, v]) => n + v.length, 0);
   return /*#__PURE__*/React.createElement("div", {
-    className: "wrap"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "filt"
+    className: "wrap register"
+  }, /*#__PURE__*/React.createElement("section", {
+    className: "crmStats",
+    "aria-label": "\u0645\u0644\u062E\u0635 \u0627\u0644\u0646\u062A\u0627\u0626\u062C \u0627\u0644\u0645\u0639\u0631\u0648\u0636\u0629"
+  }, [[archived ? 'المؤرشف' : 'السجلات', rows.length], ['اسكتشات', rows.filter(r => recType(r.l) === 'اسكتش').length], ['مشاريع', rows.filter(r => recType(r.l) === 'مشروع').length], ...(archived ? [] : [['متابعة اليوم', rows.filter(r => r.f.k === 'today').length], ['متابعة متأخرة', rows.filter(r => r.f.k === 'late').length]])].map(([title, value]) => /*#__PURE__*/React.createElement("div", {
+    key: title
+  }, /*#__PURE__*/React.createElement("span", null, title), /*#__PURE__*/React.createElement("strong", null, value)))), /*#__PURE__*/React.createElement("div", {
+    className: "filt registerBar"
   }, /*#__PURE__*/React.createElement("input", {
+    "aria-label": "\u0628\u062D\u062B \u0641\u064A \u0627\u0644\u0633\u062C\u0644\u0627\u062A",
+    type: "search",
     className: "in",
     style: {
       minWidth: 175,
@@ -3189,7 +3220,104 @@ function Records({
     placeholder: "\u0628\u062D\u062B \u0628\u0627\u0644\u0627\u0633\u0645 / \u0627\u0644\u062A\u0644\u064A\u0641\u0648\u0646 / \u0631\u0642\u0645 / \u0645\u0644\u0627\u062D\u0638\u0629\u2026",
     value: q,
     onChange: e => setQ(e.target.value)
-  }), /*#__PURE__*/React.createElement(MultiFilter, {
+  }), /*#__PURE__*/React.createElement("button", {
+    className: "btn gold sm",
+    "aria-expanded": filterOpen,
+    "aria-controls": "registerFilters",
+    onClick: () => toggleFilters(!filterOpen)
+  }, "\u0627\u0644\u0641\u0644\u0627\u062A\u0631 ", activeCount || ''), /*#__PURE__*/React.createElement("select", {
+    className: "in",
+    "aria-label": "\u062A\u0631\u062A\u064A\u0628 \u0627\u0644\u0633\u062C\u0644\u0627\u062A",
+    value: sort,
+    onChange: e => setSort(e.target.value)
+  }, /*#__PURE__*/React.createElement("option", {
+    value: "follow"
+  }, "\u062A\u0631\u062A\u064A\u0628: \u0627\u0644\u0623\u0643\u062B\u0631 \u062A\u0623\u062E\u064A\u0631\u0627\u064B"), /*#__PURE__*/React.createElement("option", {
+    value: "stale"
+  }, "\u062A\u0631\u062A\u064A\u0628: \u0627\u0644\u0623\u0643\u062B\u0631 \u0631\u0643\u0648\u062F\u0627\u064B"), /*#__PURE__*/React.createElement("option", {
+    value: "num"
+  }, "\u062A\u0631\u062A\u064A\u0628: \u0631\u0642\u0645 \u0627\u0644\u0627\u0633\u0643\u062A\u0634"), /*#__PURE__*/React.createElement("option", {
+    value: "name"
+  }, "\u062A\u0631\u062A\u064A\u0628: \u0627\u0644\u0627\u0633\u0645")), /*#__PURE__*/React.createElement("select", {
+    className: "in",
+    "aria-label": "\u0627\u0644\u0639\u0631\u0648\u0636 \u0627\u0644\u0645\u062D\u0641\u0648\u0638\u0629",
+    value: chosen,
+    onChange: e => {
+      const v = views.find(x => x.name === e.target.value);
+      choose(e.target.value);
+      if (v) {
+        layout(!!v.cards);
+        setRecF({
+          ...v.f,
+          q: '',
+          page: 1
+        });
+        setCols(v.cols);
+      }
+    }
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "\u0639\u0631\u0648\u0636\u064A \u0639\u0644\u0649 \u0627\u0644\u062C\u0647\u0627\u0632"), views.map(v => /*#__PURE__*/React.createElement("option", {
+    value: v.name,
+    key: v.name
+  }, v.name))), /*#__PURE__*/React.createElement("button", {
+    className: "btn ghost sm",
+    onClick: saveView
+  }, "\u062D\u0641\u0638 \u0627\u0644\u0641\u0644\u0627\u062A\u0631 \u0648\u0627\u0644\u0623\u0639\u0645\u062F\u0629"), chosen && /*#__PURE__*/React.createElement("button", {
+    className: "btn ghost sm",
+    onClick: () => {
+      if (confirm('حذف العرض؟') && storeViews(views.filter(v => v.name !== chosen))) choose('');
+    }
+  }, "\u062D\u0630\u0641 \u0627\u0644\u0639\u0631\u0636"), /*#__PURE__*/React.createElement("div", {
+    className: "switchView",
+    role: "group",
+    "aria-label": "\u0637\u0631\u064A\u0642\u0629 \u0627\u0644\u0639\u0631\u0636"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "btn sm",
+    title: "\u0639\u0631\u0636 \u0627\u0644\u062C\u062F\u0648\u0644",
+    "aria-pressed": !cards,
+    onClick: () => layout(false)
+  }, "\u062C\u062F\u0648\u0644"), /*#__PURE__*/React.createElement("button", {
+    className: "btn sm",
+    title: "\u0639\u0631\u0636 \u0627\u0644\u0643\u0631\u0648\u062A",
+    "aria-pressed": cards,
+    onClick: () => layout(true)
+  }, "\u0643\u0631\u0648\u062A")), /*#__PURE__*/React.createElement(ColPicker, {
+    vis: cols,
+    setVis: setCols
+  }), /*#__PURE__*/React.createElement("button", {
+    className: "btn ghost sm",
+    onClick: () => onPrint({
+      rows,
+      colIds: cols,
+      label: filterLabel
+    })
+  }, "\uD83D\uDDA8 \u0637\u0628\u0627\u0639\u0629"), (Object.values(extra).some(x => x.length) || q || fg.length || fo.length || fe.length || fr.length || ff.length || ft.length || fw.length > 0) && /*#__PURE__*/React.createElement("button", {
+    className: "btn sm ghost",
+    onClick: () => {
+      setExtra();
+      setQ('');
+      setFg([]);
+      setFo([]);
+      setFe([]);
+      setFr([]);
+      setFf([]);
+      setFt([]);
+      setFw([]);
+    }
+  }, "\u0645\u0633\u062D \u0627\u0644\u0641\u0644\u0627\u062A\u0631"), /*#__PURE__*/React.createElement("span", {
+    className: "grow"
+  }), /*#__PURE__*/React.createElement("span", {
+    className: "hint"
+  }, rows.length, " \u0633\u062C\u0644"), !archived && /*#__PURE__*/React.createElement("button", {
+    className: "btn gold",
+    onClick: add
+  }, "+ \u0633\u062C\u0644 \u062C\u062F\u064A\u062F")), /*#__PURE__*/React.createElement("div", {
+    id: "registerFilters",
+    hidden: !filterOpen
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "filt"
+  }, /*#__PURE__*/React.createElement(MultiFilter, {
     label: "\u0627\u0644\u0646\u0648\u0639",
     sel: ft,
     setSel: setFt,
@@ -3257,88 +3385,21 @@ function Records({
       v: w,
       l: w
     }))
-  }), /*#__PURE__*/React.createElement("select", {
-    className: "in",
-    value: sort,
-    onChange: e => setSort(e.target.value)
-  }, /*#__PURE__*/React.createElement("option", {
-    value: "follow"
-  }, "\u062A\u0631\u062A\u064A\u0628: \u0627\u0644\u0623\u0643\u062B\u0631 \u062A\u0623\u062E\u064A\u0631\u0627\u064B"), /*#__PURE__*/React.createElement("option", {
-    value: "stale"
-  }, "\u062A\u0631\u062A\u064A\u0628: \u0627\u0644\u0623\u0643\u062B\u0631 \u0631\u0643\u0648\u062F\u0627\u064B"), /*#__PURE__*/React.createElement("option", {
-    value: "num"
-  }, "\u062A\u0631\u062A\u064A\u0628: \u0631\u0642\u0645 \u0627\u0644\u0627\u0633\u0643\u062A\u0634"), /*#__PURE__*/React.createElement("option", {
-    value: "name"
-  }, "\u062A\u0631\u062A\u064A\u0628: \u0627\u0644\u0627\u0633\u0645")), /*#__PURE__*/React.createElement("select", {
-    className: "in",
-    "aria-label": "\u0627\u0644\u0639\u0631\u0648\u0636 \u0627\u0644\u0645\u062D\u0641\u0648\u0638\u0629",
-    value: chosen,
-    onChange: e => {
-      const v = views.find(x => x.name === e.target.value);
-      choose(e.target.value);
-      if (v) {
-        layout(!!v.cards);
-        setRecF({
-          ...v.f,
-          q: '',
-          page: 1
-        });
-        setCols(v.cols);
-      }
-    }
-  }, /*#__PURE__*/React.createElement("option", {
-    value: ""
-  }, "\u0639\u0631\u0648\u0636\u064A \u0639\u0644\u0649 \u0627\u0644\u062C\u0647\u0627\u0632"), views.map(v => /*#__PURE__*/React.createElement("option", {
-    value: v.name,
-    key: v.name
-  }, v.name))), /*#__PURE__*/React.createElement("button", {
+  }))), activeCount > 0 && /*#__PURE__*/React.createElement("div", {
+    className: "filterChips"
+  }, dimensions.map(([key, values, title]) => values.length ? /*#__PURE__*/React.createElement("button", {
     className: "btn ghost sm",
-    onClick: saveView
-  }, "\u062D\u0641\u0638 \u0627\u0644\u0641\u0644\u0627\u062A\u0631 \u0648\u0627\u0644\u0623\u0639\u0645\u062F\u0629"), chosen && /*#__PURE__*/React.createElement("button", {
-    className: "btn ghost sm",
-    onClick: () => {
-      if (confirm('حذف العرض؟') && storeViews(views.filter(v => v.name !== chosen))) choose('');
-    }
-  }, "\u062D\u0630\u0641 \u0627\u0644\u0639\u0631\u0636"), /*#__PURE__*/React.createElement("button", {
-    className: "btn sm ghost",
-    "aria-pressed": cards,
-    onClick: () => layout(!cards)
-  }, cards ? 'عرض الجدول' : 'عرض الكروت'), /*#__PURE__*/React.createElement(ColPicker, {
-    vis: cols,
-    setVis: setCols
-  }), /*#__PURE__*/React.createElement("button", {
-    className: "btn ghost sm",
-    onClick: () => onPrint({
-      rows,
-      colIds: cols,
-      label: filterLabel
-    })
-  }, "\uD83D\uDDA8 \u0637\u0628\u0627\u0639\u0629"), (Object.values(extra).some(x => x.length) || q || fg.length || fo.length || fe.length || fr.length || ff.length || ft.length || fw.length > 0) && /*#__PURE__*/React.createElement("button", {
-    className: "btn sm ghost",
-    onClick: () => {
-      setExtra();
-      setQ('');
-      setFg([]);
-      setFo([]);
-      setFe([]);
-      setFr([]);
-      setFf([]);
-      setFt([]);
-      setFw([]);
-    }
-  }, "\u0645\u0633\u062D \u0627\u0644\u0641\u0644\u0627\u062A\u0631"), /*#__PURE__*/React.createElement("span", {
-    className: "grow"
-  }), /*#__PURE__*/React.createElement("span", {
+    key: key,
+    onClick: () => setRecF(old => ({
+      ...old,
+      [key]: [],
+      page: 1
+    }))
+  }, title, " \xB7 ", values.length, " \xD7") : null)), /*#__PURE__*/React.createElement("details", {
+    className: "regHelp"
+  }, /*#__PURE__*/React.createElement("summary", null, "\u062F\u0644\u064A\u0644 \u0627\u0644\u0633\u062C\u0644"), archived ? /*#__PURE__*/React.createElement(React.Fragment, null, "\u0627\u0644\u0633\u062C\u0644\u0627\u062A \u062F\u064A \u062D\u0627\u0644\u062A\u0647\u0627 ", /*#__PURE__*/React.createElement("b", null, "Done"), " \u0641\u0627\u062A\u0646\u0642\u0644\u062A \u0647\u0646\u0627 \u062A\u0644\u0642\u0627\u0626\u064A\u0627\u064B \u0645\u0646 \xAB\u0633\u062C\u0644 \u0627\u0644\u0639\u0645\u0644\u0627\u0621\xBB. \u063A\u064A\u0651\u0631 \xAB\u0627\u0644\u062D\u0627\u0644\u0629\xBB \u0644\u0623\u064A \u0642\u064A\u0645\u0629 \u062A\u0627\u0646\u064A\u0629 \u0645\u0646 \u0639\u0645\u0648\u062F\u0647\u0627 \u0639\u0634\u0627\u0646 \u0627\u0644\u0633\u062C\u0644 \u064A\u0631\u062C\u0639 \u062A\u0627\u0646\u064A \u0644\u0633\u062C\u0644 \u0627\u0644\u0639\u0645\u0644\u0627\u0621 \u0627\u0644\u0639\u0627\u062F\u064A.") : /*#__PURE__*/React.createElement(React.Fragment, null, "\u0639\u062F\u0651\u0644 \u0623\u064A \u062E\u0627\u0646\u0629 \u0645\u0646 \u0645\u0643\u0627\u0646\u0647\u0627 \u2014 \u0628\u062A\u062A\u062D\u0641\u0638 \u0644\u0648\u062D\u062F\u0647\u0627. \u0627\u0644\u0645\u0646\u0637\u0642\u0629 \u0648\u0627\u0644\u0645\u0635\u062F\u0631 \u0628\u064A\u062A\u063A\u064A\u0651\u0631\u0648\u0627 \u0639\u0644\u0649 \u0627\u0644\u0639\u0645\u064A\u0644 \u0648\u0643\u0644 \u0627\u0633\u0643\u062A\u0634\u0627\u062A\u0647.", /*#__PURE__*/React.createElement("b", null, "\u0627\u0644\u0627\u0633\u0645 \xB7 \u0631\u0642\u0645 \u0627\u0644\u062A\u0644\u064A\u0641\u0648\u0646 \xB7 \u0627\u0633\u0643\u062A\u0634"), " \u0628\u064A\u062A\u0639\u062F\u0651\u0644\u0648\u0627 \u0645\u0646 ", /*#__PURE__*/React.createElement("b", null, "\u062F\u0627\u062E\u0644 \u0627\u0644\u0645\u0644\u0641"), " \u0628\u0633 \u2014 \u0627\u0636\u063A\u0637 \u0639\u0644\u0649 \u0627\u0633\u0645 \u0627\u0644\u0639\u0645\u064A\u0644 \u064A\u0641\u062A\u062D\u0644\u0643. \u0631\u0642\u0645 \u0627\u0644\u0645\u0634\u0631\u0648\u0639 \u0628\u064A\u062A\u0643\u062A\u0628 \u064A\u062F\u0648\u064A\u0627\u064B \u0645\u0646 \u0627\u0644\u0640ERP \u2014 \u0648\u0623\u0648\u0644 \u0645\u0627 \u062A\u0643\u062A\u0628\u0647 \u0627\u0644\u062C\u062F\u064A\u0629 \u0628\u062A\u0628\u0642\u0649 \xAB\u0645\u0634\u0631\u0648\u0639\xBB. \u0648\u0627\u0644\u0646\u0638\u0627\u0645 \u0628\u064A\u0631\u0641\u0636 \u0623\u064A \u0631\u0642\u0645 \u0645\u0633\u062A\u062E\u062F\u0645 \u0641\u064A \u0633\u062C\u0644 \u062A\u0627\u0646\u064A. \u0627\u0644\u0633\u062C\u0644 \u0627\u0644\u0644\u064A \u062D\u0627\u0644\u062A\u0647 Done \u0628\u064A\u062A\u0646\u0642\u0644 \u062A\u0644\u0642\u0627\u0626\u064A\u0627\u064B \u0644\u0640\xAB\u0627\u0644\u0623\u0631\u0634\u064A\u0641\xBB.")), /*#__PURE__*/React.createElement("div", {
     className: "hint"
-  }, rows.length, " \u0633\u062C\u0644"), !archived && /*#__PURE__*/React.createElement("button", {
-    className: "btn gold",
-    onClick: add
-  }, "+ \u0633\u062C\u0644 \u062C\u062F\u064A\u062F")), /*#__PURE__*/React.createElement("div", {
-    className: "hint",
-    style: {
-      marginBottom: 10
-    }
-  }, archived ? /*#__PURE__*/React.createElement(React.Fragment, null, "\u0627\u0644\u0633\u062C\u0644\u0627\u062A \u062F\u064A \u062D\u0627\u0644\u062A\u0647\u0627 ", /*#__PURE__*/React.createElement("b", null, "Done"), " \u0641\u0627\u062A\u0646\u0642\u0644\u062A \u0647\u0646\u0627 \u062A\u0644\u0642\u0627\u0626\u064A\u0627\u064B \u0645\u0646 \xAB\u0633\u062C\u0644 \u0627\u0644\u0639\u0645\u0644\u0627\u0621\xBB. \u063A\u064A\u0651\u0631 \xAB\u0627\u0644\u062D\u0627\u0644\u0629\xBB \u0644\u0623\u064A \u0642\u064A\u0645\u0629 \u062A\u0627\u0646\u064A\u0629 \u0645\u0646 \u0639\u0645\u0648\u062F\u0647\u0627 \u0639\u0634\u0627\u0646 \u0627\u0644\u0633\u062C\u0644 \u064A\u0631\u062C\u0639 \u062A\u0627\u0646\u064A \u0644\u0633\u062C\u0644 \u0627\u0644\u0639\u0645\u0644\u0627\u0621 \u0627\u0644\u0639\u0627\u062F\u064A.") : /*#__PURE__*/React.createElement(React.Fragment, null, "\u0639\u062F\u0651\u0644 \u0623\u064A \u062E\u0627\u0646\u0629 \u0645\u0646 \u0645\u0643\u0627\u0646\u0647\u0627 \u2014 \u0628\u062A\u062A\u062D\u0641\u0638 \u0644\u0648\u062D\u062F\u0647\u0627. \u0627\u0644\u0645\u0646\u0637\u0642\u0629 \u0648\u0627\u0644\u0645\u0635\u062F\u0631 \u0628\u064A\u062A\u063A\u064A\u0651\u0631\u0648\u0627 \u0639\u0644\u0649 \u0627\u0644\u0639\u0645\u064A\u0644 \u0648\u0643\u0644 \u0627\u0633\u0643\u062A\u0634\u0627\u062A\u0647.", /*#__PURE__*/React.createElement("b", null, "\u0627\u0644\u0627\u0633\u0645 \xB7 \u0631\u0642\u0645 \u0627\u0644\u062A\u0644\u064A\u0641\u0648\u0646 \xB7 \u0627\u0633\u0643\u062A\u0634"), " \u0628\u064A\u062A\u0639\u062F\u0651\u0644\u0648\u0627 \u0645\u0646 ", /*#__PURE__*/React.createElement("b", null, "\u062F\u0627\u062E\u0644 \u0627\u0644\u0645\u0644\u0641"), " \u0628\u0633 \u2014 \u0627\u0636\u063A\u0637 \u0639\u0644\u0649 \u0627\u0633\u0645 \u0627\u0644\u0639\u0645\u064A\u0644 \u064A\u0641\u062A\u062D\u0644\u0643. \u0631\u0642\u0645 \u0627\u0644\u0645\u0634\u0631\u0648\u0639 \u0628\u064A\u062A\u0643\u062A\u0628 \u064A\u062F\u0648\u064A\u0627\u064B \u0645\u0646 \u0627\u0644\u0640ERP \u2014 \u0648\u0623\u0648\u0644 \u0645\u0627 \u062A\u0643\u062A\u0628\u0647 \u0627\u0644\u062C\u062F\u064A\u0629 \u0628\u062A\u0628\u0642\u0649 \xAB\u0645\u0634\u0631\u0648\u0639\xBB. \u0648\u0627\u0644\u0646\u0638\u0627\u0645 \u0628\u064A\u0631\u0641\u0636 \u0623\u064A \u0631\u0642\u0645 \u0645\u0633\u062A\u062E\u062F\u0645 \u0641\u064A \u0633\u062C\u0644 \u062A\u0627\u0646\u064A. \u0627\u0644\u0633\u062C\u0644 \u0627\u0644\u0644\u064A \u062D\u0627\u0644\u062A\u0647 Done \u0628\u064A\u062A\u0646\u0642\u0644 \u062A\u0644\u0642\u0627\u0626\u064A\u0627\u064B \u0644\u0640\xAB\u0627\u0644\u0623\u0631\u0634\u064A\u0641\xBB."), locked > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, " ", /*#__PURE__*/React.createElement("b", null, locked), " \u0633\u062C\u0644 \u0645\u0639\u0631\u0648\u0636 \u0644\u0644\u0642\u0631\u0627\u0621\u0629 \u0628\u0633 \u2014 \u0627\u0646\u062A \u0645\u0634 \u0645\u0633\u0624\u0648\u0644 \u0648\u0644\u0627 \u0645\u0647\u0646\u062F\u0633 \u0641\u064A\u0647.")), orphan > 0 && me.role === 'owner' && /*#__PURE__*/React.createElement("div", {
+  }, locked > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, " ", /*#__PURE__*/React.createElement("b", null, locked), " \u0633\u062C\u0644 \u0645\u0639\u0631\u0648\u0636 \u0644\u0644\u0642\u0631\u0627\u0621\u0629 \u0628\u0633 \u2014 \u0627\u0646\u062A \u0645\u0634 \u0645\u0633\u0624\u0648\u0644 \u0648\u0644\u0627 \u0645\u0647\u0646\u062F\u0633 \u0641\u064A\u0647.")), orphan > 0 && me.role === 'owner' && /*#__PURE__*/React.createElement("div", {
     className: "warn",
     style: {
       marginBottom: 12
@@ -3385,7 +3446,8 @@ function Records({
     key: r.l.id,
     className: r.dl.k === 'late' ? 'late' : r.dl.k === 'today' ? 'today' : ''
   }, vis.map(c => /*#__PURE__*/React.createElement("td", _extends({
-    key: c.id
+    key: c.id,
+    "data-col": c.id
   }, stkProps(c.id)), ['proj', 'sk'].includes(c.id) ? /*#__PURE__*/React.createElement("span", {
     className: recordNumberClass(c.id, r.l)
   }, cell(c.id, r)) : cell(c.id, r))))))), rows.length === 0 && /*#__PURE__*/React.createElement("div", {
@@ -6560,6 +6622,13 @@ function App() {
     return d && d.ui && d.ui.me || null;
   });
   const [view, setView] = useState('today');
+  useEffect(() => {
+    const a = document.querySelector('.nav a[aria-current="page"]');
+    if (a) {
+      const el = a.parentElement;
+      el.scrollLeft += a.getBoundingClientRect().left - el.getBoundingClientRect().left + (a.offsetWidth - el.clientWidth) / 2;
+    }
+  }, [view]);
   const [fieldId, setFieldId] = useState('');
   const timer = useCrmTimer(cloud.status === 'ready' ? cloud.sb : null);
   const [drawer, setDrawer] = useState(null),
@@ -7957,50 +8026,20 @@ function App() {
   }
   const badKeys = boot.current && boot.current.bad || [];
   const [t1, t2] = TITLES[view] || TITLES.today;
-  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("aside", {
-    className: "side"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "brand"
-  }, /*#__PURE__*/React.createElement("img", {
-    src: NITAQ_LOGO,
-    alt: "\u0646\u0637\u0627\u0642",
-    className: "blogo"
-  }), /*#__PURE__*/React.createElement("p", null, "\u0627\u0644\u0627\u0633\u062A\u0634\u0627\u0631\u0627\u062A \u0627\u0644\u0647\u0646\u062F\u0633\u064A\u0629 \xB7 \u0627\u0644\u0634\u0627\u0631\u0642\u0629")), /*#__PURE__*/React.createElement("nav", {
-    className: "nav"
-  }, nav.map((n, i) => n.g ? /*#__PURE__*/React.createElement("b", {
-    key: i
-  }, n.g) : /*#__PURE__*/React.createElement("a", {
-    href: '#' + n.id,
-    key: n.id,
-    className: view === n.id ? 'on' : '',
-    onClick: e => {
-      e.preventDefault();
-      setFieldId("");
-      setView(n.id);
-    }
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "ic"
-  }, n.ic), n.l, n.id === 'today' && late > 0 && /*#__PURE__*/React.createElement("span", {
-    className: "pill"
-  }, late), n.id === 'today' && !late && tod + deliv > 0 && /*#__PURE__*/React.createElement("span", {
-    className: "pill q"
-  }, tod + deliv), n.id === 'groups' && noGrp > 0 && /*#__PURE__*/React.createElement("span", {
-    className: "pill q"
-  }, noGrp), n.id === 'tasks' && myTasksDue > 0 && /*#__PURE__*/React.createElement("span", {
-    className: "pill"
-  }, myTasksDue)))), /*#__PURE__*/React.createElement("div", {
-    className: "sfoot"
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "vchip"
-  }, "CRM 18.12 R4"), " \u0646\u0638\u0627\u0645 \u0645\u062A\u0627\u0628\u0639\u0629 \u0627\u0644\u0639\u0645\u0644\u0627\u0621", /*#__PURE__*/React.createElement("br", null), "SHARJAH\u2013UAE \xB7 ", /*#__PURE__*/React.createElement("span", {
-    className: "num"
-  }, "+971 56 816 6402"))), /*#__PURE__*/React.createElement("div", {
-    className: "main"
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "main",
+    "data-screen": view
   }, /*#__PURE__*/React.createElement("header", {
     className: "top"
-  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h2", null, t1), /*#__PURE__*/React.createElement("div", {
-    className: "sub"
-  }, t2)), /*#__PURE__*/React.createElement("span", {
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "crmTitle"
+  }, /*#__PURE__*/React.createElement("strong", {
+    dir: "ltr"
+  }, "NITAQ"), /*#__PURE__*/React.createElement("h2", null, t1), /*#__PURE__*/React.createElement("span", {
+    className: "vchip",
+    dir: "ltr",
+    title: t2
+  }, "CRM 18.12 R5")), /*#__PURE__*/React.createElement("span", {
     className: "grow"
   }), inCloud && /*#__PURE__*/React.createElement("span", {
     className: "svchip",
@@ -8031,7 +8070,45 @@ function App() {
   }, me.name, " \xB7 ", me.role === 'owner' ? 'مالك' : 'مهندس', inCloud ? ' · خروج' : ''), /*#__PURE__*/React.createElement("button", {
     className: "btn gold",
     onClick: () => setDrawer(blank())
-  }, "+ \u0639\u0645\u064A\u0644 \u062C\u062F\u064A\u062F")), sv.state === 'fail' && /*#__PURE__*/React.createElement("div", {
+  }, "+ \u0639\u0645\u064A\u0644 \u062C\u062F\u064A\u062F")), /*#__PURE__*/React.createElement("aside", {
+    className: "side"
+  }, /*#__PURE__*/React.createElement("select", {
+    className: "crmJump",
+    "aria-label": "\u0627\u0646\u062A\u0642\u0644 \u0644\u0642\u0633\u0645",
+    value: view,
+    onChange: e => {
+      setFieldId('');
+      setView(e.target.value);
+    }
+  }, nav.filter(n => n.id).map(n => /*#__PURE__*/React.createElement("option", {
+    key: n.id,
+    value: n.id
+  }, n.l))), /*#__PURE__*/React.createElement("nav", {
+    "aria-label": "\u0623\u0642\u0633\u0627\u0645 \u0625\u062F\u0627\u0631\u0629 \u0627\u0644\u0639\u0645\u0644\u0627\u0621",
+    className: "nav"
+  }, nav.map((n, i) => n.g ? /*#__PURE__*/React.createElement("b", {
+    key: i
+  }, n.g) : /*#__PURE__*/React.createElement("a", {
+    href: '#' + n.id,
+    key: n.id,
+    "aria-current": view === n.id ? 'page' : undefined,
+    className: view === n.id ? 'on' : '',
+    onClick: e => {
+      e.preventDefault();
+      setFieldId("");
+      setView(n.id);
+    }
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "ic"
+  }, n.ic), n.l, n.id === 'today' && late > 0 && /*#__PURE__*/React.createElement("span", {
+    className: "pill"
+  }, late), n.id === 'today' && !late && tod + deliv > 0 && /*#__PURE__*/React.createElement("span", {
+    className: "pill q"
+  }, tod + deliv), n.id === 'groups' && noGrp > 0 && /*#__PURE__*/React.createElement("span", {
+    className: "pill q"
+  }, noGrp), n.id === 'tasks' && myTasksDue > 0 && /*#__PURE__*/React.createElement("span", {
+    className: "pill"
+  }, myTasksDue))))), sv.state === 'fail' && /*#__PURE__*/React.createElement("div", {
     className: "savefail"
   }, /*#__PURE__*/React.createElement("b", null, inCloud ? "لم يتأكد الحفظ السحابي؛ احتفظ بالصفحة وصدّر تعديلاتك" : "تعذر الحفظ المحلي؛ صدّر نسخة قبل الإغلاق"), /*#__PURE__*/React.createElement("span", {
     role: "alert"

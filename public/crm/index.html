@@ -503,6 +503,140 @@ td.stk-name .nml{white-space:normal;text-align:right}
 .drawingPair canvas{display:block;width:100%;background:white}
 .drawings .dayTools,.drawings .fileRow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
 .drawings .fileRow input{max-width:100%}.drawings .btn{margin-block:8px}
+/* CRM R5 · office workspace */
+@media screen{
+:root{--ink:#142d46;--ink-soft:#405975;--ink-faint:#506681;--line:#d8e3ed;--line-strong:#bbcddd;--paper:#f4f6f8;--teal:#096761;--radius:10px}
+body,.main{background:var(--paper)}
+.main{width:100%;max-width:100vw;margin:0}
+.main .top{position:static;background:#10263b;color:white;padding:10px 2%;gap:9px;flex-wrap:wrap}
+.crmTitle{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.crmTitle strong{font:700 19px Arial;letter-spacing:3px;color:#ebc378}
+.crmTitle h2{color:white;font-size:18px;line-height:1.5}
+.crmTitle .vchip,.top .btn.ghost{color:#fff;border:1px solid #52687b;background:#1c3852}
+.top .btn.ghost:hover{background:#315372}.top .btn.gold{background:#10746e}
+.main .side{position:static;width:100%;height:auto;display:block;background:#fff;border-bottom:1px solid var(--line)}
+.main .side .nav{display:flex;align-items:center;gap:2px;flex-wrap:wrap;padding:0 2%;overflow:visible}
+.main .side .nav b,.main .side .nav .ic{display:none}
+.main .side .nav a{display:flex;align-items:center;gap:6px;flex:none;margin:0;padding:10px 11px;border:0;border-bottom:3px solid transparent;border-radius:0;color:#36516b;white-space:nowrap;font-size:14px;font-weight:600}
+.main .nav a .pill{margin:0;background:#a83c23;color:white;font:700 12px/1.6 Arial}
+.main .nav a .pill.q{color:#18445d;background:#dfebf4}
+.main .side .nav a:hover{background:#f0f6f9}
+.main .side .nav a.on{background:#ebf7f5;border-bottom-color:#096761;color:#065e59;font-weight:800}
+.main .wrap{padding:16px 2% 24px;min-width:0}
+.main .wrap+.wrap{padding-top:0}
+.main .btn,.dw .btn,.mo .btn{font-size:14px;line-height:1.5;border-radius:7px;min-height:34px;padding:6px 11px;white-space:nowrap}
+.main :is(.in,.mfbtn,.ed),.dw .in,.mo .in{font-size:14px;line-height:1.55;border-radius:6px;min-height:34px}
+.main .btn.ghost{background:white;border-color:#c6d5e1;color:#163551}
+.main .btn.ghost:hover{background:#e4f4f2;color:#074c49}
+.main :is(button,a,summary,select,input,textarea):focus-visible{outline:3px solid #2586bf;outline-offset:1px}
+.main .card,.main .panel,.main .kpi,.crmStats>div{border:1px solid var(--line);background:white;box-shadow:none;border-radius:10px;min-width:0}
+.main .card-h,.main .ph{padding:12px 16px;background:#f8fafc}
+.main .grid,.main .kpis,.crmStats{gap:12px}
+.crmStats{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));margin-bottom:14px}
+.crmStats>div,.main .kpi{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:13px 16px;color:#405975;font-size:14px}
+.crmStats strong,.main .kpi .v{font:700 22px/1.3 Tahoma,Arial;color:#142d46;margin:0}
+.main .kpi .l{font-size:14px}
+.main .kpi:before,.main .kpi:after{display:none}
+.crmStats>div:nth-child(3) strong,.main .kpi.g .v{color:#096761}
+.crmStats>div:nth-child(4) strong,.main .kpi.b .v{color:#1e6096}
+.crmStats>div:nth-child(5) strong,.main .kpi.r .v{color:#ad3b24}
+.main .filt{padding:10px;margin-bottom:8px;gap:8px}
+.register .registerBar .in{min-width:0;padding:7px 10px;max-width:100%}
+.register .registerBar input[type=search]{min-width:min(265px,100%)!important}
+.register .registerBar .grow{display:none}
+.register .registerBar .hint{margin-inline-start:auto}
+.switchView,.main .dayLayout{display:inline-flex;gap:2px;background:#e4edf3;border-radius:8px;padding:3px}
+.main .switchView button[aria-pressed=false]{background:transparent;color:#264664;border-color:transparent}
+.main .switchView button[aria-pressed=true]{color:white;background:#096761;border-color:#096761}
+.filterChips{display:flex;flex-wrap:wrap;gap:6px}
+.register .regHelp{float:left;color:#455c74;font-size:14px;max-width:100%}
+.register .regHelp[open]{float:none;background:white;padding:8px 14px;margin-bottom:8px}
+.register .moreFilters{margin:0 0 5px}
+.register summary{font-size:14px;width:fit-content}
+.register>.card{clear:both}
+.main .scroll{max-width:100%;max-height:70vh;scrollbar-color:#8d9fb2 #eef3f7}
+.main table{border-collapse:separate;border-spacing:0}
+.main table th{background:#e9f0f6;color:#314e69;padding:9px 10px;font-size:14px;border-bottom:1px solid #cad9e6}
+.main table td{padding:7px 10px;font-size:14px;line-height:1.55;border-bottom:1px solid #e0e8ef}
+.main table tbody tr:hover td{background:#eaf7f6}
+.register .scroll td{padding:5px 7px}
+.register .scroll .rowbtns{flex-wrap:nowrap;gap:4px}
+.register .scroll .rowbtns .btn{padding:5px 8px;font-size:13px}
+.register .scroll .ed{padding:5px 6px}
+.register .scroll textarea.area:not(:focus){max-height:34px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.register .scroll textarea.area:focus{max-height:170px;overflow:auto;white-space:pre-wrap}
+.register .scroll .stk-name .nml{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;max-width:165px}
+.register .scroll .stk-name .nml:focus{white-space:normal}
+.register .scroll td.stk{background:white}
+.register .scroll .stk-name{border-inline-end:1px solid var(--line)}
+.main[data-screen=clients] .scroll td:first-child,.main[data-screen=users] .scroll td:first-child{font-weight:700;color:#145574}
+.main[data-screen=agenda] .agendaGrid,.main[data-screen=field] .fieldForm,.main[data-screen=reports] .lensBars{gap:14px}
+.main[data-screen=field] .fieldItem,.main[data-screen=agenda] .fieldItem{margin:8px 0;padding:14px}
+.main[data-screen=field] .fileRow{justify-content:space-between}
+.main[data-screen=field] .fileRow label{max-width:100%}
+.main[data-screen=tasks] .tform,.main[data-screen=timer] .filt{gap:10px;flex-wrap:wrap}
+.main[data-screen=dash] .bar,.main[data-screen=reports] meter{accent-color:#096761}
+.main[data-screen=groups] .in,.main[data-screen=lookups] .in{max-width:100%}
+.main[data-screen=audit] .chg{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px;border-bottom:1px solid var(--line)}
+.main .chg .cm,.main .chg .cv,.main .chg .cf{font-size:14px;white-space:normal;overflow-wrap:anywhere}
+.main[data-screen=data] .card{margin-bottom:12px}
+.dw .tabs,.mo .tabs{gap:4px;padding:6px;background:#eff4f8}
+.dw .dw-h,.dw .dw-f{padding:14px 18px}
+.dw .dw-b{padding:16px}
+@media(max-width:1100px){
+.main .side .nav{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
+.main .wrap{padding:12px}
+.main .top .grow{display:none}
+.crmTitle{width:100%}
+.main .top{gap:6px}
+.main .top .btn{font-size:13px}
+.main .filt>*{max-width:100%}
+}
+@media(max-width:720px){
+.main .wrap{padding:10px}
+.crmTitle{gap:8px}.crmTitle h2{font-size:16px}
+.main .crmStats{display:flex;overflow-x:auto;gap:8px;padding-bottom:4px;margin-bottom:8px}
+.crmStats>div{min-width:110px;flex-direction:column;align-items:start;padding:9px}
+.main .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+.main .kpi{flex-wrap:wrap;padding:10px}
+.main .registerBar input[type=search]{flex-basis:100%!important}
+.main .registerBar .btn,.main .filt .in,.main .mfbtn{min-height:40px}
+.main .registerBar .in{flex:1 1 130px}
+.register .scroll .stk-name{width:124px!important;min-width:124px!important;max-width:124px!important}
+.register .scroll .stk-name .nml,.register .scroll .stk-name .nm{max-width:108px;min-width:0}
+.main :is(.btn,.in,.ed){max-width:100%}
+.main .card,.main .panel,.main .fieldItem,.dw,.mo{overflow-wrap:anywhere}
+.main .grid{grid-template-columns:minmax(0,1fr)!important}
+.main .btn,.dw .btn,.mo .btn{white-space:normal}
+.main .rowbtns .btn{white-space:nowrap}
+.main .top .svchip{font-size:12px}
+}
+}
+@media screen{
+.main .cta summary,.main .cta b{color:white}
+.main .pop .panel .hd{flex-wrap:wrap;position:sticky;top:0;background:white;z-index:1}
+.main .pop .panel{max-height:65vh;overflow:auto}
+.main .pop .panel input{accent-color:#096761}
+.main .crmJump{display:none}
+.main .register .scroll{scroll-padding-inline-start:185px}
+.main .register .scroll td.stk-name:hover .nml{white-space:normal}
+.main .registerBar .in:focus{max-width:100%}
+.main .top .btn:disabled{opacity:.7!important}
+.main .top .btn.ghost:disabled:hover{background:#e3eaf0;color:#264664}
+.main .regHelp[open]{clear:both}
+}
+@media screen and (max-width:1100px){
+.main .side{display:flex;flex-direction:row;align-items:center}
+.main .crmJump{display:block;flex:0 0 100px;max-width:100px;margin:4px;padding:6px;border:1px solid #b6cbda;border-radius:6px;font:14px Tahoma;background:#f0f6f8;color:#164a60}
+.main .side .nav{min-width:0}
+}
+@media screen and (max-width:720px){
+.main .register .scroll{scroll-padding-inline-start:128px}
+.main .registerBar .in{min-width:145px}
+.main .top .btn{min-height:36px}
+.main .top .grow{display:none}
+.main .pop .panel .hd .btn{font-size:13px}
+}
 </style>
 
 <link rel="stylesheet" href="../office-responsive.css?v=20261118-ui3">
@@ -551,7 +685,7 @@ async function readAccountingCloudProjects(client,userId,number,accountingId){
 </script>
 <script src="safety.js?v=20261111-fix3"></script>
 <script src="journal.js?v=20261120-durable-pending"></script>
-<script src="app.js?v=20261218-r4" data-nitaq-manifest="../../src/crm/manifest.json"></script>
+<script src="app.js?v=20261218-r5" data-nitaq-manifest="../../src/crm/manifest.json"></script>
 <div style="text-align:center;padding:14px;font-size:12px;color:var(--ink-soft)" class="no-print">INFO@NITAQ.AE · +971 56 816 6402 · SHARJAH–UAE · نصنع الحيّز ليبقى الأثر</div>
 <script src="../office-responsive.js?v=20261118-ui3"></script>
 <script src="../office-dialogs.js?v=20261118-ui3"></script>

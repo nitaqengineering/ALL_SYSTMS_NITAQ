@@ -596,6 +596,10 @@ function App(){
   const [db,setDb]=useState(()=>boot.current.db||seed());
   const [meId,setMeId]=useState(()=>{const d=boot.current.db;return (d&&d.ui&&d.ui.me)||null});
   const [view,setView]=useState('today');
+  useEffect(()=>{
+    const a=document.querySelector('.nav a[aria-current="page"]');
+    if(a){const el=a.parentElement;el.scrollLeft+=a.getBoundingClientRect().left-el.getBoundingClientRect().left+(a.offsetWidth-el.clientWidth)/2}
+  },[view]);
   const [fieldId,setFieldId]=useState('');
   const timer=useCrmTimer(cloud.status==='ready'?cloud.sb:null);
   const [drawer,setDrawer]=useState(null),[call,setCall]=useState(null);
@@ -1271,23 +1275,9 @@ function App(){
   const badKeys=(boot.current&&boot.current.bad)||[];
   const [t1,t2]=TITLES[view]||TITLES.today;
   return <>
-    <aside className="side">
-      <div className="brand">
-        <img src={NITAQ_LOGO} alt="نطاق" className="blogo"/>
-        <p>الاستشارات الهندسية · الشارقة</p>
-      </div>
-      <nav className="nav">{nav.map((n,i)=>n.g?<b key={i}>{n.g}</b>
-        :<a href={'#'+n.id} key={n.id} className={view===n.id?'on':''} onClick={e=>{e.preventDefault();setFieldId("");setView(n.id)}}>
-          <span className="ic">{n.ic}</span>{n.l}
-          {n.id==='today'&&late>0&&<span className="pill">{late}</span>}
-          {n.id==='today'&&!late&&(tod+deliv)>0&&<span className="pill q">{tod+deliv}</span>}
-          {n.id==='groups'&&noGrp>0&&<span className="pill q">{noGrp}</span>}
-          {n.id==='tasks'&&myTasksDue>0&&<span className="pill">{myTasksDue}</span>}</a>)}</nav>
-      <div className="sfoot"><span className="vchip">CRM 18.12 R4</span> نظام متابعة العملاء<br/>SHARJAH–UAE · <span className="num">+971 56 816 6402</span></div>
-    </aside>
-    <div className="main">
+    <div className="main" data-screen={view}>
       <header className="top">
-        <div><h2>{t1}</h2><div className="sub">{t2}</div></div>
+        <div className="crmTitle"><strong dir="ltr">NITAQ</strong><h2>{t1}</h2><span className="vchip" dir="ltr" title={t2}>CRM 18.12 R5</span></div>
         <span className="grow"/>
         {inCloud&&<span className="svchip" style={{background:'var(--green-soft,#eafbea)',color:'var(--green,#1a7f37)'}}
             title="الجهاز متصل بالسحابة — التعديلات بتوصل لباقي المستخدمين لحظياً">☁ سحابي</span>}
@@ -1303,6 +1293,18 @@ function App(){
         <button className="btn ghost sm" onClick={logout} title={inCloud?'تسجيل خروج':'تبديل المستخدم'}>
           {me.name} · {me.role==='owner'?'مالك':'مهندس'}{inCloud?' · خروج':''}</button>
         <button className="btn gold" onClick={()=>setDrawer(blank())}>+ عميل جديد</button></header>
+      <aside className="side">
+      <select className="crmJump" aria-label="انتقل لقسم" value={view} onChange={e=>{setFieldId('');setView(e.target.value)}}>
+       {nav.filter(n=>n.id).map(n=><option key={n.id} value={n.id}>{n.l}</option>)}
+      </select>
+      <nav aria-label="أقسام إدارة العملاء" className="nav">{nav.map((n,i)=>n.g?<b key={i}>{n.g}</b>
+        :<a href={'#'+n.id} key={n.id} aria-current={view===n.id?'page':undefined} className={view===n.id?'on':''} onClick={e=>{e.preventDefault();setFieldId("");setView(n.id)}}>
+          <span className="ic">{n.ic}</span>{n.l}
+          {n.id==='today'&&late>0&&<span className="pill">{late}</span>}
+          {n.id==='today'&&!late&&(tod+deliv)>0&&<span className="pill q">{tod+deliv}</span>}
+          {n.id==='groups'&&noGrp>0&&<span className="pill q">{noGrp}</span>}
+          {n.id==='tasks'&&myTasksDue>0&&<span className="pill">{myTasksDue}</span>}</a>)}</nav>
+      </aside>
       {sv.state==='fail'&&<div className="savefail">
         <b>{inCloud?"لم يتأكد الحفظ السحابي؛ احتفظ بالصفحة وصدّر تعديلاتك":"تعذر الحفظ المحلي؛ صدّر نسخة قبل الإغلاق"}</b>
         <span role="alert">{sv.message||('تعذر حفظ: '+sv.fail.map(k=>SLICE_AR[k]||k).join(' · '))}
