@@ -637,6 +637,32 @@ body,.main{background:var(--paper)}
 .main .top .grow{display:none}
 .main .pop .panel .hd .btn{font-size:13px}
 }
+@media screen{
+.main .agendaGrid .btn,.main[data-screen=agenda] .fieldItem .btn{white-space:normal;max-width:100%;margin:4px 0;overflow-wrap:anywhere}
+.main .agendaGrid .fieldItem{margin:0;align-self:stretch}
+.main .monthGrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.main .monthGrid .fieldItem{padding:9px}
+.main .monthGrid h3{font:700 14px/1.6 Tahoma}
+.main .monthGrid p{color:#52677a;font-size:14px}
+.main .agendaGrid [aria-current=date]{outline:2px solid #0d746d;background:#eefbf8}
+.main .opportunityGrid{grid-template-columns:repeat(5,minmax(0,1fr))}
+.main .opCard{padding:8px 0;border-bottom:1px solid var(--line)}
+.main .opCard[draggable=true]{cursor:grab}
+.main .opCard select{width:100%}
+.main .opportunityGrid button{display:block;width:100%;text-align:start}
+.officeRows article{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1px solid var(--line);padding:8px 0}
+@media(max-width:1100px){
+.main .monthGrid,.main .opportunityGrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
+.monthSpace{display:none}
+}}
+@media screen{
+.main .officeStats{margin-top:12px}
+.officeStats button{display:flex;justify-content:space-between;align-items:center;gap:12px;border:1px solid var(--line);color:#314e69;background:#fff;padding:12px;border-radius:10px;font:600 14px/1.6 Tahoma;cursor:pointer}
+.officeStats button:hover{background:#effaf7;border-color:var(--teal)}
+.clientHistory{display:grid;gap:6px;width:min(320px,70vw);max-height:270px;overflow:auto}
+.main .clientHistory .btn{white-space:normal;overflow-wrap:anywhere;text-align:start}
+@media(max-width:720px){.officeStats button{flex:none}}
+}
 </style>
 
 <link rel="stylesheet" href="../office-responsive.css?v=20261118-ui3">
@@ -685,7 +711,7 @@ async function readAccountingCloudProjects(client,userId,number,accountingId){
 </script>
 <script src="safety.js?v=20261111-fix3"></script>
 <script src="journal.js?v=20261120-durable-pending"></script>
-<script src="app.js?v=20261218-r5" data-nitaq-manifest="../../src/crm/manifest.json"></script>
+<script src="app.js?v=20261218-r6" data-nitaq-manifest="../../src/crm/manifest.json"></script>
 <div style="text-align:center;padding:14px;font-size:12px;color:var(--ink-soft)" class="no-print">INFO@NITAQ.AE · +971 56 816 6402 · SHARJAH–UAE · نصنع الحيّز ليبقى الأثر</div>
 <script src="../office-responsive.js?v=20261118-ui3"></script>
 <script src="../office-dialogs.js?v=20261118-ui3"></script>

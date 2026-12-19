@@ -1,6 +1,17 @@
 function Clients({db,open,addFor,onPrint}){
   const [q,setQ]=useState(''),[alpha,order]=useState(false);
   const byC=useMemo(()=>idxGroup(db.leads,'clientId'),[db.leads]);
+  const history=useMemo(()=>{
+    const visible=new Map(db.leads.map(l=>[l.id,l])),out=new Map();
+    for(const i of db.inter||[]){
+      const l=visible.get(i.leadId);
+      if(!l)continue;
+      if(!out.has(l.clientId))out.set(l.clientId,[]);
+      out.get(l.clientId).push({i,l});
+    }
+    for(const list of out.values()) list.sort((a,b)=>String(b.i.date).localeCompare(a.i.date));
+    return out;
+  },[db.leads,db.inter]);
   const areasOf=ls=>{const s=[...new Set(ls.map(l=>l.area||l.emirate).filter(Boolean))];
     return s.length?s.join(' · '):'—';};
   const rows=db.clients.map(c=>({c,ls:byC.get(c.id)||[]}))
@@ -16,8 +27,11 @@ function Clients({db,open,addFor,onPrint}){
       <thead><tr><th>العميل</th><th>التليفون</th><th>الجروبات</th><th>المناطق</th><th>المصدر</th><th>من طرف</th><th>سجلاته</th><th></th></tr></thead>
       <tbody>{rows.map(({c,ls})=>{
         const linked=ls.filter(l=>isGroup(l.waGroup)).length;
+        const contacts=history.get(c.id)||[];
         return <tr key={c.id}>
-          <td><b>{c.name}</b> {c.vip&&<Tag c="t-gold">VIP</Tag>}</td>
+          <td><b>{c.name}</b> {c.vip&&<Tag c="t-gold">VIP</Tag>}
+          {contacts.length>0&&<details><summary>سجل التواصل · {contacts.length}</summary>
+          <div className="clientHistory">{contacts.map(({i,l},index)=><button key={i.id||index} className="btn ghost" onClick={()=>open(l)}>{i.date} · {l.sketchNo} · {[i.channel,i.outcome,i.note].filter(Boolean).join(' · ')}</button>)}</div></details>}</td>
           <td className="num">{phoneOut(c.phone)}</td>
           <td>{ls.length<=1
             ? <a className={'btn xs '+(linked?'wa':'ghost')} target="_blank" rel="noopener"
@@ -1094,7 +1108,9 @@ function App(){
     if(old&&!canEdit(me,old))return toast('ليست لديك صلاحية تعديل هذا السجل');
     if(lead.id&&!old)return toast('السجل غير موجود. أعد تحميل القائمة.');
     if((!old||lead.sketchNo!==old.sketchNo)&&db.leads.some(x=>x.id!==lead.id&&cleanSketch(x.sketchNo)===cleanSketch(lead.sketchNo)))return toast('رقم الاسكتش مستخدم بالفعل');
-    if(old?.crmActivities){lead.crmActivities=old.crmActivities;lead.crmActivityLabel=old.crmActivityLabel}
+    if(old?.crmActivities)lead.crmActivities=old.crmActivities;
+    if(old?.crmDesignLog)lead.crmDesignLog=old.crmDesignLog;
+    if(old?.crmActivityLabel)lead.crmActivityLabel=old.crmActivityLabel;
     /* رقم المشروع = توقيع → الدرجة تبقى «مشروع» تلقائياً */
     if(String(lead.projectNo||'').trim()&&lead.grade!=='proj'&&lead.grade!=='dead') lead.grade='proj';
     /* مفيش ترقيم تلقائي — «مشروع» من غير رقم مسموحة لحد ما ييجي رقم الـERP */
@@ -1167,8 +1183,13 @@ function App(){
   const [recF,setRecF]=useState({q:'',fg:[],fo:[],fe:[],fr:[],ff:[],ft:[],fw:[],sort:'follow',page:1,per:50});
   const [archF,setArchF]=useState({q:'',fg:[],fo:[],fe:[],fr:[],ff:[],ft:[],fw:[],sort:'follow',page:1,per:50});
   const setCols=c=>{const ids=orderedColumns(c).map(x=>x.id);pref(old=>({...old,[colKey]:ids}));try{localStorage.setItem(colKey,JSON.stringify(ids))}catch{toast('تعذر حفظ ترتيب الأعمدة على الجهاز')}};
+  const moveGrade=(lead,grade)=>{
+    const current=dbRef.current.leads.find(l=>l.id===lead.id);
+    if(current!==lead||!isMine(me,current)||!canEdit(me,current)||current.projectNo||current.workst==='Done'||!GRADES.some(g=>g.live&&g.id===current.grade)||!GRADES.some(g=>g.live&&g.id===grade))return toast('تغيرت الفرصة أو لا يمكن نقلها. راجع السجل.');
+    patchLead(current.id,{grade});
+  };
   const field=id=>{setFieldId(id);setView('field')};
-  const applyField=(base,item)=>commit(fieldUpdate(dbRef.current,me,base,item),item.kind==='visit'?'تحديث معاينة':'إصدار مخطط');
+  const applyField=(base,item)=>commit(fieldUpdate(dbRef.current,me,base,item),item.kind==='visit'?'تحديث معاينة':item.kind==='cycle'?'تحديث دورة التصميم':'إصدار مخطط');
   const batch=(selected,key,value)=>{
     const prev=dbRef.current,ids=new Set(selected.map(r=>r.l.id));
     if(selected.length>50||pendingRef.current.size)return toast('انتظر تأكيد الحفظ وحدد حتى 50 سجلًا للدفعة');
@@ -1277,7 +1298,7 @@ function App(){
   return <>
     <div className="main" data-screen={view}>
       <header className="top">
-        <div className="crmTitle"><strong dir="ltr">NITAQ</strong><h2>{t1}</h2><span className="vchip" dir="ltr" title={t2}>CRM 18.12 R5</span></div>
+        <div className="crmTitle"><strong dir="ltr">NITAQ</strong><h2>{t1}</h2><span className="vchip" dir="ltr" title={t2}>CRM 18.12 R6</span></div>
         <span className="grow"/>
         {inCloud&&<span className="svchip" style={{background:'var(--green-soft,#eafbea)',color:'var(--green,#1a7f37)'}}
             title="الجهاز متصل بالسحابة — التعديلات بتوصل لباقي المستخدمين لحظياً">☁ سحابي</span>}
@@ -1310,7 +1331,7 @@ function App(){
         <span role="alert">{sv.message||('تعذر حفظ: '+sv.fail.map(k=>SLICE_AR[k]||k).join(' · '))}
           <button className="btn sm" onClick={()=>cloudFlush(true)}>إعادة تأكيد الحفظ</button><button className="btn sm" onClick={downloadDraft}>تنزيل تعديلاتك</button><button className="btn sm" onClick={refreshAfterConflict}>قراءة النسخة الحالية</button> · البيانات كلها لسه في الذاكرة لحد ما تقفل الصفحة</span>
       </div>}
-      {view==='agenda'&&<Agenda key={me.id} db={scoped} me={me} open={setDrawer} field={field}/>}
+      {view==='agenda'&&<Agenda moveGrade={moveGrade} key={me.id} db={scoped} me={me} open={setDrawer} field={field}/>}
       {view==='field'&&<FieldDesk sb={inCloud?cloud.sb:null} key={me.id} db={scoped} me={me} initialId={fieldId} apply={applyField}/>}
       {view==='today'&&<Daily db={db} me={me} open={setDrawer} logCall={setCall} done={done} snooze={snooze} go={setView} onPrint={()=>setPDlg(true)} taskDone={taskDone}/>}
       {view==='records'&&<Records field={field} batch={batch} key={"live"+me.id} db={scoped} me={me} open={setDrawer} add={()=>setDrawer(blank())} logCall={setCall} patchLead={patchLead} patchClient={patchClient} cols={cols} setCols={setCols} onPrint={p=>setPRec(p)} toast={toast} recF={recF} setRecF={setRecF} done={done}/>}
