@@ -73,7 +73,7 @@
   }
 
   var STR = {
-    ar: { k: 'عرض تفاعلي', sample: 'نموذج تجريبي', night: 'مغرب', day: 'نهار', enter: 'ادخل الفيلا', explore: 'استكشف المجسم', lang: 'EN', pExt: 'الخارج', pTools: 'الأدوات', pInfo: 'التفاصيل', pBook: 'احجز معاينة', pWalk: 'تجوّل حر', pWalkOff: 'خروج من التجوّل', pRooms: 'الفراغات',
+    ar: { k: 'عرض تفاعلي', sample: 'نموذج تجريبي', night: 'مغرب', day: 'نهار', enter: 'ادخل المبنى', explore: 'استكشف المجسم', lang: 'EN', pExt: 'الخارج', pTools: 'الأدوات', pInfo: 'التفاصيل', pBook: 'احجز معاينة', pWalk: 'تجوّل حر', pWalkOff: 'خروج من التجوّل', pRooms: 'الفراغات',
       rotate: 'دوران', walk: 'تجوّل', doll: 'مجسّم', plan: 'مسقط', walls: 'جدران كاملة', reset: 'إعادة', furn: 'الفرش',
       photo: 'تصدير صورة', photoSize: 'دقة الصورة · الضلع الأطول', photoRender: 'جهّز الصورة', photoSave: 'تنزيل PNG',
       photoClose: 'إغلاق', photoBusy: 'جاري تجهيز الرندر…', photoPreview: 'معاينة الصورة المصدّرة',
@@ -85,13 +85,13 @@
       save: 'حفظ', cancel: 'إلغاء', delete: 'حذف', notes: 'ملاحظاتك', noteSend: 'إرسال الملاحظات لنطاق', noteEmpty: 'اضغط "ملاحظة" ثم المكان في المجسّم لإضافة ملاحظة.',
       noteSaved: 'اتحفظت الملاحظة', noteLocal: 'اتحفظت على الجهاز ده، وهتتبعت لما النت يرجع', noNotes: 'مفيش ملاحظات مفتوحة', noteDone: 'تم', noteReplied: 'رد المكتب', office: 'نطاق',
       versions: 'نسخ التصميم', shareText: 'شوف المنظر ده', copied: 'اتنسخ رابط المنظر', glLost: 'كارت الشاشة وقف العرض.', reload: 'إعادة تحميل',
-      facts: 'بيانات المشروع', rooms: 'الفراغات', scenes: 'مشاهد جاهزة', finishes: 'اقتراح الخامات', doorWood: 'خشب الأبواب', fset: 'طقم الفرش', realFurn: 'فرش واقعي بنفس توزيع الموديل', ceiling: 'تصميم السقف والإضاءة', scene: 'مشهد', outside: 'خارجي', exterior: 'خارج الفيلا', near: 'قرب', total: 'مجموع الفراغات',
+      facts: 'بيانات المشروع', rooms: 'الفراغات', scenes: 'مشاهد جاهزة', finishes: 'اقتراح الخامات', doorWood: 'خشب الأبواب', fset: 'طقم الفرش', realFurn: 'فرش واقعي بنفس توزيع الموديل', ceiling: 'تصميم السقف والإضاءة', scene: 'مشهد', outside: 'خارجي', exterior: 'خارج المبنى', near: 'قرب', total: 'مجموع الفراغات',
       built: 'المساحة المبنية م²', plot: 'مساحة الأرض م²', beds: 'غرف نوم', baths: 'حمامات',
       floors: 'طوابق', ft: 'قدم²', m: 'م²', cta: 'تواصل مع نطاق',
       hint: 'اسحب للدوران · العجلة للتقريب · اضغط على فراغ للتركيز',
       walkHint: 'WASD للمشي · Q/E لفوق ولتحت · Shift للجري · C للانحناء · M للخريطة', steps: 'أصوات الخطوات', mapN: 'ش', lockOn: 'الماوس للنظر · Esc للخروج', inRoom: 'أنت في', share: 'مشاركة', hintT: 'اسحب للدوران · صباعين للتقريب والتحريك · اضغط مرتين للرجوع', walkHintT: 'الدائرة للمشي · اسحب للنظر حولك · صباعين للتقريب', blocked: 'الطريق مقفول من هنا', farTap: 'اقترب أكثر واضغط على الأرض', eyeH: 'ارتفاع النظر', lens: 'العدسة', pace: 'سرعة المشي', bob: 'حركة طبيعية للرأس', ao: 'ظلال واقعية (جودة عالية)', mUnit: 'م', mm: 'مم', ms: 'م/ث',
       foot: 'المجسّم للتوضيح فقط. المساحات والأبعاد المعتمدة هي الواردة في المخططات الموقّعة.' },
-    en: { k: 'Interactive viewing', sample: 'Sample model', night: 'Dusk', day: 'Day', enter: 'Enter the villa', explore: 'Explore the model', lang: 'ع', pExt: 'Exterior', pTools: 'Tools', pInfo: 'Details', pBook: 'Book a viewing', pWalk: 'Free walk', pWalkOff: 'Leave walk', pRooms: 'Spaces',
+    en: { k: 'Interactive viewing', sample: 'Sample model', night: 'Dusk', day: 'Day', enter: 'Enter the building', explore: 'Explore the model', lang: 'ع', pExt: 'Exterior', pTools: 'Tools', pInfo: 'Details', pBook: 'Book a viewing', pWalk: 'Free walk', pWalkOff: 'Leave walk', pRooms: 'Spaces',
       rotate: 'Rotate', walk: 'Walk', doll: 'Dollhouse', plan: 'Floor plan', walls: 'Full walls', reset: 'Reset', furn: 'Furniture',
       photo: 'Export image', photoSize: 'Image resolution · longest side', photoRender: 'Render image', photoSave: 'Download PNG',
       photoClose: 'Close', photoBusy: 'Rendering image…', photoPreview: 'Exported image preview',
@@ -103,7 +103,7 @@
       save: 'Save', cancel: 'Cancel', delete: 'Delete', notes: 'Your notes', noteSend: 'Send notes to NITAQ', noteEmpty: 'Tap "Note", then a spot in the model, to add a note.',
       noteSaved: 'Note saved', noteLocal: 'Saved on this device; it will be sent when you are back online', noNotes: 'No open notes', noteDone: 'Done', noteReplied: 'Office replied', office: 'NITAQ',
       versions: 'Design versions', shareText: 'Have a look at this view', copied: 'View link copied', glLost: 'The graphics card stopped the viewer.', reload: 'Reload',
-      facts: 'Project facts', rooms: 'Spaces', scenes: 'Ready views', finishes: 'Finish options', doorWood: 'Door wood', fset: 'Furniture set', realFurn: 'Realistic furniture in the model layout', ceiling: 'Ceiling and lighting', scene: 'View', outside: 'Outside', exterior: 'Outside the villa', near: 'near', total: 'Spaces total',
+      facts: 'Project facts', rooms: 'Spaces', scenes: 'Ready views', finishes: 'Finish options', doorWood: 'Door wood', fset: 'Furniture set', realFurn: 'Realistic furniture in the model layout', ceiling: 'Ceiling and lighting', scene: 'View', outside: 'Outside', exterior: 'Outside the building', near: 'near', total: 'Spaces total',
       built: 'Built-up m²', plot: 'Plot m²', beds: 'Bedrooms', baths: 'Bathrooms',
       floors: 'Floors', ft: 'ft²', m: 'm²', cta: 'Contact NITAQ',
       hint: 'Drag to rotate · scroll to zoom · click a space to focus',
@@ -5860,7 +5860,7 @@
     });
     ceilGroup.add(spotMesh);
   }
-  /* Revit's own downlights, shown with "سقف الريفيت الأصلي" (user, 2026-12-19, diba): their trims
+  /* Revit's own downlights, shown with "السقف الأصلي" (user, 2026-12-19, diba): their trims
      are octagons drawn exactly in the ceiling plane, so the edge flickered against the ceiling,
      and a twin spot came out green with nothing to say it was lit. Each lighting fixture lying
      flat against a ceiling becomes a round downlight at the same place and size, 1.5 mm under the
@@ -5998,9 +5998,9 @@
     arD: 'في الصالات والمجالس والطعام وغرف النوم: سقف جبس مستوي نظيف، فاصل ظل 4 سم على المحيط بإضاءة LED دافئة 3000K مخفية تغسل أعلى الحوائط، ومسارات إضاءة خطية سوداء رفيعة بطول الغرفة · الحمامات والمطابخ والدريسنج: سقف ساقط بسبوتات · الممرات والخدمات: سقف مستوي وسبوتات كل 1.5 م',
     enD: 'Living rooms, majlis, dining and bedrooms: a clean flat gypsum ceiling, a 4 cm perimeter shadow gap with a hidden warm 3000K LED washing the top of the walls, and slim black linear light tracks along the room · baths, kitchens and dressing rooms: a dropped ceiling with downlights · halls and service rooms: flat, downlights every 1.5 m' },
     // the ceilings exactly as modelled in Revit: none of the gypsum, coves, tracks, downlights, dropped ceilings or chandeliers (the owner, 2026-12-19); ?ceil=revit
-    { id: 'revit', ar: 'سقف الريفيت الأصلي', en: 'Revit ceiling as modelled',
-      arD: 'السقف زي ما هو في موديل الريفيت بالظبط: من غير جبس ولا إضاءة مخفية ولا مسارات ولا سبوتات ولا سقف ساقط ولا نجف.',
-      enD: 'The ceilings exactly as modelled in Revit: no gypsum details, hidden LEDs, tracks, downlights, dropped ceilings or chandeliers.' }];
+    { id: 'revit', ar: 'السقف الأصلي', en: 'Original ceiling', // every project type (villas, buildings, hospitals), user 2026-12-19
+      arD: 'السقف زي ما هو في الموديل الأصلي بالظبط: من غير جبس ولا إضاءة مخفية ولا مسارات ولا سبوتات ولا سقف ساقط ولا نجف.',
+      enD: 'The ceilings exactly as in the original model: no gypsum details, hidden LEDs, tracks, downlights, dropped ceilings or chandeliers.' }];
   function applyCeiling() {
     var sc = CEILS.filter(function (c) { return c.id === S.ceil; })[0] || CEILS[0], plain = sc.id === 'flat' || sc.id === 'revit';
     if (spotMesh) spotMesh.visible = !plain;
@@ -11199,7 +11199,7 @@
   var TOUR_TXT = {
     ar: { majlis: 'مجلس الضيوف: أول فراغ يستقبل الزائر، بجلسة واسعة وإضاءة دافئة.', living: 'المعيشة: قلب البيت اليومي، مفتوحة على الضوء الطبيعي.',
       dining: 'الطعام: طاولة العائلة قريبة من المطبخ.', kitchen: 'المطبخ: تشغيل مريح وتخزين كافٍ.', bedroom: 'غرفة نوم: هدوء وخصوصية وخزائن مدمجة.', office: 'المكتب: ركن هادئ للعمل والقراءة.',
-      entrance: 'المدخل: أول انطباع عن الفيلا.', outside: 'الواجهة والموقع العام.', other: '' },
+      entrance: 'المدخل: أول انطباع عن المشروع.', outside: 'الواجهة والموقع العام.', other: '' },
     en: { majlis: 'The majlis: the first space a guest enters, generous seating and warm light.', living: 'Living: the everyday heart of the home, open to daylight.',
       dining: 'Dining: the family table, close to the kitchen.', kitchen: 'Kitchen: easy to work in, with ample storage.', bedroom: 'Bedroom: quiet, private, with built-in wardrobes.', office: 'The study: a quiet corner to work and read.',
       entrance: 'The entrance: the villa’s first impression.', outside: 'The facade and the site.', other: '' }

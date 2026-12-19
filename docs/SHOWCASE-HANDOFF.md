@@ -857,7 +857,7 @@ After the "Rivermere" reel: pick a tower, then "Step inside".
 - On load (MESH, an outside, no ?at=, not ?intro=off) the viewer enters walk mode under an overlay
   (#intro, class .introing on #app hides the dock, title, HUD, walk controls, levels and the side
   panel) and a drone orbit (droneFrame) circles the house in walk mode's light and sky.
-- "ادخل الفيلا" (enterVilla): a 3.6 s quadratic arc (flyFrame) down to arrival(), then walking.
+- "ادخل المبنى" (enterVilla; was "ادخل الفيلا" until 2026-12-19: our projects are also buildings and hospitals): a 3.6 s quadratic arc (flyFrame) down to arrival(), then walking.
   arrival(): the widest plot gate, 5.5 m in on the house's side (moved to ~9 m short of the house
   when the gate is far); with no gate, on the line from the house centre to the first exterior
   view: walls with open sky behind are crossed (the last bounds the spot), the house edge is where
