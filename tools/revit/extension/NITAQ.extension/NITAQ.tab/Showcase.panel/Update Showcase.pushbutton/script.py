@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""يسحب الموديل المفتوح (بدون أي تعديل عليه) ويرفع عرض الفيلا ثلاثي الأبعاد، ثم يفتح رابطها وينسخه."""
+"""يسحب الموديل المفتوح (بدون أي تعديل عليه) ويرفع عرض المشروع ثلاثي الأبعاد، ثم يفتح رابطه وينسخه."""
 import io
 import json
 import os
@@ -22,7 +22,7 @@ if not cfg:
 digits = re.findall(r'\d+', doc.Title)
 slug = forms.ask_for_string(
     default='villa-' + digits[0] if digits else 'villa',
-    prompt=u'اسم الفيلا في الرابط (حروف إنجليزية صغيرة وأرقام وشرطات):',
+    prompt=u'اسم المشروع في الرابط (حروف إنجليزية صغيرة وأرقام وشرطات):',
     title=u'تحديث العرض')
 if not slug:
     script.exit()
@@ -34,6 +34,20 @@ work = os.path.join(sc.WORK, slug)
 if not os.path.isdir(work):
     os.makedirs(work)
 export_path = os.path.join(work, 'export.json')
+
+# The ceiling the presentation opens with (the client can still switch): ours, or the one modelled
+# in Revit. The last choice for this project comes first.
+CEIL_OURS, CEIL_REVIT = u'السقف المحسّن (سقف مودرن بسيط)', u'السقف الأصلي (زي الريفيت)'
+ceil_file = os.path.join(work, 'ceiling.txt')
+last_ceil = io.open(ceil_file, encoding='utf-8').read().strip() if os.path.isfile(ceil_file) else ''
+pick = forms.CommandSwitchWindow.show(
+    [CEIL_REVIT, CEIL_OURS] if last_ceil == 'revit' else [CEIL_OURS, CEIL_REVIT],
+    message=u'السقف اللي يظهر أول ما العرض يفتح:')
+if not pick:
+    script.exit()
+ceiling = 'revit' if pick == CEIL_REVIT else 'cove'
+with io.open(ceil_file, 'w', encoding='utf-8') as f:
+    f.write(u'revit' if ceiling == 'revit' else u'cove')
 mesh_path = os.path.join(work, 'mesh.json')
 
 
@@ -66,8 +80,8 @@ try:
         bar.title = u'تحديث العرض: تجهيز العرض…'
         bar.update_progress(3, 4)
         config = os.path.join(work, slug + '.config.json')
-        code, o, e = run_node(u'showcase_build.mjs "{}" {} "{}" "{}" "{}"'.format(
-            export_path, slug, config if os.path.isfile(config) else '-', mesh_path, work))
+        code, o, e = run_node(u'showcase_build.mjs "{}" {} "{}" "{}" "{}" {}'.format(
+            export_path, slug, config if os.path.isfile(config) else '-', mesh_path, work, ceiling))
         if code != 0:
             raise Exception(u'تجهيز العرض:\n' + o + e)
         # Check before upload: errors stop it, warnings are the engineer's call.

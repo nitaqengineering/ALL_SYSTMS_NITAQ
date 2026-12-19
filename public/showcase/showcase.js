@@ -117,7 +117,8 @@
   // Open on the lowest level that has rooms (the ground floor, not a basement).
   var firstRooms = D.levels.findIndex(function (l) { return l.rooms.length; });
   // AO on by default on a desktop (2026-12-05: 9 -> 14 ms a frame measured on 116; perfWatch turns it off past 30 ms); phones keep it off
-  var S = { lang: 'ar', night: false, level: Math.max(firstRooms, 0), full: false, furn: true, walk: false, finish: 'warm', ceil: /[?&]ceil=revit(&|$)/.test(location.search) ? 'revit' : 'cove', realFurn: true, doorWood: 'oak', eye: 1.6, lens: 24, pace: 1.4, bob: true, steps: true, ao: !(window.matchMedia && matchMedia('(pointer: coarse)').matches), auto: false, sel: null, hover: null };
+  // S.ceil: ?ceil= wins, then the ceiling chosen at export (D.ceiling, the Revit button), then ours
+  var S = { lang: 'ar', night: false, level: Math.max(firstRooms, 0), full: false, furn: true, walk: false, finish: 'warm', ceil: (/[?&]ceil=(revit|cove)(?:&|$)/.exec(location.search) || [0, D && D.ceiling === 'revit' ? 'revit' : 'cove'])[1], realFurn: true, doorWood: 'oak', eye: 1.6, lens: 24, pace: 1.4, bob: true, steps: true, ao: !(window.matchMedia && matchMedia('(pointer: coarse)').matches), auto: false, sel: null, hover: null };
   var MESH = D.mesh; // real Revit geometry (see tools/revit/showcase_export_mesh.py)
   var T = function (k) { return STR[S.lang][k]; };
   var nm = function (o) { return S.lang === 'ar' ? (o.nameAr || o.name) : (o.name || o.nameAr); };
@@ -11161,7 +11162,7 @@
     u.searchParams.delete('debug'); u.searchParams.set('at', view || viewState());
     if (S.night) u.searchParams.set('night', '1'); else u.searchParams.delete('night');
     if (S.lang === 'en') u.searchParams.set('lang', 'en'); else u.searchParams.delete('lang');
-    if (S.ceil === 'revit') u.searchParams.set('ceil', 'revit'); else u.searchParams.delete('ceil');
+    if (S.ceil !== (D.ceiling === 'revit' ? 'revit' : 'cove')) u.searchParams.set('ceil', S.ceil); else u.searchParams.delete('ceil'); // only when it differs from the project's own
     return u.toString();
   }
   // Opening a shared view: language and night at once, the camera when the model is in.
