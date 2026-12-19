@@ -286,6 +286,7 @@ aside{overflow:auto;border-inline-start:1px solid var(--line);padding:24px;displ
   .present .hud{top:58px}
 }
 .present #bRotate{display:none!important} /* no rotate button in the presentation (2026-12-18) */
+.nobrand header>img,.nobrand #cta,.nobrand .pbook,.nobrand #noteSend{display:none!important} /* a link without the NITAQ brand (2026-12-19) */
 </style>
 </head>
 <body>
@@ -461,7 +462,7 @@ aside{overflow:auto;border-inline-start:1px solid var(--line);padding:24px;displ
   var p = (q.get('p') || 'sample-villa').toLowerCase();
   if (!/^[a-z0-9-]{1,60}$/.test(p)) p = 'sample-villa';
   // Change with showcase.js so released pages request the matching viewer.
-  var viewerSrc = 'showcase.js?v=fde4f81593e8ff4a';
+  var viewerSrc = 'showcase.js?v=5790ef9c37cbf5f3';
   function load(src, next) { var s = document.createElement('script'); s.src = src; s.onload = s.onerror = next; document.body.appendChild(s); }
   function fail(msg) {
     document.getElementById('app').classList.add('failed');
@@ -475,12 +476,12 @@ aside{overflow:auto;border-inline-start:1px solid var(--line);padding:24px;displ
     return;
   }
   var api = (window.NITAQ_SHOWCASE_API || '').replace(/\/+$/, '');
-  if (!/^[a-z0-9-]{12,80}$/.test(v) || !api) { fail('هذا الرابط غير صالح. تواصل مع نطاق للحصول على رابط جديد.'); return; }
+  if (!/^[a-z0-9-]{12,80}$/.test(v) || !api) { fail('هذا الرابط غير صالح. اطلب رابط جديد من اللي بعتهولك.'); return; }
   dataMark('data-fetch-start');
   fetch(api + '/functions/v1/showcase?v=' + encodeURIComponent(v), { cache: 'no-store' })
     .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, status: r.status, body: b }; }); })
     .then(function (r) {
-      if (r.status === 404) throw new Error('هذا الرابط غير متاح حاليًا. تواصل مع نطاق.');
+      if (r.status === 404) throw new Error('هذا الرابط غير متاح حاليًا. تواصل مع اللي بعتهولك.');
       if (!r.ok || !r.body.data) throw new Error('تعذّر تحميل المشروع الآن. حاول مرة أخرى بعد قليل.');
       dataMark('data-ready');
       window.NITAQ_SHOWCASE = r.body.data; load(viewerSrc);

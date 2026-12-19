@@ -926,3 +926,11 @@ checks passed. Before/after images and a fresh walk audit for this material chan
 تصدير 4067 القديم فيه 7 أصص Rubber Plant يرفضها شرط vase العام. أضفنا بديل أوراق عريضة داخل أبعاد كل أصيص، مع الاحتفاظ بارتفاع القاعدة وموقعها وإتاحة الرجوع للهندسة الأصلية بتبديل الفرش. القاعدة تتطلب اسمًا صريحًا وأبعادًا مناسبة، وبتطبق على العناصر القديمة اللي تصديرها بدون نوع. التحقق البصري وaudit للنسخة دي منتظرين.
 
 ربطت باقي عائلات النباتات الخام المؤكدة في تصدير 4067 القديم بالعارض: 6 أصص سيراميك بورق كثيف وأصيص زجاج بأوراق عريضة. الجرد الكامل للتصدير فيه 8 Rubber Plant، وتصحيح العدد السابق يخص الجرد فقط. البدائل تستخدم أوراق وسيقان instanced وخامات العارض الحالية. جرد بيانات التصدير يوضح العائلات غير المصنفة، وفشل بناء بديل لقطعة مصنفة يحتاج تقرير العارض الحي.
+
+## Export choices and diba fixes (2026-12-19)
+
+- The Revit button asks, each remembered in the work folder: the ceiling the viewer opens with (`ceiling.txt`), with or without the NITAQ brand (`brand.txt`), with or without curtains (`curtains.txt`). `showcase_build.mjs` args 6-8: `cove|revit`, `brand|nobrand`, `curtains|nocurtains`; the data then carries `ceiling: "revit"`, `brand: false`, `curtains: false`.
+- No brand: the link opens `showcase/view.html` (generated from index.html by `showcase-bump-version.mjs`: neutral title and link preview, no logo, icon, WhatsApp, booking or "notes to NITAQ"). Any link turns brand-free by `/showcase/?v=` → `/showcase/view.html?v=`. The address itself still reads nitaqengineering.github.io.
+- A lift landing door (grey, no wood material, in the opening of a room named lift / elevator / مصعد / أسانسير) is brushed steel, not the door oak.
+- Ceilings exported as undersides only get an outline where the ceiling steps to another height (`ceilOutline`); not where a ceiling runs into a wall. The shadow gap is hidden under the original ceiling and stands 5 mm off the wall.
+- A curtain pocket (a slot of 25 cm or less in the ceiling near the glass) holds the curtain: it hangs from the room ceiling height with its head in the slot, never from the slab above.

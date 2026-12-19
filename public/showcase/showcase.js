@@ -4,6 +4,14 @@
   'use strict';
   var D = window.NITAQ_SHOWCASE;
   var $ = function (id) { return document.getElementById(id); };
+  /* Without the NITAQ brand (user, 2026-12-19: some links go out with nothing that says NITAQ):
+     chosen at export (D.brand === false) or by the brand-free page view.html. No logo, no NITAQ
+     icon, title, WhatsApp buttons or name; the notes still reach the office through the cloud. */
+  var BRAND = !(window.NITAQ_UNBRANDED || (D && D.brand === false));
+  if (!BRAND) {
+    document.documentElement.classList.add('nobrand');
+    var fav = document.querySelector('link[rel~="icon"]'); if (fav) fav.href = 'data:,';
+  }
   if (!D || !window.THREE) {
     $('stage').innerHTML = '<div class="err">تعذّر تحميل العرض ثلاثي الأبعاد.</div>';
     return;
@@ -82,8 +90,8 @@
       tour: 'جولة', prev: 'السابق', next: 'التالي', tourEnd: 'إنهاء الجولة', play: 'تشغيل تلقائي', pause: 'إيقاف', close: 'إغلاق', tourNone: 'لا توجد محطات للجولة في هذا المشروع',
       measure: 'قياس', measureHint: 'اضغط على نقطتين للقياس', horiz: 'أفقي', vert: 'رأسي',
       note: 'ملاحظة', noteHint: 'اضغط على المكان اللي عايز تعلّق عليه', noteNew: 'ملاحظة جديدة', notePh: 'اكتب ملاحظتك هنا…', noteWho: 'اسمك (اختياري)',
-      save: 'حفظ', cancel: 'إلغاء', delete: 'حذف', notes: 'ملاحظاتك', noteSend: 'إرسال الملاحظات لنطاق', noteEmpty: 'اضغط "ملاحظة" ثم المكان في المجسّم لإضافة ملاحظة.',
-      noteSaved: 'اتحفظت الملاحظة', noteLocal: 'اتحفظت على الجهاز ده، وهتتبعت لما النت يرجع', noNotes: 'مفيش ملاحظات مفتوحة', noteDone: 'تم', noteReplied: 'رد المكتب', office: 'نطاق',
+      save: 'حفظ', cancel: 'إلغاء', delete: 'حذف', notes: 'ملاحظاتك', noteSend: 'إرسال الملاحظات لنطاق', noteSendPlain: 'إرسال الملاحظات', noteEmpty: 'اضغط "ملاحظة" ثم المكان في المجسّم لإضافة ملاحظة.',
+      noteSaved: 'اتحفظت الملاحظة', noteLocal: 'اتحفظت على الجهاز ده، وهتتبعت لما النت يرجع', noNotes: 'مفيش ملاحظات مفتوحة', noteDone: 'تم', noteReplied: 'رد المكتب', office: 'نطاق', officePlain: 'المكتب',
       versions: 'نسخ التصميم', shareText: 'شوف المنظر ده', copied: 'اتنسخ رابط المنظر', glLost: 'كارت الشاشة وقف العرض.', reload: 'إعادة تحميل',
       facts: 'بيانات المشروع', rooms: 'الفراغات', scenes: 'مشاهد جاهزة', finishes: 'اقتراح الخامات', doorWood: 'خشب الأبواب', fset: 'طقم الفرش', realFurn: 'فرش واقعي بنفس توزيع الموديل', ceiling: 'تصميم السقف والإضاءة', scene: 'مشهد', outside: 'خارجي', exterior: 'خارج المبنى', near: 'قرب', total: 'مجموع الفراغات',
       built: 'المساحة المبنية م²', plot: 'مساحة الأرض م²', beds: 'غرف نوم', baths: 'حمامات',
@@ -100,8 +108,8 @@
       tour: 'Tour', prev: 'Back', next: 'Next', tourEnd: 'End tour', play: 'Autoplay', pause: 'Pause', close: 'Close', tourNone: 'No tour stops in this project',
       measure: 'Measure', measureHint: 'Tap two points to measure', horiz: 'level', vert: 'height',
       note: 'Note', noteHint: 'Tap the spot you want to comment on', noteNew: 'New note', notePh: 'Write your note…', noteWho: 'Your name (optional)',
-      save: 'Save', cancel: 'Cancel', delete: 'Delete', notes: 'Your notes', noteSend: 'Send notes to NITAQ', noteEmpty: 'Tap "Note", then a spot in the model, to add a note.',
-      noteSaved: 'Note saved', noteLocal: 'Saved on this device; it will be sent when you are back online', noNotes: 'No open notes', noteDone: 'Done', noteReplied: 'Office replied', office: 'NITAQ',
+      save: 'Save', cancel: 'Cancel', delete: 'Delete', notes: 'Your notes', noteSend: 'Send notes to NITAQ', noteSendPlain: 'Send notes', noteEmpty: 'Tap "Note", then a spot in the model, to add a note.',
+      noteSaved: 'Note saved', noteLocal: 'Saved on this device; it will be sent when you are back online', noNotes: 'No open notes', noteDone: 'Done', noteReplied: 'Office replied', office: 'NITAQ', officePlain: 'Office',
       versions: 'Design versions', shareText: 'Have a look at this view', copied: 'View link copied', glLost: 'The graphics card stopped the viewer.', reload: 'Reload',
       facts: 'Project facts', rooms: 'Spaces', scenes: 'Ready views', finishes: 'Finish options', doorWood: 'Door wood', fset: 'Furniture set', realFurn: 'Realistic furniture in the model layout', ceiling: 'Ceiling and lighting', scene: 'View', outside: 'Outside', exterior: 'Outside the building', near: 'near', total: 'Spaces total',
       built: 'Built-up m²', plot: 'Plot m²', beds: 'Bedrooms', baths: 'Bathrooms',
@@ -573,7 +581,8 @@
     $('photoClose').textContent = T('photoClose'); $('photoPreview').alt = T('photoPreview');
     ['Rotate', 'Walk', 'Doll', 'Plan', 'Walls', 'Furn', 'Reset', 'Exterior'].forEach(function (k) { $('b' + k).textContent = T(k.toLowerCase()); });
     $('kFacts').textContent = T('facts'); $('kRooms').textContent = T('rooms');
-    $('cta').textContent = T('cta'); $('foot').textContent = T('foot'); $('totalK').textContent = T('total');
+    $('cta').textContent = T('cta'); $('foot').textContent = T('foot');
+    if (!BRAND) document.title = nm(D.project) + (S.lang === 'ar' ? ' — عرض ثلاثي الأبعاد' : ' — 3D view'); $('totalK').textContent = T('total');
 
     var all = [].concat.apply([], D.levels.map(function (l) { return l.rooms; }));
     // Room areas only add up to the built-up area when every space is a Revit room.
@@ -954,7 +963,7 @@
         var href = URL.createObjectURL(new Blob(chunks, { type: type }));
         var link = document.createElement('a');
         link.href = href;
-        link.download = (D.project.ref || 'NITAQ').replace(/[^\w-]+/g, '-') + '-walk.' + (type.includes('mp4') ? 'mp4' : 'webm');
+        link.download = (D.project.ref || (BRAND ? 'NITAQ' : 'project')).replace(/[^\w-]+/g, '-') + '-walk.' + (type.includes('mp4') ? 'mp4' : 'webm');
         document.body.appendChild(link);
         link.click();
         link.remove();
@@ -1101,7 +1110,7 @@
       var png = await renderPhoto(size.width, size.height);
       if (!photoDialog.open || session !== photoSession) return;
       photoUrl = URL.createObjectURL(png);
-      var file = (D.project.ref || 'NITAQ').replace(/[^\w-]+/g, '-');
+      var file = (D.project.ref || (BRAND ? 'NITAQ' : 'project')).replace(/[^\w-]+/g, '-');
       $('photoSave').href = photoUrl; $('photoSave').download = file + '-' + size.width + 'x' + size.height + '.png';
       $('photoPreview').src = photoUrl;
       $('photoStatus').textContent = size.width + ' × ' + size.height + ' px · PNG';
@@ -2185,6 +2194,69 @@
      Revit meshes includes the diagonals of faces split around openings (their triangles do not
      share vertices across the split): those showed as stray diagonal lines on floors and walls
      near doors. Vertices are matched by their (integer) position, so split pieces still join. */
+  /* Ceiling outlines (diba, 2026-12-19: "the ceiling all runs together, no line at its edges"). A Revit
+     ceiling can come in as its underside only, every face pointing down, so creaseEdges finds no
+     corner at all. Here the open edges of the undersides (all ceiling buckets together, same grid) are
+     the outline where the ceiling steps to another height (a dropped band, a bulkhead). An open edge with
+     more underside at the same height just across it is a split of the triangulation, not an edge. */
+  function ceilOutline(geos) {
+    var T = [], cell = 250, hash = new Map(), edges = new Map(), out = [];
+    var k = MESH.step / 1000, ox = MESH.origin[0] / 1000, oy = MESH.origin[1] / 1000, oz = MESH.origin[2] / 1000, under = {};
+    function roomsUnder(y) { // the rooms of the highest level with rooms below this ceiling (null: none known, keep the line)
+      if (under[y] !== undefined) return under[y];
+      var h = y * k + oy, best = null;
+      D.levels.forEach(function (L) { var rs = allRooms(L); if (rs && rs.length && L.elevation <= h - 0.6 && (!best || L.elevation > best.elevation)) best = L; });
+      return (under[y] = best ? allRooms(best).filter(function (r) { return r.poly && r.poly.length > 2; }) : null);
+    }
+    geos.forEach(function (g) {
+      var p = g.attributes.position.array, ix = g.index.array;
+      for (var t = 0; t < ix.length; t += 3) {
+        var a = ix[t] * 3, b = ix[t + 1] * 3, c = ix[t + 2] * 3;
+        if (p[a + 1] !== p[b + 1] || p[a + 1] !== p[c + 1]) continue; // flat undersides only
+        var tri = { y: p[a + 1], x: [p[a], p[b], p[c]], z: [p[a + 2], p[b + 2], p[c + 2]] };
+        var nY = (tri.z[1] - tri.z[0]) * (tri.x[2] - tri.x[0]) - (tri.x[1] - tri.x[0]) * (tri.z[2] - tri.z[0]);
+        if (nY >= 0) continue; // facing up: a top, not a ceiling seen from the room
+        T.push(tri);
+        var x0 = Math.floor(Math.min.apply(null, tri.x) / cell), x1 = Math.floor(Math.max.apply(null, tri.x) / cell);
+        var z0 = Math.floor(Math.min.apply(null, tri.z) / cell), z1 = Math.floor(Math.max.apply(null, tri.z) / cell);
+        for (var i = x0; i <= x1; i++) for (var j = z0; j <= z1; j++) { var hk = i + ',' + j; (hash.get(hk) || hash.set(hk, []).get(hk)).push(tri); }
+        for (var e = 0; e < 3; e++) {
+          var ax = tri.x[e], az = tri.z[e], bx = tri.x[(e + 1) % 3], bz = tri.z[(e + 1) % 3];
+          var k = tri.y + '|' + (ax < bx || (ax === bx && az < bz) ? ax + ',' + az + ',' + bx + ',' + bz : bx + ',' + bz + ',' + ax + ',' + az);
+          var r = edges.get(k); if (r) r.n++; else edges.set(k, { n: 1, t: tri, e: e });
+        }
+      }
+    });
+    function inside(tri, x, z) {
+      var d0 = (tri.x[1] - tri.x[0]) * (z - tri.z[0]) - (tri.z[1] - tri.z[0]) * (x - tri.x[0]);
+      var d1 = (tri.x[2] - tri.x[1]) * (z - tri.z[1]) - (tri.z[2] - tri.z[1]) * (x - tri.x[1]);
+      var d2 = (tri.x[0] - tri.x[2]) * (z - tri.z[2]) - (tri.z[0] - tri.z[2]) * (x - tri.x[2]);
+      return (d0 >= 0 && d1 >= 0 && d2 >= 0) || (d0 <= 0 && d1 <= 0 && d2 <= 0);
+    }
+    function covered(x, z, y, other) { // other: a ceiling at another height (the step of a bulkhead)
+      var l = hash.get(Math.floor(x / cell) + ',' + Math.floor(z / cell)); if (!l) return false;
+      for (var i = 0; i < l.length; i++) if ((other ? Math.abs(l[i].y - y) > 5 : Math.abs(l[i].y - y) <= 5) && inside(l[i], x, z)) return true;
+      return false;
+    }
+    edges.forEach(function (r) {
+      if (r.n !== 1) return;
+      var t = r.t, e = r.e, ax = t.x[e], az = t.z[e], bx = t.x[(e + 1) % 3], bz = t.z[(e + 1) % 3], cx = t.x[(e + 2) % 3], cz = t.z[(e + 2) % 3];
+      var dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz); if (L < 20) return;
+      var nx = -dz / L, nz = dx / L; if (nx * (cx - ax) + nz * (cz - az) > 0) { nx = -nx; nz = -nz; } // away from the face
+      // sampled at a quarter, the middle and three quarters: a split edge is covered along its length
+      var open = [0.25, 0.5, 0.75].some(function (f) { return !covered(ax + dx * f + nx * 30, az + dz * f + nz * 30, t.y); });
+      // only a step to another ceiling height is drawn: where the ceiling runs into a wall its edge lies
+      // inside the wall, and the line showed through it as a dotted line below the corner (diba, 2026-12-19)
+      var step = open && [0.25, 0.5, 0.75].some(function (f) { return covered(ax + dx * f + nx * 30, az + dz * f + nz * 30, t.y, true); });
+      // a strip dropped along a wall, with the room's ceiling running over it into the wall: across its
+      // wall side is the higher ceiling but no room; that edge is inside the wall, not a step one sees
+      if (step) { var R = roomsUnder(t.y); if (R && !R.some(function (r) { return inPoly((ax + dx * 0.5 + nx * 30) * k + ox, -((az + dz * 0.5 + nz * 30) * k + oz), r.poly); })) step = false; }
+      if (step) out.push(ax, t.y, az, bx, t.y, bz);
+    });
+    if (!out.length) return null;
+    var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
+    return g;
+  }
   function creaseEdges(g, deg, tJoins) {
     var p = g.attributes.position.array, idx = g.index ? g.index.array : null, n = idx ? idx.length : p.length / 3;
     var ids = new Map(), vid = new Int32Array(p.length / 3), next = 0;
@@ -2430,7 +2502,7 @@
           if (!fp.main) return;
           g = fp.main; smooth = true;
         }
-        var m = new THREE.Mesh(g, glass ? glassMat : lookMaterial(b, smooth));
+        var m = new THREE.Mesh(g, glass ? glassMat : liftDoorBucket(b, g) ? liftSteelMat(b) : lookMaterial(b, smooth));
         if (g.attributes.normal && m.material.flatShading) { m.material.flatShading = false; m.material.needsUpdate = true; }
         m.castShadow = !glass; m.receiveShadow = !glass; m.userData.bk = b; parent.add(m);
         var lk = lookOf(b); // ceramic outside wet rooms (wash-area basins): sanitary ware too
@@ -2483,7 +2555,10 @@
       // half their pixels to the wall's own depth, so they are pulled 0.3% of the distance to the eye)
       var edgeMatExt = new THREE.LineBasicMaterial({ color: new THREE.Color(0x3f382f).convertSRGBToLinear(), transparent: true, opacity: 0.7, clippingPlanes: [cutPlane] });
       var edgeMatArch = new THREE.LineBasicMaterial({ color: new THREE.Color(0x4a4238).convertSRGBToLinear(), transparent: true, opacity: 0.6, clippingPlanes: [cutPlane] });
-      [edgeMat, edgeMatExt, edgeMatArch].forEach(function (m) {
+      // ceilings: from across a room a dropped band or a bulkhead melted into the slab with the faint
+      // line (diba, 2026-12-19: "the ceiling all runs together"); their own firmer, warm grey line
+      var edgeMatCeil = new THREE.LineBasicMaterial({ color: new THREE.Color(0x6b6359).convertSRGBToLinear(), transparent: true, opacity: 0.55, clippingPlanes: [cutPlane] });
+      [edgeMat, edgeMatExt, edgeMatArch, edgeMatCeil].forEach(function (m) {
         m.onBeforeCompile = function (sh) { sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nmvPosition.xyz *= 1.0 - min(0.003, 0.04 / max(length(mvPosition.xyz), 0.001)); gl_Position = projectionMatrix * mvPosition;'); };
       });
       setTimeout(function () {
@@ -2504,7 +2579,9 @@
           var host = (joint.filter(function (e) { return e.k === 'arch'; })[0] || joint[0]).grp;
           if (jeg) host.add(new THREE.LineSegments(jeg, edgeMatExt));
         }
-        edgeQueue.forEach(function (e) { if (joint.indexOf(e) >= 0) return; var eg = creaseEdges(e.g, 30); if (eg) e.grp.add(new THREE.LineSegments(eg, e.k === 'ext' ? edgeMatExt : e.k === 'arch' ? edgeMatArch : edgeMat)); });
+        var ceilQ = edgeQueue.filter(function (e) { return e.k === 'ceil' && e.g.index; });
+        if (ceilQ.length) { var ceg = ceilOutline(ceilQ.map(function (e) { return e.g; })); if (ceg) ceilQ[0].grp.add(new THREE.LineSegments(ceg, edgeMatCeil)); }
+        edgeQueue.forEach(function (e) { if (joint.indexOf(e) >= 0) return; var eg = creaseEdges(e.g, 30); if (eg) e.grp.add(new THREE.LineSegments(eg, e.k === 'ext' ? edgeMatExt : e.k === 'arch' ? edgeMatArch : e.k === 'ceil' ? edgeMatCeil : edgeMat)); });
         edgeQueue = [];
       }, 50);
     }, 2).catch(function (err) { // never swallow the cause
@@ -3500,7 +3577,7 @@
     if (typeof sc.wall === 'string') trimMat.color.set(sc.wall).offsetHSL(0, 0, 0.02);
     if (trimParts.panels) trimParts.panels.visible = sc.id === 'classic';
     if (trimParts.cornice) trimParts.cornice.visible = sc.id === 'classic';
-    if (trimParts.gap) trimParts.gap.visible = sc.id === 'warm' || sc.id === 'calm';
+    if (trimParts.gap) trimParts.gap.visible = (sc.id === 'warm' || sc.id === 'calm') && S.ceil !== 'revit'; // not a Revit detail: the original ceiling has none (diba, 2026-12-19)
     if (trimParts.ceilFrame) trimParts.ceilFrame.visible = sc.id === 'classic';
   }
   var corniceGeo = null;
@@ -3627,7 +3704,7 @@
     }
     if (corn.length) {
       var gm = new THREE.InstancedMesh(box, gapMat, corn.length); // the shadow-gap reveal only (no cornice)
-      corn.forEach(function (c, i) { place(gm, i, c.pl, (c.t0 + c.t1) / 2, c.y - 0.008, c.t1 - c.t0 + 0.002, 0.016, 0.004, 0.0005); });
+      corn.forEach(function (c, i) { place(gm, i, c.pl, (c.t0 + c.t1) / 2, c.y - 0.009, c.t1 - c.t0 + 0.002, 0.016, 0.006, 0.002); }); // 5 mm proud and 1 mm under the ceiling: flush, it flickered with the wall and the ceiling as a dotted line from across a room
       trimParts.gap = gm; trimGroup.add(gm);
     }
     applyTrim(SCHEMES.filter(function (x) { return x.id === S.finish; })[0] || SCHEMES[0]);
@@ -4184,11 +4261,25 @@
            bare wall above it (user, 2026-12-05). The ceiling is read out to 65 cm into the room; where it
            is clearly higher (but not a double-height void, 116's arched bay), the curtain hangs just past the
            reveal, from the room's own ceiling. */
-        var cy = null, off = 0.15, y0 = null;
-        for (var dd = 0.15; dd <= 0.651; dd += 0.1) { var yc = ceilAt(c.x + nrm.x * dd, fy + 1.5, c.z + nrm.z * dd); if (yc == null) continue; if (y0 == null) y0 = yc; if (cy == null || (yc > cy + 0.1 && yc < y0 + 1.5)) { cy = yc; off = dd; } }
-        if (off > 0.15) { off += 0.05; why.push('reveal ' + off.toFixed(2)); }
+        /* A curtain pocket (diba, 2026-12-19): a slot 10 cm wide in the ceiling 40-50 cm from the glass, the
+           ceiling at the same height on both sides of it. Read as a deep reveal, the curtain hung from the
+           slab above the slot, 4 m tall and half a metre into the room. A higher run of 25 cm or less with
+           the room's ceiling again beyond it is the pocket: the curtain hangs in it, its head inside. */
+        var cy = null, off = 0.15, y0 = null, smp = [], pocket = false;
+        for (var dd = 0.15; dd <= 0.801; dd += 0.05) smp.push([dd, ceilAt(c.x + nrm.x * dd, fy + 1.5, c.z + nrm.z * dd)]);
+        smp.forEach(function (q) { if (y0 == null && q[1] != null) y0 = q[1]; });
+        if (y0 != null) {
+          var i0 = -1, i1 = -1;
+          for (var si = 0; si < smp.length; si++) { var sy = smp[si][1]; if (sy != null && sy > y0 + 0.1) { if (i0 < 0) i0 = si; i1 = si; } else if (i0 >= 0) break; }
+          var after = i1 >= 0 ? smp[i1 + 1] : null;
+          if (i0 >= 0 && after && after[1] != null && Math.abs(after[1] - y0) < 0.08 && smp[i1][0] - smp[i0][0] <= 0.2) {
+            pocket = true; cy = y0; off = (smp[i0][0] + smp[i1][0]) / 2; why.push('pocket ' + off.toFixed(2));
+          } else if (i0 >= 0 && smp[i0][0] <= 0.651 && smp[i0][1] < y0 + 1.5) {
+            cy = smp[i0][1]; off = smp[i0][0] + 0.05; why.push('reveal ' + off.toFixed(2));
+          } else cy = y0;
+        }
         if (cy == null) cy = w[3] + 0.15;
-        var H = cy - fy - 0.025, tan = new THREE.Vector3(-pl.n.z, 0, pl.n.x);
+        var H = cy - fy - 0.025 + (pocket ? 0.08 : 0), tan = new THREE.Vector3(-pl.n.z, 0, pl.n.x); // in a pocket the head runs up out of sight
         var pw = Math.min(1.6, Math.max(0.45, wd * 0.27)); // each panel: about a quarter of the window, gathered
         if (!curtainMat) {
           // sheer ivory voile (user: a little see-through, a colour away from the walls): lets the daylight
@@ -4203,7 +4294,7 @@
           m.renderOrder = 3; curtainGroup.add(m); made++;
         });
         var tl = wd + 0.4, tr = new THREE.Mesh(new THREE.BoxGeometry(tl, 0.025, 0.06), curtainTrackMat), tc2 = base.clone().addScaledVector(tan, tm);
-        tr.position.set(tc2.x, cy - 0.0125, tc2.z); tr.rotation.y = rot; curtainGroup.add(tr);
+        tr.position.set(tc2.x, cy - 0.0125 + (pocket ? 0.1 : 0), tc2.z); tr.rotation.y = rot; curtainGroup.add(tr);
         curtainLog.push({ level: pl.L.id, at: [+(c.x + CX).toFixed(2), +(-c.z + CY).toFixed(2)], w: +wd.toFixed(2), h: +H.toFixed(2), room: fr || bk, why: why.join(' ') });
       });
     });
@@ -6010,6 +6101,7 @@
     chandGroup.visible = !plain;
     suspendedCeilings.forEach(function (c) { c.mesh.visible = sc.id !== 'revit'; }); // the dropped ceilings of baths, kitchens, dressing rooms
     revitSpotGroup.visible = sc.id === 'revit' && revitSpotList.length > 0; // Revit's downlights, round and lit
+    if (trimParts.gap) { var fin = SCHEMES.filter(function (x) { return x.id === S.finish; })[0] || SCHEMES[0]; trimParts.gap.visible = (fin.id === 'warm' || fin.id === 'calm') && sc.id !== 'revit'; } // the shadow gap is ours, not Revit's
     revitSpotElems.forEach(function (g) { g.visible = !revitSpotGroup.visible; });
     if (revitSpotMats) { revitSpotMats.big.emissiveIntensity = revitSpotMats.small.emissiveIntensity = S.night ? 1.6 : 0.9; revitSpotMats.glow.opacity = S.night ? 0.5 : 0.14; }
     dirtyShadow();
@@ -6447,6 +6539,43 @@
       var ud = f.mat.userData, u = ud.triMapU || (ud.triTex ? (ud.triMapU = { value: ud.triTex }) : null); // may run before the shader compiles
       if (u) u.value = v && v.plain ? plainTex() : ud.triTex;
     });
+  }
+  /* A lift landing door (diba, 2026-12-19: "DH Lift Landing Door") comes in grey with no material name,
+     and every unnamed door used to turn into oak: the lift read as a wooden door. A door part that is not
+     wood and stands in the opening of a room named lift / elevator / مصعد / أسانسير is brushed steel,
+     in its own Revit shade. */
+  var liftBoxes = null, liftSteel = {};
+  function liftRoomBoxes() {
+    if (liftBoxes) return liftBoxes;
+    liftBoxes = [];
+    (D.levels || []).forEach(function (L) { (L.rooms || []).forEach(function (r) {
+      if (!/\b(lift|elevator)\b|مصعد|اسانسير|أسانسير/i.test((r.name || '') + ' ' + (r.nameAr || '')) || !r.poly) return;
+      var x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+      r.poly.forEach(function (q) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); });
+      liftBoxes.push([x0 - 0.8, y0 - 0.8, x1 + 0.8, y1 + 0.8]);
+    }); });
+    return liftBoxes;
+  }
+  function liftDoorBucket(b, g) {
+    if (b.grp !== 'door' || b.opacity < 1 || nameKind(lookOf(b)) === 'wood' || !liftRoomBoxes().length) return false;
+    var c = new THREE.Color(b.color), hsl = {}; c.getHSL(hsl);
+    if (hsl.s > 0.2) return false; // a coloured or brown leaf stays the door finish
+    var p = g.attributes.position.array, k = MESH.step / 1000, ox = MESH.origin[0] / 1000, oz = MESH.origin[2] / 1000;
+    for (var i = 0; i < p.length; i += 3) {
+      var x = p[i] * k + ox, y = -(p[i + 2] * k + oz);
+      if (!liftBoxes.some(function (q) { return x >= q[0] && x <= q[2] && y >= q[1] && y <= q[3]; })) return false;
+    }
+    return p.length > 0;
+  }
+  function liftSteelMat(b) {
+    if (liftSteel[b.color]) return liftSteel[b.color];
+    var c = new THREE.Color(b.color), hsl = {}; c.getHSL(hsl);
+    // half metal: as a full metal it took the dim hall and read charcoal
+    var m = new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(0.58, 0.03, Math.min(0.84, Math.max(0.7, hsl.l + 0.08))),
+      metalness: 0.45, roughness: 0.38, envMapIntensity: 1.2, side: THREE.FrontSide, clippingPlanes: [cutPlane], clipShadows: true });
+    triplanar(m, procFor('brushedSteel'), 1.25, 0.32, 0.17); // the brushed grain of the kitchen steel
+    m.userData.kind = 'liftSteel';
+    return (liftSteel[b.color] = m);
   }
   var archScreenMat = null;
   function lookMaterial(b, smooth) {
@@ -9229,7 +9358,7 @@
     });
     timed('groupRugs', function () { groupRugs(seatRecs, rugTaken); });
     timed('buildChandeliers', function () { buildChandeliers(); });
-    timed('buildCurtains', function () { buildCurtains(); });
+    if (D.curtains !== false) timed('buildCurtains', function () { buildCurtains(); }); // the engineer can export without curtains (Revit button)
     timed('dressWetAndKitchen', function () { dressWetAndKitchen(); });
     timed('buildFalseCeilings', function () { buildFalseCeilings(); });
     timed('raiseWardrobes', function () { raiseWardrobes(); });
@@ -11173,7 +11302,7 @@
   }
   if (Q.get('at')) whenModel(function () { setTimeout(function () { applyView(Q.get('at')); }, 200); });
   $('btnShare').onclick = function () {
-    var url = viewUrl(), title = nm(D.project) + ' · NITAQ';
+    var url = viewUrl(), title = nm(D.project) + (BRAND ? ' · NITAQ' : '');
     if (navigator.share) navigator.share({ title: title, text: T('shareText'), url: url }).catch(function () { /* closed */ });
     else if (navigator.clipboard) navigator.clipboard.writeText(url).then(function () { say(T('copied')); }, function () { window.open('https://wa.me/?text=' + encodeURIComponent(title + ' ' + url), '_blank', 'noopener'); });
     else window.open('https://wa.me/?text=' + encodeURIComponent(title + ' ' + url), '_blank', 'noopener');
@@ -11388,13 +11517,13 @@
   function renderNotes() {
     var ul = $('notes'); if (!ul) return;
     ul.innerHTML = ''; noteEls.forEach(function (e) { e.el.remove(); }); noteEls = [];
-    $('kNotes').textContent = T('notes'); $('noteSend').textContent = T('noteSend'); $('noteEmpty').textContent = T('noteEmpty');
+    $('kNotes').textContent = T('notes'); $('noteSend').textContent = T(BRAND ? 'noteSend' : 'noteSendPlain'); $('noteEmpty').textContent = T('noteEmpty');
     $('noteEmpty').hidden = notes.length > 0; $('noteSend').hidden = !notes.length;
     notes.forEach(function (n, i) {
       var li = document.createElement('li'), a = document.createElement('b'), s = document.createElement('span');
       a.style.fontWeight = 400; a.textContent = (i + 1) + ' · ' + n.text; s.textContent = n.room + (n.status === 'done' ? ' · ' + T('noteDone') : n.reply ? ' · ' + T('noteReplied') : '');
       li.appendChild(a); li.appendChild(s);
-      if (n.reply) { var rp = document.createElement('small'); rp.className = 'reply'; rp.textContent = T('office') + ': ' + n.reply; li.appendChild(rp); }
+      if (n.reply) { var rp = document.createElement('small'); rp.className = 'reply'; rp.textContent = T(BRAND ? 'office' : 'officePlain') + ': ' + n.reply; li.appendChild(rp); }
       li.tabIndex = 0; li.onclick = function () { goNote(n); }; li.onkeydown = function (e) { if (e.key === 'Enter') goNote(n); };
       if (!CLOUD) { var x = document.createElement('button'); x.className = 'del'; x.textContent = '×'; x.setAttribute('aria-label', T('delete')); x.onclick = function (e) { e.stopPropagation(); notes.splice(notes.indexOf(n), 1); saveLocal(); renderNotes(); }; li.appendChild(x); }
       ul.appendChild(li);

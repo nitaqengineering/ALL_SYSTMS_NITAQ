@@ -48,6 +48,32 @@ if not pick:
 ceiling = 'revit' if pick == CEIL_REVIT else 'cove'
 with io.open(ceil_file, 'w', encoding='utf-8') as f:
     f.write(u'revit' if ceiling == 'revit' else u'cove')
+
+# With or without the NITAQ brand (logo, name, WhatsApp, link preview). Last choice first.
+BRAND_ON, BRAND_OFF = u'بشعار نطاق', u'من غير أي حاجة تخص نطاق'
+brand_file = os.path.join(work, 'brand.txt')
+last_brand = io.open(brand_file, encoding='utf-8').read().strip() if os.path.isfile(brand_file) else ''
+pick = forms.CommandSwitchWindow.show(
+    [BRAND_OFF, BRAND_ON] if last_brand == 'nobrand' else [BRAND_ON, BRAND_OFF],
+    message=u'العرض يظهر بشعار نطاق ولا من غيره؟')
+if not pick:
+    script.exit()
+brand = 'nobrand' if pick == BRAND_OFF else 'brand'
+with io.open(brand_file, 'w', encoding='utf-8') as f:
+    f.write(u'nobrand' if brand == 'nobrand' else u'brand')
+
+# Curtains at the windows or not. Last choice first.
+CURT_ON, CURT_OFF = u'بستائر على الشبابيك', u'من غير ستائر'
+curt_file = os.path.join(work, 'curtains.txt')
+last_curt = io.open(curt_file, encoding='utf-8').read().strip() if os.path.isfile(curt_file) else ''
+pick = forms.CommandSwitchWindow.show(
+    [CURT_OFF, CURT_ON] if last_curt == 'nocurtains' else [CURT_ON, CURT_OFF],
+    message=u'نحط ستائر على الشبابيك؟')
+if not pick:
+    script.exit()
+curtains = 'nocurtains' if pick == CURT_OFF else 'curtains'
+with io.open(curt_file, 'w', encoding='utf-8') as f:
+    f.write(u'nocurtains' if curtains == 'nocurtains' else u'curtains')
 mesh_path = os.path.join(work, 'mesh.json')
 
 
@@ -80,8 +106,8 @@ try:
         bar.title = u'تحديث العرض: تجهيز العرض…'
         bar.update_progress(3, 4)
         config = os.path.join(work, slug + '.config.json')
-        code, o, e = run_node(u'showcase_build.mjs "{}" {} "{}" "{}" "{}" {}'.format(
-            export_path, slug, config if os.path.isfile(config) else '-', mesh_path, work, ceiling))
+        code, o, e = run_node(u'showcase_build.mjs "{}" {} "{}" "{}" "{}" {} {} {}'.format(
+            export_path, slug, config if os.path.isfile(config) else '-', mesh_path, work, ceiling, brand, curtains))
         if code != 0:
             raise Exception(u'تجهيز العرض:\n' + o + e)
         # Check before upload: errors stop it, warnings are the engineer's call.
@@ -121,6 +147,8 @@ except Exception as err:
     forms.alert(u'تعذّر تحديث العرض. التفاصيل في نافذة pyRevit.', exitscript=True)
 
 link = res['link']
+if brand == 'nobrand':  # the brand-free page: its link preview carries nothing of NITAQ
+    link = link.replace(u'/showcase/?', u'/showcase/view.html?')
 try:
     from System.Windows.Forms import Clipboard
     Clipboard.SetText(link)

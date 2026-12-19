@@ -1,6 +1,8 @@
 // Turn a showcase_export.py result (JSON) into public/showcase/data/<slug>.js.
 // Usage: node tools/revit/showcase_build.mjs export.json <slug> [config.json|-] [mesh.json] [outDir] [cove|revit]
 // The last argument (or config "ceiling") is the ceiling the viewer opens with: revit = as modelled.
+// Then [brand|nobrand] (or config "brand": false): nobrand = the link shows nothing of NITAQ.
+// Then [curtains|nocurtains] (or config "curtains": false): nocurtains = the viewer adds no curtains.
 // outDir defaults to public/showcase/data (the Revit button on an engineer's PC passes its own folder).
 // mesh.json (from showcase_export_mesh.py) adds the real Revit geometry as
 // public/showcase/data/<slug>.bin; the viewer then draws that instead of rebuilding walls.
@@ -12,7 +14,7 @@
 import {readFile, writeFile, copyFile, mkdir, rm} from 'node:fs/promises';
 import {extname} from 'node:path';
 
-const [src, slug, cfgPath, meshPath, outArg, ceilArg] = process.argv.slice(2);
+const [src, slug, cfgPath, meshPath, outArg, ceilArg, brandArg, curtainArg] = process.argv.slice(2);
 const OUT = (outArg || 'public/showcase/data').replace(/[\\/]+$/, '');
 await mkdir(OUT, {recursive: true});
 if (!src || !/^[a-z0-9-]{1,60}$/.test(slug || '')) {
@@ -58,6 +60,8 @@ const out = {
   // Furniture replacement metadata. Older exports omit kind.
   furniture: ex.furniture || []
 };
+if (brandArg === 'nobrand' || (!brandArg && cfg.brand === false)) out.brand = false; // chosen at export: no NITAQ logo, name or contact in this link
+if (curtainArg === 'nocurtains' || (!curtainArg && cfg.curtains === false)) out.curtains = false; // chosen at export: no curtains at the windows
 if ((ceilArg || cfg.ceiling) === 'revit') out.ceiling = 'revit'; // chosen at export (the Revit button): the viewer opens on the ceiling as modelled
 if (Array.isArray(cfg.tour) && cfg.tour.length) out.tour = cfg.tour.filter((t) => t && (Number.isInteger(t.view) || typeof t.room === 'string'))
   .map((t) => ({...(Number.isInteger(t.view) ? {view: t.view} : {room: t.room}), ...(t.ar ? {ar: String(t.ar)} : {}), ...(t.en ? {en: String(t.en)} : {})}));
