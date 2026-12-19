@@ -4168,14 +4168,14 @@ const officeFind = v => String(v ?? '').normalize('NFKC').toLowerCase().replace(
 function fieldUpdate(db, user, base, item) {
   const l = db.leads.find(x => x.id === base.id);
   if (!l || !isMine(user, l) || !canEdit(user, l) || l.workst === 'Done') throw Error('هذا السجل غير متاح للتعديل');
-  if (JSON.stringify(l) !== JSON.stringify(base)) throw Error('تغيّر السجل. افتحه من جديد لمراجعة التحديث.');
+  if (!NitaqCrmSafety.equal(l, base)) throw Error('تغيّر السجل. افتحه من جديد لمراجعة التحديث.');
   if (item.kind === 'cycle') {
     const log = designEntries(l),
       {
         since,
         last
       } = designState(l);
-    if (!item.id || log.some(e => e.id === item.id) || !designEvents.includes(item.event) || Boolean(since) !== (item.event === designEvents[1])) throw Error('راجع تسلسل أحداث التصميم');
+    if (!item.id || log.some(e => e.id === item.id) || !allowedDesignEvents(since).includes(item.event)) throw Error('راجع تسلسل أحداث التصميم');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(item.date) || addDays(item.date, 0) !== item.date || item.date > todayISO() || item.date < (last?.date || '') || !item.note || item.note.length > 500) throw Error('راجع التاريخ والملاحظة');
     const entry = {
       id: item.id,
@@ -4726,7 +4726,15 @@ function Agenda({
     [q, search] = useState('');
   const people = cIdx(db),
     name = l => (people.get(l.clientId)?.name || '—') + ' · ' + l.sketchNo;
-  const leads = db.leads.filter(l => isMine(me, l) && l.workst !== 'Done' && officeFind(name(l) + ' ' + (l.projectNo || '')).includes(officeFind(q)));
+  const matched = db.leads.filter(l => isMine(me, l) && officeFind(name(l) + ' ' + (l.projectNo || '')).includes(officeFind(q)));
+  const leads = matched.filter(l => l.workst !== 'Done');
+  const today = todayISO(),
+    end = addDays(today, 6);
+  const activeStaff = db.users.filter(u => u.active !== false);
+  const disabledStaff = new Set(db.users.filter(u => u.active === false).map(u => u.id));
+  useEffect(() => {
+    if (user && !db.users.some(u => u.id === user && u.active !== false)) person('');
+  }, [user, db.users]);
   const events = leads.flatMap(l => [...(gradeOf(l.grade).live && l.nextDate ? [{
     l,
     date: l.nextDate,
@@ -4743,7 +4751,10 @@ function Agenda({
     what: 'معاينة ' + e.time,
     who: e.staff,
     visit: true
-  }))]).filter(e => !user || e.who === user).sort((a, b) => a.date.localeCompare(b.date) || a.what.localeCompare(b.what));
+  }))]).map(e => ({
+    ...e,
+    who: e.who && !disabledStaff.has(e.who) ? e.who : null
+  })).filter(e => !user || e.who === user).sort((a, b) => a.date.localeCompare(b.date) || a.what.localeCompare(b.what));
   const week = Array.from({
     length: 7
   }, (_, i) => addDays(date, i));
@@ -4753,7 +4764,9 @@ function Agenda({
     length: 31
   }, (_, i) => addDays(first, i)).filter(d => d.slice(0, 7) === first.slice(0, 7));
   const step = n => day(mode === 'month' ? n > 0 ? addDays(month.at(-1), 1) : addDays(first, -1).slice(0, 7) + '-01' : addDays(date, n * 7));
-  const selected = leads.filter(l => !user || l.engineerId === user || l.ownerId === user);
+  const historical = matched.filter(l => !user || l.engineerId === user || l.ownerId === user);
+  const selected = historical.filter(l => l.workst !== 'Done');
+  const waiting = selected.filter(l => designState(l).since);
   const row = l => /*#__PURE__*/React.createElement("button", {
     className: "btn ghost",
     key: l.id,
@@ -4776,7 +4789,7 @@ function Agenda({
     onChange: e => person(e.target.value)
   }, /*#__PURE__*/React.createElement("option", {
     value: ""
-  }, "\u0643\u0644 \u0627\u0644\u0645\u0648\u0638\u0641\u064A\u0646"), db.users.map(u => /*#__PURE__*/React.createElement("option", {
+  }, "\u0643\u0644 \u0627\u0644\u0645\u0648\u0638\u0641\u064A\u0646"), activeStaff.map(u => /*#__PURE__*/React.createElement("option", {
     key: u.id,
     value: u.id
   }, u.name))), ['calendar', 'month', 'load'].includes(mode) && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
@@ -4795,18 +4808,23 @@ function Agenda({
     onClick: () => step(1)
   }, "\u0627\u0644\u062A\u0627\u0644\u064A"))), /*#__PURE__*/React.createElement("div", {
     className: "crmStats officeStats"
-  }, [[selected.filter(l => l.grade === 'vimp').length, 'على التوقيع', 'pipeline'], [selected.filter(l => l.projectNo).length, 'مشاريع بأرقام', 'projects'], [events.filter(e => week.includes(e.date)).length, 'مواعيد 7 أيام', 'calendar'], [selected.filter(l => designState(l).since).length, 'بانتظار العميل', 'cycle'], [events.filter(e => e.date < todayISO()).length, 'مواعيد متأخرة', 'overdue']].map(([n, t, k]) => /*#__PURE__*/React.createElement("button", {
+  }, [[selected.filter(l => l.grade === 'vimp').length, 'على التوقيع', 'pipeline'], [selected.filter(l => l.projectNo).length, 'مشاريع بأرقام', 'projects'], [events.filter(e => e.date >= today && e.date <= end).length, 'من اليوم حتى ' + end, 'calendar'], [waiting.length, 'بانتظار العميل', 'waiting'], [events.filter(e => e.date < todayISO()).length, 'مواعيد متأخرة', 'overdue']].map(([n, t, k]) => /*#__PURE__*/React.createElement("button", {
     key: k,
-    onClick: () => tab(k)
+    onClick: () => {
+      if (k === 'calendar') day(today);
+      tab(k);
+    }
   }, /*#__PURE__*/React.createElement("span", null, t), /*#__PURE__*/React.createElement("strong", null, n)))), /*#__PURE__*/React.createElement("div", {
     className: "dayTabs"
-  }, [['summary', 'نظرة عامة'], ['calendar', 'الأسبوع'], ['month', 'الشهر'], ['projects', 'المشاريع'], ['timeline', 'خط التسليم'], ['cycle', 'دورة التصميم'], ['ask', 'اسأل السجل'], ['load', 'عبء العمل'], ['pipeline', 'الفرص'], ['alerts', 'تنبيهات البيانات']].map(([id, t]) => /*#__PURE__*/React.createElement("button", {
+  }, [['summary', 'نظرة عامة'], ['calendar', 'الأسبوع'], ['month', 'الشهر'], ['projects', 'المشاريع'], ['timeline', 'خط التسليم'], ['cycle', 'دورة التصميم'], ['waiting', 'انتظار العميل'], ['overdue', 'المتأخرة'], ['ask', 'اسأل السجل'], ['load', 'عبء العمل'], ['pipeline', 'الفرص'], ['alerts', 'تنبيهات البيانات']].map(([id, t]) => /*#__PURE__*/React.createElement("button", {
     className: 'btn ' + (mode === id ? 'gold' : 'ghost'),
     key: id,
+    "aria-pressed": mode === id,
     onClick: () => tab(id)
-  }, t))), ['summary', 'projects', 'timeline', 'cycle', 'ask', 'overdue'].includes(mode) && /*#__PURE__*/React.createElement(OfficeInsights, {
+  }, t))), ['summary', 'projects', 'timeline', 'cycle', 'waiting', 'ask', 'overdue'].includes(mode) && /*#__PURE__*/React.createElement(OfficeInsights, {
     key: mode,
-    selected,
+    selected: mode === 'waiting' ? waiting : selected,
+    historical,
     events,
     open,
     db,
@@ -4833,12 +4851,12 @@ function Agenda({
     key: i,
     className: "btn ghost",
     onClick: () => e.visit ? field(e.l.id) : open(e.l)
-  }, e.what, " \xB7 ", name(e.l), " \xB7 ", uName(db, e.who) || 'غير مسند')))), mode === 'load' && [...new Set(events.map(e => e.who))].map(id => {
+  }, e.what, " \xB7 ", name(e.l), " \xB7 ", uName(db, e.who) || (e.who ? 'الموظف غير ظاهر' : 'غير مسند'))))), mode === 'load' && [...new Set(events.map(e => e.who))].map(id => {
     const list = events.filter(e => e.who === id);
     return /*#__PURE__*/React.createElement("article", {
-      key: id || 'none',
+      key: JSON.stringify(id),
       className: "card fieldItem"
-    }, /*#__PURE__*/React.createElement("h3", null, uName(db, id) || 'غير مسند'), /*#__PURE__*/React.createElement("p", null, "\u0645\u062A\u0623\u062E\u0631 ", list.filter(e => e.date < todayISO()).length, " \xB7 \u0647\u0630\u0627 \u0627\u0644\u0623\u0633\u0628\u0648\u0639 ", list.filter(e => week.includes(e.date)).length), list.filter(e => week.includes(e.date) || e.date < todayISO()).map((e, i) => /*#__PURE__*/React.createElement("button", {
+    }, /*#__PURE__*/React.createElement("h3", null, uName(db, id) || (id ? 'الموظف غير ظاهر' : 'غير مسند')), /*#__PURE__*/React.createElement("p", null, "\u0645\u062A\u0623\u062E\u0631 ", list.filter(e => e.date < todayISO()).length, " \xB7 \u0627\u0644\u0623\u0633\u0628\u0648\u0639 \u0627\u0644\u0645\u0639\u0631\u0648\u0636 ", list.filter(e => week.includes(e.date)).length), list.filter(e => week.includes(e.date) || e.date < todayISO()).map((e, i) => /*#__PURE__*/React.createElement("button", {
       className: "btn ghost",
       key: i,
       onClick: () => open(e.l)
@@ -5260,13 +5278,14 @@ function ProjectJump({
 }
 const designEvents = ['انتظار العميل', 'استلام رد العميل', 'طلب تعديل من العميل', 'سبب تأخير التسليم', 'استئناف التصميم'];
 const designEntries = l => Array.isArray(l.crmDesignLog) ? l.crmDesignLog : [];
+const allowedDesignEvents = since => designEvents.filter((_, i) => since ? [1, 2, 3].includes(i) : i !== 1);
 function designState(l) {
   const history = designEntries(l);
   let since = '',
     days = 0;
   for (const e of history) {
     if (e.event === designEvents[0] && !since) since = e.date;
-    if (e.event === designEvents[1] && since) {
+    if (since && (e.event === designEvents[1] || e.event === designEvents[2])) {
       days += Math.max(0, diffDays(e.date, since));
       since = '';
     }
@@ -5292,8 +5311,12 @@ function DesignCycle({
   } = designState(lead);
   const history = designEntries(lead);
   const editable = canEdit(me, lead) && lead.workst !== 'Done';
+  const stale = draft && !NitaqCrmSafety.equal(draft, lead);
+  const [choice, pickEvent] = useState('');
+  const options = allowedDesignEvents(since);
   async function submit(ev) {
     ev.preventDefault();
+    if (stale || !options.includes(choice)) return;
     const data = new FormData(ev.currentTarget);
     try {
       const saved = await apply(draft, {
@@ -5316,15 +5339,24 @@ function DesignCycle({
     className: "dayTools"
   }, /*#__PURE__*/React.createElement("h3", null, "\u062F\u0648\u0631\u0629 \u0627\u0644\u062A\u0635\u0645\u064A\u0645"), /*#__PURE__*/React.createElement("span", null, since ? 'بانتظار العميل منذ ' + since : 'لا يوجد انتظار مفتوح', " \xB7 \u0625\u062C\u0645\u0627\u0644\u064A \u0627\u0644\u0627\u0646\u062A\u0638\u0627\u0631 \u0627\u0644\u0645\u0633\u062C\u0651\u0644 ", days, " \u064A\u0648\u0645"), editable && !draft && /*#__PURE__*/React.createElement("button", {
     className: "btn ghost",
-    onClick: () => setDraft(lead)
+    onClick: () => {
+      setDraft(lead);
+      pickEvent(options[0]);
+    }
   }, "\u062A\u0633\u062C\u064A\u0644 \u062D\u062F\u062B")), editable && draft && /*#__PURE__*/React.createElement("form", {
     className: "dayTools",
     onSubmit: submit
   }, /*#__PURE__*/React.createElement("select", {
     name: "event",
     "aria-label": "\u062D\u062F\u062B \u0627\u0644\u062A\u0635\u0645\u064A\u0645",
-    className: "in"
-  }, designEvents.filter((_, i) => since ? i === 1 : i !== 1).map(t => /*#__PURE__*/React.createElement("option", {
+    className: "in",
+    required: true,
+    value: choice,
+    onChange: e => pickEvent(e.target.value)
+  }, /*#__PURE__*/React.createElement("option", {
+    value: "",
+    disabled: true
+  }, "\u0627\u062E\u062A\u0631 \u0627\u0644\u062D\u062F\u062B"), options.map(t => /*#__PURE__*/React.createElement("option", {
     key: t
   }, t))), /*#__PURE__*/React.createElement("input", {
     "aria-label": "\u062A\u0627\u0631\u064A\u062E \u0627\u0644\u062D\u062F\u062B",
@@ -5342,7 +5374,19 @@ function DesignCycle({
     placeholder: "\u0627\u0644\u0633\u0628\u0628 \u0623\u0648 \u0645\u0631\u062C\u0639 \u0627\u0644\u062A\u0648\u0627\u0635\u0644",
     maxLength: 500,
     required: true
-  }), /*#__PURE__*/React.createElement("button", {
+  }), stale && /*#__PURE__*/React.createElement("div", {
+    role: "alert",
+    className: "warn"
+  }, "\u062A\u063A\u064A\u0651\u0631 \u0627\u0644\u0633\u062C\u0644 \u0623\u062B\u0646\u0627\u0621 \u0627\u0644\u0643\u062A\u0627\u0628\u0629. \u0622\u062E\u0631 \u062D\u062F\u062B \u0645\u0633\u062C\u0644 \xB7 ", history.at(-1)?.event || 'لا يوجد', " ", history.at(-1)?.date, " \xB7 \u0631\u0627\u062C\u0639 \u0627\u0644\u062D\u062F\u062B \u0648\u0627\u0644\u062A\u0627\u0631\u064A\u062E \u0642\u0628\u0644 \u0627\u0644\u062D\u0641\u0638.", /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn ghost",
+    onClick: () => {
+      setDraft(lead);
+      pickEvent('');
+      warn('');
+    }
+  }, "\u0627\u0633\u062A\u062E\u062F\u0627\u0645 \u0623\u062D\u062F\u062B \u0646\u0633\u062E\u0629 \u0648\u0627\u0644\u0627\u062D\u062A\u0641\u0627\u0638 \u0628\u0627\u0644\u0645\u0644\u0627\u062D\u0638\u0629")), /*#__PURE__*/React.createElement("button", {
+    disabled: !!stale || !options.includes(choice),
     className: "btn gold"
   }, "\u062D\u0641\u0638 \u0627\u0644\u062D\u062F\u062B"), /*#__PURE__*/React.createElement("button", {
     className: "btn ghost",
@@ -5359,6 +5403,7 @@ function DesignCycle({
 }
 function OfficeInsights({
   selected,
+  historical,
   events,
   open,
   db,
@@ -5391,9 +5436,9 @@ function OfficeInsights({
       lead: l
     }))));
   }
-  if (mode === 'cycle') return /*#__PURE__*/React.createElement("section", {
+  if (mode === 'cycle' || mode === 'waiting') return /*#__PURE__*/React.createElement("section", {
     className: "card fieldItem officeRows"
-  }, /*#__PURE__*/React.createElement("h3", null, "\u0625\u0635\u062F\u0627\u0631\u0627\u062A \u0627\u0644\u0645\u062E\u0637\u0637\u0627\u062A \u0648\u0627\u0646\u062A\u0638\u0627\u0631 \u0627\u0644\u0639\u0645\u064A\u0644"), selected.length === 0 && /*#__PURE__*/React.createElement("p", null, "\u0644\u0627 \u062A\u0648\u062C\u062F \u0646\u062A\u0627\u0626\u062C"), selected.map(l => {
+  }, /*#__PURE__*/React.createElement("h3", null, mode === 'waiting' ? 'بانتظار العميل · ' + selected.length : 'إصدارات المخططات وانتظار العميل'), selected.length === 0 && /*#__PURE__*/React.createElement("p", null, "\u0644\u0627 \u062A\u0648\u062C\u062F \u0646\u062A\u0627\u0626\u062C"), selected.map(l => {
     const {
       since,
       days,
@@ -5408,19 +5453,19 @@ function OfficeInsights({
   }));
   if (mode === 'summary') return /*#__PURE__*/React.createElement("section", {
     className: "card fieldItem"
-  }, /*#__PURE__*/React.createElement("h3", null, "\u062D\u0631\u0643\u0629 \u0627\u0644\u0633\u062C\u0644\u0627\u062A \u0627\u0644\u0645\u0641\u062A\u0648\u062D\u0629"), [7, 30].map(n => {
+  }, /*#__PURE__*/React.createElement("h3", null, "\u062D\u0631\u0643\u0629 \u0627\u0644\u0633\u062C\u0644\u0627\u062A \u0628\u0645\u0627 \u0641\u064A\u0647\u0627 \u0627\u0644\u0623\u0631\u0634\u064A\u0641"), [7, 30].map(n => {
     const from = addDays(now, 1 - n),
       within = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}/.test(s) && s.slice(0, 10) >= from && s.slice(0, 10) <= now;
     return /*#__PURE__*/React.createElement("p", {
       key: n
-    }, "\u0622\u062E\u0631 ", n, " \u0623\u064A\u0627\u0645 \xB7 ", selected.filter(l => within(l.createdAt)).length, " \u0633\u062C\u0644 \u062C\u062F\u064A\u062F \xB7 ", selected.filter(l => Array.isArray(l.gradeLog) && l.gradeLog.some(g => g?.g === 'proj' && within(g.date))).length, " \u0633\u062C\u0644 \u0627\u0646\u062A\u0642\u0644 \u0644\u0645\u0634\u0631\u0648\u0639");
+    }, "\u0622\u062E\u0631 ", n, " \u0623\u064A\u0627\u0645 \xB7 ", historical.filter(l => within(l.createdAt)).length, " \u0633\u062C\u0644 \u062C\u062F\u064A\u062F \xB7 ", historical.filter(l => Array.isArray(l.gradeLog) && l.gradeLog.some(g => g?.g === 'proj' && within(g.date))).length, " \u0633\u062C\u0644 \u0627\u0646\u062A\u0642\u0644 \u0644\u0645\u0634\u0631\u0648\u0639");
   }), /*#__PURE__*/React.createElement("h3", null, "\u0639\u0644\u0649 \u0627\u0644\u062A\u0648\u0642\u064A\u0639 \xB7 ", hot.length), list(hot, l => l.nextDate || 'بدون موعد'));
   const questions = ['مين الأقرب للتعاقد؟', 'مين عليه ضغط؟', 'إيه المتأخر؟', 'مين محتاج تدخل اليوم؟'];
   if (can(me, 'reports')) questions.push('أي مصدر أعلى تحويل؟');
   const counts = new Map(),
     sources = new Map();
   for (const e of events.filter(e => e.date <= addDays(now, 6))) counts.set(e.who, (counts.get(e.who) || 0) + 1);
-  if (ask === 4 && can(me, 'reports')) for (const l of selected) {
+  if (ask === 4 && can(me, 'reports')) for (const l of historical) {
     if (!['proj', 'dead'].includes(l.grade)) continue;
     const k = clients.get(l.clientId)?.source || 'غير محدد',
       s = sources.get(k) || [0, 0];
@@ -5430,7 +5475,7 @@ function OfficeInsights({
   }
   return /*#__PURE__*/React.createElement("section", {
     className: "card fieldItem"
-  }, /*#__PURE__*/React.createElement("div", {
+  }, mode !== 'overdue' && /*#__PURE__*/React.createElement("div", {
     className: "dayTabs"
   }, questions.map((t, i) => /*#__PURE__*/React.createElement("button", {
     className: 'btn ' + (i === ask ? 'gold' : 'ghost'),
@@ -5439,9 +5484,9 @@ function OfficeInsights({
     onClick: () => choose(i)
   }, t))), /*#__PURE__*/React.createElement("p", {
     className: "hint"
-  }, "\u0628\u062D\u0633\u0628 \u0627\u0644\u0633\u062C\u0644\u0627\u062A \u0627\u0644\u0645\u0641\u062A\u0648\u062D\u0629 \u0627\u0644\u0645\u0637\u0627\u0628\u0642\u0629 \u0644\u0644\u0641\u0644\u0627\u062A\u0631 \xB7 ", now), ask === 0 && list(hot, l => 'هام جدًا · ' + (l.nextDate || 'بدون موعد')), ask === 1 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", null, "\u0627\u0644\u0645\u0648\u0627\u0639\u064A\u062F \u0627\u0644\u0645\u062A\u0623\u062E\u0631\u0629 \u0648\u0627\u0644\u0645\u0633\u062A\u062D\u0642\u0629 \u062E\u0644\u0627\u0644 \u0633\u0628\u0639\u0629 \u0623\u064A\u0627\u0645"), !counts.size && /*#__PURE__*/React.createElement("p", null, "\u0644\u0627 \u0645\u0648\u0627\u0639\u064A\u062F"), [...counts].sort((a, b) => b[1] - a[1]).map(([id, count]) => /*#__PURE__*/React.createElement("details", {
-    key: id || 'none'
-  }, /*#__PURE__*/React.createElement("summary", null, uName(db, id) || 'غير مسند', " \xB7 ", count), events.filter(e => e.who === id && e.date <= addDays(now, 6)).map((e, i) => /*#__PURE__*/React.createElement("button", {
+  }, ask === 4 ? 'بحسب النتائج المطابقة بما فيها الأرشيف' : 'بحسب السجلات المفتوحة المطابقة للفلاتر', " \xB7 ", now), ask === 0 && list(hot, l => 'هام جدًا · ' + (l.nextDate || 'بدون موعد')), ask === 1 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", null, "\u0627\u0644\u0645\u0648\u0627\u0639\u064A\u062F \u0627\u0644\u0645\u062A\u0623\u062E\u0631\u0629 \u0648\u0627\u0644\u0645\u0633\u062A\u062D\u0642\u0629 \u062E\u0644\u0627\u0644 \u0633\u0628\u0639\u0629 \u0623\u064A\u0627\u0645"), !counts.size && /*#__PURE__*/React.createElement("p", null, "\u0644\u0627 \u0645\u0648\u0627\u0639\u064A\u062F"), [...counts].sort((a, b) => b[1] - a[1]).map(([id, count]) => /*#__PURE__*/React.createElement("details", {
+    key: JSON.stringify(id)
+  }, /*#__PURE__*/React.createElement("summary", null, uName(db, id) || (id ? 'الموظف غير ظاهر' : 'غير مسند'), " \xB7 ", count), events.filter(e => e.who === id && e.date <= addDays(now, 6)).map((e, i) => /*#__PURE__*/React.createElement("button", {
     key: i,
     className: "btn ghost",
     onClick: () => open(e.l)
@@ -5449,7 +5494,7 @@ function OfficeInsights({
     key: i,
     className: "btn ghost",
     onClick: () => open(e.l)
-  }, title(e.l), " \xB7 ", e.what, " \xB7 ", e.date, " \xB7 ", uName(db, e.who) || 'غير مسند')) : /*#__PURE__*/React.createElement("p", null, "\u0644\u0627 \u064A\u0648\u062C\u062F \u062A\u0623\u062E\u064A\u0631 \u0645\u0633\u062C\u0651\u0644")), ask === 3 && list(selected.filter(l => ['today', 'late', 'none'].includes(followUp(l).k)), l => followUp(l).l), ask === 4 && can(me, 'reports') && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", null, "\u0627\u0644\u0645\u0634\u0627\u0631\u064A\u0639 \u0645\u0646 \u0625\u062C\u0645\u0627\u0644\u064A \u0627\u0644\u0645\u0634\u0631\u0648\u0639 \u0648\u063A\u064A\u0631 \u0627\u0644\u0641\u0639\u0651\u0627\u0644 \u0636\u0645\u0646 \u0627\u0644\u0646\u062A\u0627\u0626\u062C \u0627\u0644\u062D\u0627\u0644\u064A\u0629"), !sources.size && /*#__PURE__*/React.createElement("p", null, "\u0644\u0627 \u062A\u0648\u062C\u062F \u0646\u062A\u0627\u0626\u062C \u0645\u062D\u0633\u0648\u0645\u0629"), [...sources].sort((a, b) => b[1][0] / b[1][1] - a[1][0] / a[1][1]).map(([k, [won, n]]) => /*#__PURE__*/React.createElement("p", {
+  }, title(e.l), " \xB7 ", e.what, " \xB7 ", e.date, " \xB7 ", uName(db, e.who) || (e.who ? 'الموظف غير ظاهر' : 'غير مسند'))) : /*#__PURE__*/React.createElement("p", null, "\u0644\u0627 \u064A\u0648\u062C\u062F \u062A\u0623\u062E\u064A\u0631 \u0645\u0633\u062C\u0651\u0644")), ask === 3 && list(selected.filter(l => ['today', 'late', 'none'].includes(followUp(l).k)), l => followUp(l).l), ask === 4 && can(me, 'reports') && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", null, "\u0627\u0644\u0645\u0634\u0627\u0631\u064A\u0639 \u0645\u0646 \u0625\u062C\u0645\u0627\u0644\u064A \u0627\u0644\u0645\u0634\u0631\u0648\u0639 \u0648\u063A\u064A\u0631 \u0627\u0644\u0641\u0639\u0651\u0627\u0644 \u0636\u0645\u0646 \u0627\u0644\u0646\u062A\u0627\u0626\u062C \u0627\u0644\u062D\u0627\u0644\u064A\u0629"), !sources.size && /*#__PURE__*/React.createElement("p", null, "\u0644\u0627 \u062A\u0648\u062C\u062F \u0646\u062A\u0627\u0626\u062C \u0645\u062D\u0633\u0648\u0645\u0629"), [...sources].sort((a, b) => b[1][0] / b[1][1] - a[1][0] / a[1][1]).map(([k, [won, n]]) => /*#__PURE__*/React.createElement("p", {
     key: k
   }, k, " \xB7 ", won, " \u0645\u0646 ", n, " \xB7 ", Math.round(100 * won / n), "%"))));
 }
@@ -8007,7 +8052,7 @@ function App() {
       note = 'رجع اسكتش — رقم المشروع ' + cur.projectNo + ' اترفع';
       seq = releaseProjectSeq(db, id, cur.projectNo);
     }
-    setDbC(d => ({
+    return setDbC(d => ({
       ...d,
       projSeq: seq,
       leads: d.leads.map(x => {
@@ -8113,8 +8158,8 @@ function App() {
   };
   const moveGrade = (lead, grade) => {
     const current = dbRef.current.leads.find(l => l.id === lead.id);
-    if (current !== lead || !isMine(me, current) || !canEdit(me, current) || current.projectNo || current.workst === 'Done' || !GRADES.some(g => g.live && g.id === current.grade) || !GRADES.some(g => g.live && g.id === grade)) return toast('تغيرت الفرصة أو لا يمكن نقلها. راجع السجل.');
-    patchLead(current.id, {
+    if (!current || !NitaqCrmSafety.equal(current, lead) || !isMine(me, current) || !canEdit(me, current) || current.projectNo || current.workst === 'Done' || !GRADES.some(g => g.live && g.id === current.grade) || !GRADES.some(g => g.live && g.id === grade)) return toast('تغيرت الفرصة أو لا يمكن نقلها. راجع السجل.');
+    return patchLead(current.id, {
       grade
     });
   };
@@ -8367,7 +8412,7 @@ function App() {
     className: "vchip",
     dir: "ltr",
     title: t2
-  }, "CRM 18.12 R6")), /*#__PURE__*/React.createElement("span", {
+  }, "CRM 19.12 R7")), /*#__PURE__*/React.createElement("span", {
     className: "grow"
   }), inCloud && /*#__PURE__*/React.createElement("span", {
     className: "svchip",

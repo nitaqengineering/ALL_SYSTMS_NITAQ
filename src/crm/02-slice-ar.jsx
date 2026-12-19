@@ -1308,10 +1308,10 @@ const officeFind=v=>String(v??'').normalize('NFKC').toLowerCase().replace(/[٠-�
 function fieldUpdate(db,user,base,item){
  const l=db.leads.find(x=>x.id===base.id);
  if(!l||!isMine(user,l)||!canEdit(user,l)||l.workst==='Done')throw Error('هذا السجل غير متاح للتعديل');
- if(JSON.stringify(l)!==JSON.stringify(base))throw Error('تغيّر السجل. افتحه من جديد لمراجعة التحديث.');
+ if(!NitaqCrmSafety.equal(l,base))throw Error('تغيّر السجل. افتحه من جديد لمراجعة التحديث.');
  if(item.kind==='cycle'){
   const log=designEntries(l),{since,last}=designState(l);
-  if(!item.id||log.some(e=>e.id===item.id)||!designEvents.includes(item.event)||Boolean(since)!==(item.event===designEvents[1]))throw Error('راجع تسلسل أحداث التصميم');
+  if(!item.id||log.some(e=>e.id===item.id)||!allowedDesignEvents(since).includes(item.event))throw Error('راجع تسلسل أحداث التصميم');
   if(!/^\d{4}-\d{2}-\d{2}$/.test(item.date)||addDays(item.date,0)!==item.date||item.date>todayISO()||item.date<(last?.date||'')||!item.note||item.note.length>500)throw Error('راجع التاريخ والملاحظة');
   const entry={id:item.id,date:item.date,event:item.event,note:item.note,byId:user.id,at:new Date().toISOString()};
   return {...db,leads:db.leads.map(x=>x.id===l.id?{...l,crmDesignLog:[...log,entry],crmActivityLabel:item.event+' · '+entry.at}:x)};
@@ -1485,37 +1485,44 @@ function Agenda({db,me,open,field,moveGrade}){
  };
  const [mode,tab]=useState('calendar'),[date,day]=useState(todayISO()),[user,person]=useState(''),[q,search]=useState('');
  const people=cIdx(db),name=l=>(people.get(l.clientId)?.name||'—')+' · '+l.sketchNo;
- const leads=db.leads.filter(l=>isMine(me,l)&&l.workst!=='Done'&&officeFind(name(l)+' '+(l.projectNo||'')).includes(officeFind(q)));
+ const matched=db.leads.filter(l=>isMine(me,l)&&officeFind(name(l)+' '+(l.projectNo||'')).includes(officeFind(q)));
+ const leads=matched.filter(l=>l.workst!=='Done');
+ const today=todayISO(),end=addDays(today,6);
+ const activeStaff=db.users.filter(u=>u.active!==false);
+ const disabledStaff=new Set(db.users.filter(u=>u.active===false).map(u=>u.id));
+ useEffect(()=>{if(user&&!db.users.some(u=>u.id===user&&u.active!==false))person('')},[user,db.users]);
  const events=leads.flatMap(l=>[
   ...(gradeOf(l.grade).live&&l.nextDate?[{l,date:l.nextDate,what:'متابعة',who:l.ownerId}]:[]),
   ...(l.deliverDate&&l.workst!=='جاهز'?[{l,date:l.deliverDate,what:'تسليم',who:l.engineerId}]:[]),
   ...activities(l).filter(e=>e.kind==='visit'&&e.status<2).map(e=>({l,date:e.date,what:'معاينة '+e.time,who:e.staff,visit:true}))
- ]).filter(e=>!user||e.who===user).sort((a,b)=>a.date.localeCompare(b.date)||a.what.localeCompare(b.what));
+ ]).map(e=>({...e,who:e.who&&!disabledStaff.has(e.who)?e.who:null})).filter(e=>!user||e.who===user).sort((a,b)=>a.date.localeCompare(b.date)||a.what.localeCompare(b.what));
  const week=Array.from({length:7},(_,i)=>addDays(date,i));
  const first=date.slice(0,7)+'-01';
  const offset=(new Date(first+'T12:00:00Z').getUTCDay()+6)%7;
  const month=Array.from({length:31},(_,i)=>addDays(first,i)).filter(d=>d.slice(0,7)===first.slice(0,7));
  const step=n=>day(mode==='month'?(n>0?addDays(month.at(-1),1):addDays(first,-1).slice(0,7)+'-01'):addDays(date,n*7));
- const selected=leads.filter(l=>!user||l.engineerId===user||l.ownerId===user);
+ const historical=matched.filter(l=>!user||l.engineerId===user||l.ownerId===user);
+ const selected=historical.filter(l=>l.workst!=='Done');
+ const waiting=selected.filter(l=>designState(l).since);
  const row=l=><button className="btn ghost" key={l.id} onClick={()=>open(l)}>{name(l)} · {dsp(l.required)||'—'} · {l.nextDate||l.deliverDate||'بدون موعد'}</button>;
  return <div className="wrap">
  <div className="dayTools"><input className="in" type="search" placeholder="بحث بالاسم أو رقم الاسكتش أو المشروع" value={q} onChange={e=>search(e.target.value)}/>
- <select className="in" aria-label="تصفية الموظفين" value={user} onChange={e=>person(e.target.value)}><option value="">كل الموظفين</option>{db.users.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select>
+ <select className="in" aria-label="تصفية الموظفين" value={user} onChange={e=>person(e.target.value)}><option value="">كل الموظفين</option>{activeStaff.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select>
   {['calendar','month','load'].includes(mode)&&<>
  <button className="btn ghost" onClick={()=>step(-1)}>السابق</button>
  <label>{mode==='month'?'تاريخ العرض':'بداية الأسبوع'} <input className="in" type="date" value={date} onChange={e=>day(e.target.value||todayISO())}/></label>
  <button className="btn ghost" onClick={()=>day(todayISO())}>اليوم</button>
  <button className="btn ghost" onClick={()=>step(1)}>التالي</button></>}</div>
  <div className="crmStats officeStats">
- {[[selected.filter(l=>l.grade==='vimp').length,'على التوقيع','pipeline'],[selected.filter(l=>l.projectNo).length,'مشاريع بأرقام','projects'],[events.filter(e=>week.includes(e.date)).length,'مواعيد 7 أيام','calendar'],[selected.filter(l=>designState(l).since).length,'بانتظار العميل','cycle'],[events.filter(e=>e.date<todayISO()).length,'مواعيد متأخرة','overdue']].map(([n,t,k])=><button key={k} onClick={()=>tab(k)}><span>{t}</span><strong>{n}</strong></button>)}
+ {[[selected.filter(l=>l.grade==='vimp').length,'على التوقيع','pipeline'],[selected.filter(l=>l.projectNo).length,'مشاريع بأرقام','projects'],[events.filter(e=>e.date>=today&&e.date<=end).length,'من اليوم حتى '+end,'calendar'],[waiting.length,'بانتظار العميل','waiting'],[events.filter(e=>e.date<todayISO()).length,'مواعيد متأخرة','overdue']].map(([n,t,k])=><button key={k} onClick={()=>{if(k==='calendar')day(today);tab(k)}}><span>{t}</span><strong>{n}</strong></button>)}
  </div>
- <div className="dayTabs">{[['summary','نظرة عامة'],['calendar','الأسبوع'],['month','الشهر'],['projects','المشاريع'],['timeline','خط التسليم'],['cycle','دورة التصميم'],['ask','اسأل السجل'],['load','عبء العمل'],['pipeline','الفرص'],['alerts','تنبيهات البيانات']].map(([id,t])=><button className={'btn '+(mode===id?'gold':'ghost')} key={id} onClick={()=>tab(id)}>{t}</button>)}</div>
- {['summary','projects','timeline','cycle','ask','overdue'].includes(mode)&&<OfficeInsights key={mode} {...{selected,events,open,db,me,mode,field}}/>}
+ <div className="dayTabs">{[['summary','نظرة عامة'],['calendar','الأسبوع'],['month','الشهر'],['projects','المشاريع'],['timeline','خط التسليم'],['cycle','دورة التصميم'],['waiting','انتظار العميل'],['overdue','المتأخرة'],['ask','اسأل السجل'],['load','عبء العمل'],['pipeline','الفرص'],['alerts','تنبيهات البيانات']].map(([id,t])=><button className={'btn '+(mode===id?'gold':'ghost')} key={id} aria-pressed={mode===id} onClick={()=>tab(id)}>{t}</button>)}</div>
+ {['summary','projects','timeline','cycle','waiting','ask','overdue'].includes(mode)&&<OfficeInsights key={mode} {...{selected:mode==='waiting'?waiting:selected,historical,events,open,db,me,mode,field}}/>}
  <div className={'agendaGrid '+(mode==='month'?'monthGrid':mode==='pipeline'?'opportunityGrid':'')}>
  {mode==='month'&&Array.from({length:offset},(_,i)=><div className="monthSpace" aria-hidden="true" key={i}/>)}
  {['month','calendar'].includes(mode)&&(mode==='month'?month:week).map(d=><article data-day={d} aria-current={d===todayISO()?'date':undefined} className="card fieldItem" key={d}><h3>{new Date(d+'T12:00:00Z').toLocaleDateString('ar-EG',{weekday:'long',timeZone:'Asia/Dubai'})} · {d}</h3>
- {!events.some(e=>e.date===d)&&<p>لا مواعيد</p>}{events.filter(e=>e.date===d).map((e,i)=><button key={i} className="btn ghost" onClick={()=>e.visit?field(e.l.id):open(e.l)}>{e.what} · {name(e.l)} · {uName(db,e.who)||'غير مسند'}</button>)}</article>)}
- {mode==='load'&&[...new Set(events.map(e=>e.who))].map(id=>{const list=events.filter(e=>e.who===id);return <article key={id||'none'} className="card fieldItem"><h3>{uName(db,id)||'غير مسند'}</h3><p>متأخر {list.filter(e=>e.date<todayISO()).length} · هذا الأسبوع {list.filter(e=>week.includes(e.date)).length}</p>{list.filter(e=>week.includes(e.date)||e.date<todayISO()).map((e,i)=><button className="btn ghost" key={i} onClick={()=>open(e.l)}>{e.date} · {e.what} · {name(e.l)}</button>)}</article>})}
+ {!events.some(e=>e.date===d)&&<p>لا مواعيد</p>}{events.filter(e=>e.date===d).map((e,i)=><button key={i} className="btn ghost" onClick={()=>e.visit?field(e.l.id):open(e.l)}>{e.what} · {name(e.l)} · {uName(db,e.who)||(e.who?'الموظف غير ظاهر':'غير مسند')}</button>)}</article>)}
+ {mode==='load'&&[...new Set(events.map(e=>e.who))].map(id=>{const list=events.filter(e=>e.who===id);return <article key={JSON.stringify(id)} className="card fieldItem"><h3>{uName(db,id)||(id?'الموظف غير ظاهر':'غير مسند')}</h3><p>متأخر {list.filter(e=>e.date<todayISO()).length} · الأسبوع المعروض {list.filter(e=>week.includes(e.date)).length}</p>{list.filter(e=>week.includes(e.date)||e.date<todayISO()).map((e,i)=><button className="btn ghost" key={i} onClick={()=>open(e.l)}>{e.date} · {e.what} · {name(e.l)}</button>)}</article>})}
  {mode==='load'&&!events.length&&<p>لا مواعيد</p>}
  {mode==='pipeline'&&GRADES.map(g=>{const entries=selected.filter(l=>l.grade===g.id);return <article className="card fieldItem" key={g.id} onDragOver={e=>{if(g.live&&dragged.current)e.preventDefault()}} onDrop={e=>{e.preventDefault();change(dragged.current,g);dragged.current=null}}>
  <h3>{g.l} · {entries.length}</h3>{entries.map(l=><div className="opCard" key={l.id} draggable={movable(l)}
@@ -1688,12 +1695,13 @@ function ProjectJump({lead}){
 
 const designEvents=['انتظار العميل','استلام رد العميل','طلب تعديل من العميل','سبب تأخير التسليم','استئناف التصميم'];
 const designEntries=l=>Array.isArray(l.crmDesignLog)?l.crmDesignLog:[];
+const allowedDesignEvents=since=>designEvents.filter((_,i)=>since?[1,2,3].includes(i):i!==1);
 function designState(l){
  const history=designEntries(l);
  let since='',days=0;
  for(const e of history){
   if(e.event===designEvents[0]&&!since)since=e.date;
-  if(e.event===designEvents[1]&&since){days+=Math.max(0,diffDays(e.date,since));since=''}
+  if(since&&(e.event===designEvents[1]||e.event===designEvents[2])){days+=Math.max(0,diffDays(e.date,since));since=''}
  }
  if(since)days+=Math.max(0,diffDays(todayISO(),since));
  return {since,days,last:history.at(-1)};
@@ -1703,8 +1711,12 @@ function DesignCycle({lead,me,apply,db}){
  const {since,days}=designState(lead);
  const history=designEntries(lead);
  const editable=canEdit(me,lead)&&lead.workst!=='Done';
+ const stale=draft&&!NitaqCrmSafety.equal(draft,lead);
+ const [choice,pickEvent]=useState('');
+ const options=allowedDesignEvents(since);
  async function submit(ev){
   ev.preventDefault();
+  if(stale||!options.includes(choice))return;
   const data=new FormData(ev.currentTarget);
   try{
    const saved=await apply(draft,{id:uid(),kind:'cycle',date:data.get('date'),event:data.get('event'),note:data.get('note').trim()});
@@ -1715,17 +1727,19 @@ function DesignCycle({lead,me,apply,db}){
  return <section className="card fieldItem">
  <div className="dayTools"><h3>دورة التصميم</h3>
  <span>{since?'بانتظار العميل منذ '+since:'لا يوجد انتظار مفتوح'} · إجمالي الانتظار المسجّل {days} يوم</span>
- {editable&&!draft&&<button className="btn ghost" onClick={()=>setDraft(lead)}>تسجيل حدث</button>}</div>
+ {editable&&!draft&&<button className="btn ghost" onClick={()=>{setDraft(lead);pickEvent(options[0])}}>تسجيل حدث</button>}</div>
  {editable&&draft&&<form className="dayTools" onSubmit={submit}>
- <select name="event" aria-label="حدث التصميم" className="in">{designEvents.filter((_,i)=>since?i===1:i!==1).map(t=><option key={t}>{t}</option>)}</select>
+ <select name="event" aria-label="حدث التصميم" className="in" required value={choice} onChange={e=>pickEvent(e.target.value)}><option value="" disabled>اختر الحدث</option>{options.map(t=><option key={t}>{t}</option>)}</select>
  <input aria-label="تاريخ الحدث" name="date" type="date" className="in" required min={history.at(-1)?.date} max={todayISO()} defaultValue={todayISO()}/>
  <input aria-label="ملاحظة الحدث" name="note" className="in" placeholder="السبب أو مرجع التواصل" maxLength={500} required/>
- <button className="btn gold">حفظ الحدث</button><button className="btn ghost" type="button" onClick={()=>{setDraft(null);warn('')}}>إلغاء</button>
+  {stale&&<div role="alert" className="warn">تغيّر السجل أثناء الكتابة. آخر حدث مسجل · {history.at(-1)?.event||'لا يوجد'} {history.at(-1)?.date} · راجع الحدث والتاريخ قبل الحفظ.
+ <button type="button" className="btn ghost" onClick={()=>{setDraft(lead);pickEvent('');warn('')}}>استخدام أحدث نسخة والاحتفاظ بالملاحظة</button></div>}
+ <button disabled={!!stale||!options.includes(choice)} className="btn gold">حفظ الحدث</button><button className="btn ghost" type="button" onClick={()=>{setDraft(null);warn('')}}>إلغاء</button>
  {error&&<span role="alert">{error}</span>}</form>}
  {history.length>0&&<details><summary>سجل التصميم · {history.length}</summary>{history.slice().reverse().map(e=><p key={e.id}>{e.date} · {e.event} · {uName(db,e.byId)} — {e.note}</p>)}</details>}
  </section>
 }
-function OfficeInsights({selected,events,open,db,me,mode,field}){
+function OfficeInsights({selected,historical,events,open,db,me,mode,field}){
  const [ask,choose]=useState(mode==='overdue'?2:0);
  const now=todayISO(),clients=cIdx(db);
  const title=l=>[clients.get(l.clientId)?.name,l.sketchNo,l.projectNo].filter(Boolean).join(' · ');
@@ -1744,29 +1758,29 @@ function OfficeInsights({selected,events,open,db,me,mode,field}){
    {mode==='timeline'&&<span>المتابعة · {l.nextDate||'غير محددة'}</span>}
    <ProjectJump lead={l}/></article>)}</section>
  }
- if(mode==='cycle')return <section className="card fieldItem officeRows"><h3>إصدارات المخططات وانتظار العميل</h3>
+ if(mode==='cycle'||mode==='waiting')return <section className="card fieldItem officeRows"><h3>{mode==='waiting'?'بانتظار العميل · '+selected.length:'إصدارات المخططات وانتظار العميل'}</h3>
  {selected.length===0&&<p>لا توجد نتائج</p>}
  {selected.map(l=>{const {since,days,last}=designState(l);return <article key={l.id}>
  <button className="btn ghost" onClick={()=>field(l.id)}>{title(l)}</button>
  <bdi>{['2D','3D'].map(k=>k+' × '+activities(l).filter(a=>a.kind===k).length).join(' · ')}</bdi>
  <span>{since?'انتظار منذ '+since:last?.event||'لا توجد أحداث'} · {days} يوم انتظار مسجّل</span></article>})}</section>;
- if(mode==='summary')return <section className="card fieldItem"><h3>حركة السجلات المفتوحة</h3>
- {[7,30].map(n=>{const from=addDays(now,1-n),within=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}/.test(s)&&s.slice(0,10)>=from&&s.slice(0,10)<=now;return <p key={n}>آخر {n} أيام · {selected.filter(l=>within(l.createdAt)).length} سجل جديد · {selected.filter(l=>Array.isArray(l.gradeLog)&&l.gradeLog.some(g=>g?.g==='proj'&&within(g.date))).length} سجل انتقل لمشروع</p>})}
+ if(mode==='summary')return <section className="card fieldItem"><h3>حركة السجلات بما فيها الأرشيف</h3>
+ {[7,30].map(n=>{const from=addDays(now,1-n),within=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}/.test(s)&&s.slice(0,10)>=from&&s.slice(0,10)<=now;return <p key={n}>آخر {n} أيام · {historical.filter(l=>within(l.createdAt)).length} سجل جديد · {historical.filter(l=>Array.isArray(l.gradeLog)&&l.gradeLog.some(g=>g?.g==='proj'&&within(g.date))).length} سجل انتقل لمشروع</p>})}
  <h3>على التوقيع · {hot.length}</h3>{list(hot,l=>l.nextDate||'بدون موعد')}</section>;
  const questions=['مين الأقرب للتعاقد؟','مين عليه ضغط؟','إيه المتأخر؟','مين محتاج تدخل اليوم؟'];
  if(can(me,'reports'))questions.push('أي مصدر أعلى تحويل؟');
  const counts=new Map(),sources=new Map();
  for(const e of events.filter(e=>e.date<=addDays(now,6)))counts.set(e.who,(counts.get(e.who)||0)+1);
- if(ask===4&&can(me,'reports'))for(const l of selected){
+ if(ask===4&&can(me,'reports'))for(const l of historical){
   if(!['proj','dead'].includes(l.grade))continue;
   const k=clients.get(l.clientId)?.source||'غير محدد',s=sources.get(k)||[0,0];
   s[1]++;if(l.grade==='proj')s[0]++;sources.set(k,s)
  }
- return <section className="card fieldItem"><div className="dayTabs">{questions.map((t,i)=><button className={'btn '+(i===ask?'gold':'ghost')} aria-pressed={i===ask} key={t} onClick={()=>choose(i)}>{t}</button>)}</div>
- <p className="hint">بحسب السجلات المفتوحة المطابقة للفلاتر · {now}</p>
+ return <section className="card fieldItem">{mode!=='overdue'&&<div className="dayTabs">{questions.map((t,i)=><button className={'btn '+(i===ask?'gold':'ghost')} aria-pressed={i===ask} key={t} onClick={()=>choose(i)}>{t}</button>)}</div>}
+ <p className="hint">{ask===4?'بحسب النتائج المطابقة بما فيها الأرشيف':'بحسب السجلات المفتوحة المطابقة للفلاتر'} · {now}</p>
  {ask===0&&list(hot,l=>'هام جدًا · '+(l.nextDate||'بدون موعد'))}
- {ask===1&&<><p>المواعيد المتأخرة والمستحقة خلال سبعة أيام</p>{!counts.size&&<p>لا مواعيد</p>}{[...counts].sort((a,b)=>b[1]-a[1]).map(([id,count])=><details key={id||'none'}><summary>{uName(db,id)||'غير مسند'} · {count}</summary>{events.filter(e=>e.who===id&&e.date<=addDays(now,6)).map((e,i)=><button key={i} className="btn ghost" onClick={()=>open(e.l)}>{title(e.l)} · {e.what} · {e.date}</button>)}</details>)}</>}
- {ask===2&&(late.length?late.map((e,i)=><button key={i} className="btn ghost" onClick={()=>open(e.l)}>{title(e.l)} · {e.what} · {e.date} · {uName(db,e.who)||'غير مسند'}</button>):<p>لا يوجد تأخير مسجّل</p>)}
+ {ask===1&&<><p>المواعيد المتأخرة والمستحقة خلال سبعة أيام</p>{!counts.size&&<p>لا مواعيد</p>}{[...counts].sort((a,b)=>b[1]-a[1]).map(([id,count])=><details key={JSON.stringify(id)}><summary>{uName(db,id)||(id?'الموظف غير ظاهر':'غير مسند')} · {count}</summary>{events.filter(e=>e.who===id&&e.date<=addDays(now,6)).map((e,i)=><button key={i} className="btn ghost" onClick={()=>open(e.l)}>{title(e.l)} · {e.what} · {e.date}</button>)}</details>)}</>}
+ {ask===2&&(late.length?late.map((e,i)=><button key={i} className="btn ghost" onClick={()=>open(e.l)}>{title(e.l)} · {e.what} · {e.date} · {uName(db,e.who)||(e.who?'الموظف غير ظاهر':'غير مسند')}</button>):<p>لا يوجد تأخير مسجّل</p>)}
  {ask===3&&list(selected.filter(l=>['today','late','none'].includes(followUp(l).k)),l=>followUp(l).l)}
  {ask===4&&can(me,'reports')&&<><p>المشاريع من إجمالي المشروع وغير الفعّال ضمن النتائج الحالية</p>{!sources.size&&<p>لا توجد نتائج محسومة</p>}{[...sources].sort((a,b)=>b[1][0]/b[1][1]-a[1][0]/a[1][1]).map(([k,[won,n]])=><p key={k}>{k} · {won} من {n} · {Math.round(100*won/n)}%</p>)}</>}
  </section>

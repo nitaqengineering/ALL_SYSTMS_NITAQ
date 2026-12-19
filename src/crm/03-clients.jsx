@@ -1152,7 +1152,7 @@ function App(){
       seq=releaseProjectSeq(db,id,cur.projectNo); }
     if(clearProj){   note='رجع اسكتش — رقم المشروع '+cur.projectNo+' اترفع';
       seq=releaseProjectSeq(db,id,cur.projectNo); }
-    setDbC(d=>({...d,projSeq:seq,leads:d.leads.map(x=>{
+    return setDbC(d=>({...d,projSeq:seq,leads:d.leads.map(x=>{
       if(x.id!==id)return x;
       const n={...x,...p, ...(p.waGroup!==undefined?{waGroup:normGroup(p.waGroup)}:{})};
       if(p.projectNo!==undefined&&String(p.projectNo).trim()&&n.grade!=='proj'&&n.grade!=='dead') n.grade='proj';
@@ -1185,8 +1185,8 @@ function App(){
   const setCols=c=>{const ids=orderedColumns(c).map(x=>x.id);pref(old=>({...old,[colKey]:ids}));try{localStorage.setItem(colKey,JSON.stringify(ids))}catch{toast('تعذر حفظ ترتيب الأعمدة على الجهاز')}};
   const moveGrade=(lead,grade)=>{
     const current=dbRef.current.leads.find(l=>l.id===lead.id);
-    if(current!==lead||!isMine(me,current)||!canEdit(me,current)||current.projectNo||current.workst==='Done'||!GRADES.some(g=>g.live&&g.id===current.grade)||!GRADES.some(g=>g.live&&g.id===grade))return toast('تغيرت الفرصة أو لا يمكن نقلها. راجع السجل.');
-    patchLead(current.id,{grade});
+    if(!current||!NitaqCrmSafety.equal(current,lead)||!isMine(me,current)||!canEdit(me,current)||current.projectNo||current.workst==='Done'||!GRADES.some(g=>g.live&&g.id===current.grade)||!GRADES.some(g=>g.live&&g.id===grade))return toast('تغيرت الفرصة أو لا يمكن نقلها. راجع السجل.');
+    return patchLead(current.id,{grade});
   };
   const field=id=>{setFieldId(id);setView('field')};
   const applyField=(base,item)=>commit(fieldUpdate(dbRef.current,me,base,item),item.kind==='visit'?'تحديث معاينة':item.kind==='cycle'?'تحديث دورة التصميم':'إصدار مخطط');
@@ -1298,7 +1298,7 @@ function App(){
   return <>
     <div className="main" data-screen={view}>
       <header className="top">
-        <div className="crmTitle"><strong dir="ltr">NITAQ</strong><h2>{t1}</h2><span className="vchip" dir="ltr" title={t2}>CRM 18.12 R6</span></div>
+        <div className="crmTitle"><strong dir="ltr">NITAQ</strong><h2>{t1}</h2><span className="vchip" dir="ltr" title={t2}>CRM 19.12 R7</span></div>
         <span className="grow"/>
         {inCloud&&<span className="svchip" style={{background:'var(--green-soft,#eafbea)',color:'var(--green,#1a7f37)'}}
             title="الجهاز متصل بالسحابة — التعديلات بتوصل لباقي المستخدمين لحظياً">☁ سحابي</span>}
