@@ -851,7 +851,7 @@
   // resolution from a normals+depth pass and multiplied over it (one extra scene draw, a quarter of
   // the shading cost of full-resolution SSAO), bloom at night, grade, gamma, FXAA. The AO switch
   // (on by default, turned off automatically on slow devices) removes the AO step.
-  var compLite = null, compAO = null, aoHalf = null;
+  var compLite = null, compAO = null, aoHalf = null, aoSkip = null, aoSkipT = 0;
   var AO_MIX = {
     uniforms: { tDiffuse: { value: null }, tAO: { value: null }, strength: { value: +(debugParams.get('aoK') || 0.85) }, cap: { value: +(debugParams.get('aoCap') || 0.28) }, tNormal: { value: null }, downV: { value: new THREE.Vector3(0, -1, 0) } }, // softer shade, the owner 2026-12-17 "خفف الظل" (was 1.3 / 0.42); effects pass 2026-12-12 (was 0.65 / 0.24): furniture sits on the floor, sofas shade the wall behind
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -874,7 +874,17 @@
       // little and only far away. Now the creases between cushions, under seats and round legs darken.
       u.kernelRadius.value = sa.kernelRadius; u.minDistance.value = sa.minDistance; u.maxDistance.value = sa.maxDistance;
       u.cameraProjectionMatrix.value.copy(camera.projectionMatrix); u.cameraInverseProjectionMatrix.value.copy(camera.projectionMatrixInverse);
+      // glows, washes and contact decals are see-through light, not surfaces: drawn as solids in the normals
+      // pass, a spot's 45 cm halo hanging past a bulkhead edge shaded the wall below in arcs (diba, 2026-12-19)
+      var now = performance.now();
+      if (!aoSkip || now - aoSkipT > 2000) {
+        aoSkip = []; aoSkipT = now;
+        scene.traverse(function (o) { var m = o.material; if ((o.isMesh || o.isSprite) && m && !Array.isArray(m) && m.depthWrite === false && (m.blending === THREE.AdditiveBlending || m.opacity < 0.3)) aoSkip.push(o); });
+      }
+      var shown = aoSkip.filter(function (o) { return o.visible; });
+      shown.forEach(function (o) { o.visible = false; });
       sa.renderOverride(r, sa.normalMaterial, sa.normalRenderTarget, 0x7777ff, 1.0);
+      shown.forEach(function (o) { o.visible = true; });
       sa.renderPass(r, sa.ssaoMaterial, sa.ssaoRenderTarget);
       sa.renderPass(r, sa.blurMaterial, sa.blurRenderTarget);
       // a second blur (back into the ssao target) so the sampling noise cannot show as clouds
@@ -2206,7 +2216,7 @@
      the outline where the ceiling steps to another height (a dropped band, a bulkhead). An open edge with
      more underside at the same height just across it is a split of the triangulation, not an edge. */
   function ceilOutline(geos) {
-    var T = [], cell = 250, hash = new Map(), edges = new Map(), out = [];
+    var T = [], cell = 250, hash = new Map(), edges = new Map(), out = [], rise = geos.map(function () { return []; }), soft = geos.map(function () { return []; }), softUV = geos.map(function () { return []; });
     var k = MESH.step / 1000, ox = MESH.origin[0] / 1000, oy = MESH.origin[1] / 1000, oz = MESH.origin[2] / 1000, under = {};
     function roomsUnder(y) { // the rooms of the highest level with rooms below this ceiling (null: none known, keep the line)
       if (under[y] !== undefined) return under[y];
@@ -2214,12 +2224,12 @@
       D.levels.forEach(function (L) { var rs = allRooms(L); if (rs && rs.length && L.elevation <= h - 0.6 && (!best || L.elevation > best.elevation)) best = L; });
       return (under[y] = best ? allRooms(best).filter(function (r) { return r.poly && r.poly.length > 2; }) : null);
     }
-    geos.forEach(function (g) {
+    geos.forEach(function (g, gi) {
       var p = g.attributes.position.array, ix = g.index.array;
       for (var t = 0; t < ix.length; t += 3) {
         var a = ix[t] * 3, b = ix[t + 1] * 3, c = ix[t + 2] * 3;
         if (p[a + 1] !== p[b + 1] || p[a + 1] !== p[c + 1]) continue; // flat undersides only
-        var tri = { y: p[a + 1], x: [p[a], p[b], p[c]], z: [p[a + 2], p[b + 2], p[c + 2]] };
+        var tri = { y: p[a + 1], x: [p[a], p[b], p[c]], z: [p[a + 2], p[b + 2], p[c + 2]], gi: gi };
         var nY = (tri.z[1] - tri.z[0]) * (tri.x[2] - tri.x[0]) - (tri.x[1] - tri.x[0]) * (tri.z[2] - tri.z[0]);
         if (nY >= 0) continue; // facing up: a top, not a ceiling seen from the room
         T.push(tri);
@@ -2241,7 +2251,12 @@
     }
     function covered(x, z, y, other) { // other: a ceiling at another height (the step of a bulkhead)
       var l = hash.get(Math.floor(x / cell) + ',' + Math.floor(z / cell)); if (!l) return false;
-      for (var i = 0; i < l.length; i++) if ((other ? Math.abs(l[i].y - y) > 5 : Math.abs(l[i].y - y) <= 5) && inside(l[i], x, z)) return true;
+      if (other) { // the nearest ceiling above across the step (not the slab over it); else any other height
+        var up = null, any = false;
+        for (var i = 0; i < l.length; i++) if (Math.abs(l[i].y - y) > 5 && inside(l[i], x, z)) { any = l[i].y; if (l[i].y > y && (up === null || l[i].y < up)) up = l[i].y; }
+        return up !== null ? up : any;
+      }
+      for (var i = 0; i < l.length; i++) if (Math.abs(l[i].y - y) <= 5 && inside(l[i], x, z)) return true;
       return false;
     }
     edges.forEach(function (r) {
@@ -2253,14 +2268,26 @@
       var open = [0.25, 0.5, 0.75].some(function (f) { return !covered(ax + dx * f + nx * 30, az + dz * f + nz * 30, t.y); });
       // only a step to another ceiling height is drawn: where the ceiling runs into a wall its edge lies
       // inside the wall, and the line showed through it as a dotted line below the corner (diba, 2026-12-19)
-      var step = open && [0.25, 0.5, 0.75].some(function (f) { return covered(ax + dx * f + nx * 30, az + dz * f + nz * 30, t.y, true); });
+      var yUp = null, step = open && [0.25, 0.5, 0.75].some(function (f) { var y2 = covered(ax + dx * f + nx * 30, az + dz * f + nz * 30, t.y, true); if (y2 !== false) yUp = y2; return y2 !== false; });
       // a strip dropped along a wall, with the room's ceiling running over it into the wall: across its
       // wall side is the higher ceiling but no room; that edge is inside the wall, not a step one sees
       if (step) { var R = roomsUnder(t.y); if (R && !R.some(function (r) { return inPoly((ax + dx * 0.5 + nx * 30) * k + ox, -((az + dz * 0.5 + nz * 30) * k + oz), r.poly); })) step = false; }
       if (step) out.push(ax, t.y, az, bx, t.y, bz);
+      /* the face of the step itself: Revit gave only the two undersides, so from across the room the band
+         and the ceiling above it ran together with a hairline between (diba, 2026-12-19: "the edges show
+         faint"). A riser from the lower edge up to the higher ceiling, both ways round (winding is not
+         known under the group's mirror), in the band's own finish, takes the light as a real bulkhead does. */
+      if (step && yUp > t.y) rise[t.gi].push(ax, t.y, az, bx, t.y, bz, bx, yUp, bz, ax, t.y, az, bx, yUp, bz, ax, yUp, az,
+        ax, t.y, az, bx, yUp, bz, bx, t.y, bz, ax, t.y, az, ax, yUp, az, bx, yUp, bz);
+      // and the shade a real recess has in its corner: a soft band on the higher ceiling, 15 cm into it
+      if (step && yUp > t.y) { var W2 = 150, ys = yUp - 1, px = nx * W2, pz = nz * W2;
+        soft[t.gi].push(ax, ys, az, bx, ys, bz, bx + px, ys, bz + pz, ax, ys, az, bx + px, ys, bz + pz, ax + px, ys, az + pz);
+        softUV[t.gi].push(0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1); }
     });
     if (!out.length) return null;
     var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
+    g.userData.soft = soft.map(function (r, i) { if (!r.length) return null; var sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(r, 3)); sg.setAttribute('uv', new THREE.Float32BufferAttribute(softUV[i], 2)); return sg; });
+    g.userData.rise = rise.map(function (r) { if (!r.length) return null; var rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(r, 3)); rg.computeVertexNormals(); return rg; });
     return g;
   }
   function creaseEdges(g, deg, tJoins) {
@@ -2563,7 +2590,7 @@
       var edgeMatArch = new THREE.LineBasicMaterial({ color: new THREE.Color(0x4a4238).convertSRGBToLinear(), transparent: true, opacity: 0.6, clippingPlanes: [cutPlane] });
       // ceilings: from across a room a dropped band or a bulkhead melted into the slab with the faint
       // line (diba, 2026-12-19: "the ceiling all runs together"); their own firmer, warm grey line
-      var edgeMatCeil = new THREE.LineBasicMaterial({ color: new THREE.Color(0x6b6359).convertSRGBToLinear(), transparent: true, opacity: 0.55, clippingPlanes: [cutPlane] });
+      var edgeMatCeil = new THREE.LineBasicMaterial({ color: new THREE.Color(0x5e564d).convertSRGBToLinear(), transparent: true, opacity: 0.8, clippingPlanes: [cutPlane] });
       [edgeMat, edgeMatExt, edgeMatArch, edgeMatCeil].forEach(function (m) {
         m.onBeforeCompile = function (sh) { sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nmvPosition.xyz *= 1.0 - min(0.003, 0.04 / max(length(mvPosition.xyz), 0.001)); gl_Position = projectionMatrix * mvPosition;'); };
       });
@@ -2586,7 +2613,30 @@
           if (jeg) host.add(new THREE.LineSegments(jeg, edgeMatExt));
         }
         var ceilQ = edgeQueue.filter(function (e) { return e.k === 'ceil' && e.g.index; });
-        if (ceilQ.length) { var ceg = ceilOutline(ceilQ.map(function (e) { return e.g; })); if (ceg) { ceilLines = new THREE.LineSegments(ceg, edgeMatCeil); ceilQ[0].grp.add(ceilLines); pruneSpotLines(); } }
+        if (ceilQ.length) {
+          var ceg = ceilOutline(ceilQ.map(function (e) { return e.g; }));
+          if (ceg) {
+            ceilLines = new THREE.LineSegments(ceg, edgeMatCeil); ceilQ[0].grp.add(ceilLines); pruneSpotLines();
+            var srcOf = function (i) { var m = null; ceilQ[i].grp.children.forEach(function (c) { if (c.isMesh && c.geometry === ceilQ[i].g) m = c; }); return m; };
+            if (ceg.userData.soft.some(Boolean)) {
+              var gc = document.createElement('canvas'); gc.width = 4; gc.height = 64; var gx = gc.getContext('2d'), gr = gx.createLinearGradient(0, 0, 0, 64);
+              gr.addColorStop(0, '#fff'); gr.addColorStop(0.35, '#777'); gr.addColorStop(1, '#000'); gx.fillStyle = gr; gx.fillRect(0, 0, 4, 64);
+              var gt = new THREE.CanvasTexture(gc); gt.flipY = false;
+              var sm = new THREE.MeshBasicMaterial({ color: 0x2a2520, alphaMap: gt, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide,
+                polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, clippingPlanes: [cutPlane] });
+              ceg.userData.soft.forEach(function (sg, i) {
+                var src = sg && srcOf(i); if (!src) { if (sg) sg.dispose(); return; }
+                var smh = new THREE.Mesh(sg, sm); smh.userData.ceilSrc = src; smh.visible = src.visible; ceilAdds.push(smh); ceilQ[i].grp.add(smh);
+              });
+            }
+            ceg.userData.rise.forEach(function (rg, i) {
+              if (!rg) return;
+              var src = srcOf(i);
+              if (!src) { rg.dispose(); return; }
+              var rm = new THREE.Mesh(rg, src.material); rm.receiveShadow = true; rm.userData.rise = true; rm.userData.ceilSrc = src; rm.visible = src.visible; ceilAdds.push(rm); ceilQ[i].grp.add(rm);
+            });
+          }
+        }
         edgeQueue.forEach(function (e) { if (joint.indexOf(e) >= 0) return; var eg = creaseEdges(e.g, 30); if (eg) e.grp.add(new THREE.LineSegments(eg, e.k === 'ext' ? edgeMatExt : e.k === 'arch' ? edgeMatArch : e.k === 'ceil' ? edgeMatCeil : edgeMat)); });
         edgeQueue = [];
       }, 50);
@@ -5964,7 +6014,7 @@
      flat against a ceiling becomes a round downlight at the same place and size, 1.5 mm under the
      ceiling: white trim, a warm reflector and a lit lens, with a soft glow on the ceiling round it.
      A twin (one side about twice the other) becomes two spots along its long side. */
-  var revitSpotGroup = new THREE.Group(), revitSpotList = [], revitSpotElems = [], revitSpotBoxes = null, ceilLines = null;
+  var revitSpotGroup = new THREE.Group(), revitSpotList = [], revitSpotElems = [], revitSpotBoxes = null, ceilLines = null, ceilAdds = [];
   /* Revit cuts a hole in the ceiling for each fixture; its edges are steps for ceilOutline. The lines
      inside a fixture's footprint go (whichever of the two passes runs last does it). */
   function pruneSpotLines() {
@@ -6177,6 +6227,7 @@
     coveGroup.visible = sc.id === 'cove';
     chandGroup.visible = !plain;
     suspendedCeilings.forEach(function (c) { c.mesh.visible = sc.id !== 'revit'; }); // the dropped ceilings of baths, kitchens, dressing rooms
+    ceilAdds.forEach(function (m) { m.visible = m.userData.ceilSrc.visible; }); // the step faces and recess shades go with their ceiling
     revitSpotGroup.visible = sc.id === 'revit' && revitSpotList.length > 0; // Revit's downlights, round and lit
     if (trimParts.gap) { var fin = SCHEMES.filter(function (x) { return x.id === S.finish; })[0] || SCHEMES[0]; trimParts.gap.visible = (fin.id === 'warm' || fin.id === 'calm') && sc.id !== 'revit'; } // the shadow gap is ours, not Revit's
     revitSpotElems.forEach(function (g) { g.visible = !revitSpotGroup.visible; });
