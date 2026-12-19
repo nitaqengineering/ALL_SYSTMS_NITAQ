@@ -4027,7 +4027,7 @@
      of the glass each and the middle stays open, hung 15 cm in front of the glass from a slim ceiling
      track that runs past the window. Glass with a main room on both sides is an interior screen and
      gets none; the room side must have a ceiling over it (the outside has none). */
-  var curtainProbe = null; var curtainMat = null, trackMat = null, pleatCache = {}, curtainGroup = new THREE.Group(), curtainLog = [];
+  var curtainProbe = null; var curtainMat = null, curtainTrackMat = null, pleatCache = {}, curtainGroup = new THREE.Group(), curtainLog = [];
   scene.add(curtainGroup);
   function pleatGeo(w, h) {
     var key = w.toFixed(2) + '|' + h.toFixed(2); if (pleatCache[key]) return pleatCache[key];
@@ -4192,7 +4192,7 @@
           // sheer ivory voile (user: a little see-through, a colour away from the walls): lets the daylight
           // through, slightly brighter than the limewash, casts no hard shadow
           curtainMat = new THREE.MeshStandardMaterial({ color: 0xFBF9F4, emissive: 0x1a1916, roughness: 0.9, transparent: true, opacity: 0.64, depthWrite: false, side: THREE.DoubleSide, clippingPlanes: [cutPlane] });
-          trackMat = new THREE.MeshStandardMaterial({ color: 0xF2F0EC, roughness: 0.5, clippingPlanes: [cutPlane] });
+          curtainTrackMat = new THREE.MeshStandardMaterial({ color: 0xF2F0EC, roughness: 0.5, clippingPlanes: [cutPlane] });
         }
         var base = new THREE.Vector3(pl.n.x * pl.d, 0, pl.n.z * pl.d).addScaledVector(nrm, off), rot = Math.atan2(nrm.x, nrm.z);
         [[w[0], 1], [w[1], -1]].forEach(function (e) {
@@ -4200,7 +4200,7 @@
           var m = new THREE.Mesh(pleatGeo(pw, H), curtainMat); m.position.set(at.x, fy + 0.005 + H / 2, at.z); m.rotation.y = rot;
           m.renderOrder = 3; curtainGroup.add(m); made++;
         });
-        var tl = wd + 0.4, tr = new THREE.Mesh(new THREE.BoxGeometry(tl, 0.025, 0.06), trackMat), tc2 = base.clone().addScaledVector(tan, tm);
+        var tl = wd + 0.4, tr = new THREE.Mesh(new THREE.BoxGeometry(tl, 0.025, 0.06), curtainTrackMat), tc2 = base.clone().addScaledVector(tan, tm);
         tr.position.set(tc2.x, cy - 0.0125, tc2.z); tr.rotation.y = rot; curtainGroup.add(tr);
         curtainLog.push({ level: pl.L.id, at: [+(c.x + CX).toFixed(2), +(-c.z + CY).toFixed(2)], w: +wd.toFixed(2), h: +H.toFixed(2), room: fr || bk, why: why.join(' ') });
       });
