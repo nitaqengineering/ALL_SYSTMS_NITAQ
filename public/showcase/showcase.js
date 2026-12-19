@@ -117,7 +117,7 @@
   // Open on the lowest level that has rooms (the ground floor, not a basement).
   var firstRooms = D.levels.findIndex(function (l) { return l.rooms.length; });
   // AO on by default on a desktop (2026-12-05: 9 -> 14 ms a frame measured on 116; perfWatch turns it off past 30 ms); phones keep it off
-  var S = { lang: 'ar', night: false, level: Math.max(firstRooms, 0), full: false, furn: true, walk: false, finish: 'warm', ceil: 'cove', realFurn: true, doorWood: 'oak', eye: 1.6, lens: 24, pace: 1.4, bob: true, steps: true, ao: !(window.matchMedia && matchMedia('(pointer: coarse)').matches), auto: false, sel: null, hover: null };
+  var S = { lang: 'ar', night: false, level: Math.max(firstRooms, 0), full: false, furn: true, walk: false, finish: 'warm', ceil: /[?&]ceil=revit(&|$)/.test(location.search) ? 'revit' : 'cove', realFurn: true, doorWood: 'oak', eye: 1.6, lens: 24, pace: 1.4, bob: true, steps: true, ao: !(window.matchMedia && matchMedia('(pointer: coarse)').matches), auto: false, sel: null, hover: null };
   var MESH = D.mesh; // real Revit geometry (see tools/revit/showcase_export_mesh.py)
   var T = function (k) { return STR[S.lang][k]; };
   var nm = function (o) { return S.lang === 'ar' ? (o.nameAr || o.name) : (o.name || o.nameAr); };
@@ -4017,6 +4017,7 @@
         // Revit meshes are quantized under a scaled root. Attach in world metres.
         meshGroups.ceil.attach(m);
         suspendedCeilings.push({ mesh: m, level: level, center: center, originalY: originalY, finishedY: finishedY, room: r });
+        m.visible = S.ceil !== 'revit'; // ?ceil=revit: the ceiling as modelled
       });
     });
   }
@@ -5896,13 +5897,19 @@
      service rooms: a flat ceiling with a 1.5 m downlight grid. */
   var CEILS = [{ id: 'cove', ar: 'سقف مودرن بسيط', en: 'Minimal modern ceiling',
     arD: 'في الصالات والمجالس والطعام وغرف النوم: سقف جبس مستوي نظيف، فاصل ظل 4 سم على المحيط بإضاءة LED دافئة 3000K مخفية تغسل أعلى الحوائط، ومسارات إضاءة خطية سوداء رفيعة بطول الغرفة · الحمامات والمطابخ والدريسنج: سقف ساقط بسبوتات · الممرات والخدمات: سقف مستوي وسبوتات كل 1.5 م',
-    enD: 'Living rooms, majlis, dining and bedrooms: a clean flat gypsum ceiling, a 4 cm perimeter shadow gap with a hidden warm 3000K LED washing the top of the walls, and slim black linear light tracks along the room · baths, kitchens and dressing rooms: a dropped ceiling with downlights · halls and service rooms: flat, downlights every 1.5 m' }];
+    enD: 'Living rooms, majlis, dining and bedrooms: a clean flat gypsum ceiling, a 4 cm perimeter shadow gap with a hidden warm 3000K LED washing the top of the walls, and slim black linear light tracks along the room · baths, kitchens and dressing rooms: a dropped ceiling with downlights · halls and service rooms: flat, downlights every 1.5 m' },
+    // the ceilings exactly as modelled in Revit: none of the gypsum, coves, tracks, downlights, dropped ceilings or chandeliers (the owner, 2026-12-19); ?ceil=revit
+    { id: 'revit', ar: 'سقف الريفيت الأصلي', en: 'Revit ceiling as modelled',
+      arD: 'السقف زي ما هو في موديل الريفيت بالظبط: من غير جبس ولا إضاءة مخفية ولا مسارات ولا سبوتات ولا سقف ساقط ولا نجف.',
+      enD: 'The ceilings exactly as modelled in Revit: no gypsum details, hidden LEDs, tracks, downlights, dropped ceilings or chandeliers.' }];
   function applyCeiling() {
-    var sc = CEILS.filter(function (c) { return c.id === S.ceil; })[0] || CEILS[0];
-    if (spotMesh) spotMesh.visible = sc.id !== 'flat';
-    if (washMesh) { washMesh.visible = sc.id !== 'flat'; washMat.opacity = S.night ? 0.32 : 0.10; }
+    var sc = CEILS.filter(function (c) { return c.id === S.ceil; })[0] || CEILS[0], plain = sc.id === 'flat' || sc.id === 'revit';
+    if (spotMesh) spotMesh.visible = !plain;
+    if (washMesh) { washMesh.visible = !plain; washMat.opacity = S.night ? 0.32 : 0.10; }
     coveGroup.visible = sc.id === 'cove';
-    chandGroup.visible = sc.id !== 'flat';
+    chandGroup.visible = !plain;
+    suspendedCeilings.forEach(function (c) { c.mesh.visible = sc.id !== 'revit'; }); // the dropped ceilings of baths, kitchens, dressing rooms
+    dirtyShadow();
     ledMat.emissiveIntensity = S.night ? 1.25 : 0.5;
     spotLens.emissiveIntensity = S.night ? 0.85 : 0.08;
     glowMat.opacity = S.night ? 0.55 : 0.15; // a soft wash, not a stripe of light
@@ -5911,7 +5918,7 @@
   }
   function renderCeilings() {
     var box = $('ceils'); $('kCeil').textContent = T('ceiling');
-    box.innerHTML = ''; box.hidden = true; // one design: no picker
+    box.innerHTML = ''; box.hidden = CEILS.length < 2;
     CEILS.forEach(function (c) {
       var b = document.createElement('button'); b.className = 'fin'; b.dataset.id = c.id;
       b.textContent = S.lang === 'ar' ? c.ar : c.en;
@@ -11051,6 +11058,7 @@
     u.searchParams.delete('debug'); u.searchParams.set('at', view || viewState());
     if (S.night) u.searchParams.set('night', '1'); else u.searchParams.delete('night');
     if (S.lang === 'en') u.searchParams.set('lang', 'en'); else u.searchParams.delete('lang');
+    if (S.ceil === 'revit') u.searchParams.set('ceil', 'revit'); else u.searchParams.delete('ceil');
     return u.toString();
   }
   // Opening a shared view: language and night at once, the camera when the model is in.
