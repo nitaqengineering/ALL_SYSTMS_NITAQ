@@ -204,10 +204,13 @@
   var hemi = new THREE.HemisphereLight(0xffffff, 0xcfc8bb, 0.85); scene.add(hemi);
   var sun = new THREE.DirectionalLight(0xfff1dc, 0.75);
   sun.position.set(SIZE * 0.66, SIZE * 0.82, SIZE * 0.55); sun.castShadow = true; // ~44 deg up: long shadows, facades in light
-  sun.shadow.normalBias = 0.02;
+  /* small biases: 2 cm along the normal (with a 0.0005 depth bias, ~5 cm over this 115 m deep
+     frustum) let the sun leak in as a bright line where two walls, or a wall and the floor, meet
+     (diba, 2026-12-19: "white lines in some corners"). 3 mm and ~6 mm close it without acne. */
+  sun.shadow.normalBias = 0.003;
   sun.shadow.mapSize.set(4096, 4096); sun.shadow.radius = 2;
   var sc = sun.shadow.camera; sc.left = sc.bottom = -SIZE * 1.6; sc.right = sc.top = SIZE * 1.6; sc.far = SIZE * 5;
-  sun.shadow.bias = -0.0005; scene.add(sun);
+  sun.shadow.bias = -0.00005; scene.add(sun);
   // Window light indoors: a soft directional light without shadows, from high and to one side.
   // Indoors the sun is blocked by the roof, so without it every surface gets the same even light
   // and furniture reads flat; with it each face of a piece is lit differently (form, depth), at no
@@ -850,9 +853,9 @@
   // (on by default, turned off automatically on slow devices) removes the AO step.
   var compLite = null, compAO = null, aoHalf = null;
   var AO_MIX = {
-    uniforms: { tDiffuse: { value: null }, tAO: { value: null }, strength: { value: +(debugParams.get('aoK') || 0.85) }, cap: { value: +(debugParams.get('aoCap') || 0.28) } }, // softer shade, the owner 2026-12-17 "خفف الظل" (was 1.3 / 0.42); effects pass 2026-12-12 (was 0.65 / 0.24): furniture sits on the floor, sofas shade the wall behind
+    uniforms: { tDiffuse: { value: null }, tAO: { value: null }, strength: { value: +(debugParams.get('aoK') || 0.85) }, cap: { value: +(debugParams.get('aoCap') || 0.28) }, tNormal: { value: null }, downV: { value: new THREE.Vector3(0, -1, 0) } }, // softer shade, the owner 2026-12-17 "خفف الظل" (was 1.3 / 0.42); effects pass 2026-12-12 (was 0.65 / 0.24): furniture sits on the floor, sofas shade the wall behind
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'uniform sampler2D tDiffuse; uniform sampler2D tAO; uniform float strength; uniform float cap; varying vec2 vUv;\nvoid main() { vec4 c = texture2D(tDiffuse, vUv); float ao = texture2D(tAO, vUv).r; float oc = max(0.0, (1.0 - ao) - 0.12) / 0.88; gl_FragColor = vec4(c.rgb * (1.0 - min(cap, oc * strength)), c.a); }'
+    fragmentShader: 'uniform sampler2D tDiffuse; uniform sampler2D tAO; uniform sampler2D tNormal; uniform vec3 downV; uniform float strength; uniform float cap; varying vec2 vUv;\nvoid main() { vec4 c = texture2D(tDiffuse, vUv); float ao = texture2D(tAO, vUv).r; float oc = max(0.0, (1.0 - ao) - 0.12) / 0.88; vec3 nv = texture2D(tNormal, vUv).xyz * 2.0 - 1.0; oc *= 1.0 - smoothstep(0.55, 0.85, dot(normalize(nv), downV)); gl_FragColor = vec4(c.rgb * (1.0 - min(cap, oc * strength)), c.a); }'
   };
   function halfAOPass() {
     var sa = new THREE.SSAOPass(scene, camera, 2, 2);
@@ -876,6 +879,9 @@
       sa.renderPass(r, sa.blurMaterial, sa.blurRenderTarget);
       // a second blur (back into the ssao target) so the sampling noise cannot show as clouds
       mix.uniforms.tDiffuse.value = readBuffer.texture; mix.uniforms.tAO.value = sa.blurRenderTarget.texture;
+      // no screen-space shade on faces looking down (diba, 2026-12-19): on a wide ceiling seen at a glance and at
+      // bulkheads modelled as undersides only, SSAO drew arcs and patches that are not there
+      mix.uniforms.tNormal.value = sa.normalRenderTarget.texture; mix.uniforms.downV.value.set(0, -1, 0).transformDirection(camera.matrixWorldInverse);
       r.setRenderTarget(this.renderToScreen ? null : writeBuffer); quad.render(r);
     };
     pass.setSize = function (w, h) {
@@ -2580,7 +2586,7 @@
           if (jeg) host.add(new THREE.LineSegments(jeg, edgeMatExt));
         }
         var ceilQ = edgeQueue.filter(function (e) { return e.k === 'ceil' && e.g.index; });
-        if (ceilQ.length) { var ceg = ceilOutline(ceilQ.map(function (e) { return e.g; })); if (ceg) ceilQ[0].grp.add(new THREE.LineSegments(ceg, edgeMatCeil)); }
+        if (ceilQ.length) { var ceg = ceilOutline(ceilQ.map(function (e) { return e.g; })); if (ceg) { ceilLines = new THREE.LineSegments(ceg, edgeMatCeil); ceilQ[0].grp.add(ceilLines); pruneSpotLines(); } }
         edgeQueue.forEach(function (e) { if (joint.indexOf(e) >= 0) return; var eg = creaseEdges(e.g, 30); if (eg) e.grp.add(new THREE.LineSegments(eg, e.k === 'ext' ? edgeMatExt : e.k === 'arch' ? edgeMatArch : e.k === 'ceil' ? edgeMatCeil : edgeMat)); });
         edgeQueue = [];
       }, 50);
@@ -5958,7 +5964,21 @@
      flat against a ceiling becomes a round downlight at the same place and size, 1.5 mm under the
      ceiling: white trim, a warm reflector and a lit lens, with a soft glow on the ceiling round it.
      A twin (one side about twice the other) becomes two spots along its long side. */
-  var revitSpotGroup = new THREE.Group(), revitSpotList = [], revitSpotElems = [];
+  var revitSpotGroup = new THREE.Group(), revitSpotList = [], revitSpotElems = [], revitSpotBoxes = null, ceilLines = null;
+  /* Revit cuts a hole in the ceiling for each fixture; its edges are steps for ceilOutline. The lines
+     inside a fixture's footprint go (whichever of the two passes runs last does it). */
+  function pruneSpotLines() {
+    if (!ceilLines || !revitSpotBoxes || !revitSpotBoxes.length) return;
+    ceilLines.updateMatrixWorld(true);
+    var p = ceilLines.geometry.attributes.position.array, keep = [], a = new THREE.Vector3(), b = new THREE.Vector3();
+    for (var i = 0; i < p.length; i += 6) {
+      a.set(p[i], p[i + 1], p[i + 2]).applyMatrix4(ceilLines.matrixWorld); b.set(p[i + 3], p[i + 4], p[i + 5]).applyMatrix4(ceilLines.matrixWorld);
+      a.add(b).multiplyScalar(0.5);
+      if (!revitSpotBoxes.some(function (B) { return B.containsPoint(a); })) for (var k = 0; k < 6; k++) keep.push(p[i + k]);
+    }
+    if (keep.length === p.length) return;
+    ceilLines.geometry.setAttribute('position', new THREE.Float32BufferAttribute(keep, 3));
+  }
   revitSpotGroup.visible = false; scene.add(revitSpotGroup);
   function downlightTexture(lens, emit) { // the face of a downlight, seen from below; lens = lit lens radius / disc radius
     // emit: the light it gives (black trim, a lit reflector, a bright lens) for the emissive map
@@ -5984,7 +6004,7 @@
   var revitSpotMats = null;
   function buildRevitSpots() {
     revitSpotGroup.children.slice().forEach(function (m) { revitSpotGroup.remove(m); m.geometry.dispose(); });
-    revitSpotList = []; revitSpotElems = []; var revitSpotPlates = [];
+    revitSpotList = []; revitSpotElems = []; revitSpotBoxes = []; var revitSpotPlates = [], patches = [];
     if (!meshGroups.furn || !meshGroups.ceil) return;
     // the ceiling faces, by half-metre cell: the plane each fixture is flush with
     var H = {}, a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
@@ -6018,35 +6038,92 @@
       if (cy == null) return; // not against a ceiling
       var twin = w > sh * 1.6, r = (twin ? Math.min(sh, w / 2) : sh) / 2, li = D.levels.indexOf(levelAt(cy - 0.6)); // the storey under this ceiling
       (twin ? [-1, 1] : [0]).forEach(function (k) {
-        var off = k * w / 4, p = new THREE.Vector3(cx + (size.x >= size.z ? off : 0), cy - 0.0015, cz + (size.x >= size.z ? 0 : off));
+        var off = k * w / 4, p = new THREE.Vector3(cx + (size.x >= size.z ? off : 0), cy - (twin ? 0.008 : 0), cz + (size.x >= size.z ? 0 : off)); // a twin's two flanges stand on its plate
         revitSpotList.push({ p: p, r: r, level: li });
       });
-      if (twin) revitSpotPlates.push({ x: cx, y: cy - 0.001, z: cz, sx: size.x + 0.03, sz: size.z + 0.03 }); // a twin sits in one white trim plate, over Revit's cut-out
+      if (twin) revitSpotPlates.push({ x: cx, y: cy, z: cz, sx: size.x + 0.03, sz: size.z + 0.03 });
+      else patches.push({ x: cx, y: cy, z: cz, sx: size.x + 0.004, sz: size.z + 0.004, bi: revitSpotBoxes.length });
+      revitSpotBoxes.push(new THREE.Box3(new THREE.Vector3(B.min.x - 0.02, cy - 0.03, B.min.z - 0.02), new THREE.Vector3(B.max.x + 0.02, cy + 0.03, B.max.z + 0.02))); // a twin sits in one white trim plate, over Revit's cut-out
       revitSpotElems.push(groups[id]);
     });
     if (!revitSpotList.length) return;
-    if (!revitSpotMats) revitSpotMats = {
-      big: new THREE.MeshStandardMaterial({ map: downlightTexture(0.4), emissiveMap: downlightTexture(0.4, true), emissive: 0xFFE7C8, roughness: 0.55,
-        clippingPlanes: [cutPlane], polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }),
-      small: new THREE.MeshStandardMaterial({ map: downlightTexture(0.5), emissiveMap: downlightTexture(0.5, true), emissive: 0xFFE7C8, roughness: 0.55,
-        clippingPlanes: [cutPlane], polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }),
-      plate: new THREE.MeshStandardMaterial({ color: 0xF4F2EE, roughness: 0.55, clippingPlanes: [cutPlane], polygonOffset: true, polygonOffsetFactor: -1.5, polygonOffsetUnits: -3 }),
-      glow: new THREE.MeshBasicMaterial({ map: downlightGlow(), color: 0xFFC98A, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false,
-        clippingPlanes: [cutPlane], polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }) // over the trim too: lit as the ceiling round it
-    };
-    var disc = new THREE.CircleGeometry(1, 64).rotateX(Math.PI / 2), halo = new THREE.CircleGeometry(1, 48).rotateX(Math.PI / 2), mx = new THREE.Matrix4();
-    var big = revitSpotList.filter(function (s) { return s.r >= 0.08; }), small = revitSpotList.filter(function (s) { return s.r < 0.08; });
-    [[big, revitSpotMats.big], [small, revitSpotMats.small]].forEach(function (set) {
-      if (!set[0].length) return;
-      var m = new THREE.InstancedMesh(disc, set[1], set[0].length);
-      set[0].forEach(function (s, i) { m.setMatrixAt(i, mx.makeScale(s.r, 1, s.r).setPosition(s.p)); });
-      m.renderOrder = 3; revitSpotGroup.add(m);
+    /* A real fixture, not a picture of one (diba, 2026-12-19: "flat, not like the AC grille beside it"):
+       a white satin flange 2 cm deep with a rounded edge, a satin-metal baffle cone set back inside it
+       and the lens at its top. All below the ceiling (the ceiling has no hole), so the depth reads from
+       the flange to the lens. A twin stands on a white trim plate 8 mm thick. Sizes in metres; x by r. */
+    if (!revitSpotMats) {
+      var cm = { clippingPlanes: [cutPlane] };
+      revitSpotMats = {
+        trim: new THREE.MeshStandardMaterial(Object.assign({ color: 0xF2F0EC, roughness: 0.38, metalness: 0.05, envMapIntensity: 0.6, side: THREE.DoubleSide }, cm)),
+        baffle: new THREE.MeshStandardMaterial(Object.assign({ color: 0xD8CDBB, roughness: 0.3, metalness: 0.55, envMapIntensity: 0.9, emissive: 0x7A5C34, side: THREE.DoubleSide }, cm)),
+        plate: new THREE.MeshStandardMaterial(Object.assign({ color: 0xF2F0EC, roughness: 0.38, metalness: 0.05, envMapIntensity: 0.6 }, cm)),
+        glow: new THREE.MeshBasicMaterial({ map: downlightGlow(), color: 0xFFC98A, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false,
+          clippingPlanes: [cutPlane], polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 })
+      };
+      revitSpotMats.big = revitSpotMats.small = new THREE.MeshStandardMaterial(Object.assign({ color: 0xFFF8EE, emissive: 0xFFE7C8, roughness: 0.2, side: THREE.DoubleSide }, cm)); // the lens
+    }
+    var V2 = THREE.Vector2;
+    // profiles from the outer edge in (x: share of the radius, y: metres below the ceiling, negative)
+    var flange = new THREE.LatheGeometry([new V2(1.0, -0.0005), new V2(0.995, -0.008), new V2(0.975, -0.016), new V2(0.94, -0.0195), new V2(0.82, -0.02), new V2(0.785, -0.0185), new V2(0.77, -0.016)].reverse(), 48);
+    var cone = new THREE.LatheGeometry([new V2(0.77, -0.016), new V2(0.72, -0.011), new V2(0.64, -0.006), new V2(0.56, -0.004)], 48);
+    var lens = new THREE.CircleGeometry(0.56, 40).rotateX(Math.PI / 2).translate(0, -0.0042, 0);
+    var mx = new THREE.Matrix4(), halo = new THREE.CircleGeometry(1, 48).rotateX(Math.PI / 2);
+    [[flange, revitSpotMats.trim], [cone, revitSpotMats.baffle], [lens, revitSpotMats.big]].forEach(function (part) {
+      var m = new THREE.InstancedMesh(part[0], part[1], revitSpotList.length);
+      revitSpotList.forEach(function (s, i) { m.setMatrixAt(i, mx.makeScale(s.r, 1, s.r).setPosition(s.p)); });
+      m.castShadow = false; m.receiveShadow = true; revitSpotGroup.add(m);
     });
     if (revitSpotPlates.length) {
-      var pm = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(Math.PI / 2), revitSpotMats.plate, revitSpotPlates.length);
+      var pm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.008, 1).translate(0, -0.004, 0), revitSpotMats.plate, revitSpotPlates.length);
       revitSpotPlates.forEach(function (q, i) { pm.setMatrixAt(i, mx.makeScale(q.sx, 1, q.sz).setPosition(q.x, q.y, q.z)); });
-      pm.renderOrder = 3; revitSpotGroup.add(pm);
+      pm.receiveShadow = true; revitSpotGroup.add(pm);
     }
+    // the hole round a single fixture: filled flush with the ceiling's own finish (found just beside it)
+    var ceilMeshes = []; meshGroups.ceil.traverse(function (o) { if (o.isMesh && o.material.side !== THREE.BackSide) ceilMeshes.push(o); });
+    var rcp = new THREE.Raycaster(), upV = new THREE.Vector3(0, 1, 0), byMat = new Map();
+    /* the cut-out turns with the fixture and is wider than its box (diba): the ceiling is only its
+       underside, so the gap is measured from its corners, the ceiling's vertices within 20 cm */
+    var pCell = {};
+    patches.forEach(function (q) { q.h = null; var k = Math.floor(q.x * 2) + ',' + Math.floor(q.z * 2); (pCell[k] || (pCell[k] = [])).push(q); });
+    ceilMeshes.forEach(function (o) {
+      if (!o.geometry.index) return;
+      var p = o.geometry.attributes.position, ix = o.geometry.index.array;
+      for (var t = 0; t < ix.length; t += 3) {
+        a.fromBufferAttribute(p, ix[t]).applyMatrix4(o.matrixWorld); b.fromBufferAttribute(p, ix[t + 1]).applyMatrix4(o.matrixWorld); c.fromBufferAttribute(p, ix[t + 2]).applyMatrix4(o.matrixWorld);
+        if (Math.abs(a.y - b.y) > 0.002 || Math.abs(a.y - c.y) > 0.002) continue;
+        [a, b, c].forEach(function (v) {
+          var gx = Math.floor(v.x * 2), gz = Math.floor(v.z * 2);
+          for (var u = -1; u <= 1; u++) for (var w2 = -1; w2 <= 1; w2++) (pCell[(gx + u) + ',' + (gz + w2)] || []).forEach(function (q) {
+            if (Math.abs(v.y - q.y) > 0.002 || (v.x - q.x) * (v.x - q.x) + (v.z - q.z) * (v.z - q.z) > 0.04) return; // the gap's own corners, within 20 cm
+            q.h = q.h || [Infinity, -Infinity, Infinity, -Infinity];
+            q.h[0] = Math.min(q.h[0], v.x); q.h[1] = Math.max(q.h[1], v.x); q.h[2] = Math.min(q.h[2], v.z); q.h[3] = Math.max(q.h[3], v.z);
+          });
+        });
+      }
+    });
+    patches.forEach(function (q) {
+      if (q.h) { var x0 = Math.min(q.h[0], q.x - q.sx / 2), x1 = Math.max(q.h[1], q.x + q.sx / 2), z0 = Math.min(q.h[2], q.z - q.sz / 2), z1 = Math.max(q.h[3], q.z + q.sz / 2);
+        q.x = (x0 + x1) / 2; q.z = (z0 + z1) / 2; q.sx = x1 - x0 + 0.006; q.sz = z1 - z0 + 0.006; }
+      var bx = revitSpotBoxes[q.bi]; bx.min.x = Math.min(bx.min.x, q.x - q.sx / 2 - 0.02); bx.max.x = Math.max(bx.max.x, q.x + q.sx / 2 + 0.02); bx.min.z = Math.min(bx.min.z, q.z - q.sz / 2 - 0.02); bx.max.z = Math.max(bx.max.z, q.z + q.sz / 2 + 0.02);
+    });
+    patches.forEach(function (q) {
+      rcp.set(new THREE.Vector3(q.x + q.sx / 2 + 0.06, q.y - 0.3, q.z), upV); rcp.near = 0; rcp.far = 0.35;
+      var h = rcp.intersectObjects(ceilMeshes, false)[0]; if (!h || Math.abs(h.point.y - q.y) > 0.01) return;
+      (byMat.get(h.object.material) || byMat.set(h.object.material, []).get(h.object.material)).push(q);
+    });
+    byMat.forEach(function (list, mat) {
+      // one plain mesh, not instances: the ceiling's shader places its finish by world position
+      var pos = [], nor = [];
+      list.forEach(function (q) {
+        var y = q.y - 0.0006, x0 = q.x - q.sx / 2, x1 = q.x + q.sx / 2, z0 = q.z - q.sz / 2, z1 = q.z + q.sz / 2;
+        pos.push(x0, y, z0, x1, y, z0, x1, y, z1, x0, y, z0, x1, y, z1, x0, y, z1);
+        for (var k = 0; k < 6; k++) nor.push(0, -1, 0);
+      });
+      var pg = new THREE.BufferGeometry();
+      pg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); pg.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+      var pm2 = new THREE.Mesh(pg, mat); pm2.receiveShadow = true; revitSpotGroup.add(pm2);
+    });
+    pruneSpotLines();
     var g = new THREE.InstancedMesh(halo, revitSpotMats.glow, revitSpotList.length);
     revitSpotList.forEach(function (s, i) { var k = Math.max(0.45, s.r * 5); mx.makeScale(k, 1, k).setPosition(s.p.x, s.p.y - 0.0005, s.p.z); g.setMatrixAt(i, mx); });
     g.renderOrder = 4; g.frustumCulled = false; revitSpotGroup.add(g);
@@ -6103,7 +6180,7 @@
     revitSpotGroup.visible = sc.id === 'revit' && revitSpotList.length > 0; // Revit's downlights, round and lit
     if (trimParts.gap) { var fin = SCHEMES.filter(function (x) { return x.id === S.finish; })[0] || SCHEMES[0]; trimParts.gap.visible = (fin.id === 'warm' || fin.id === 'calm') && sc.id !== 'revit'; } // the shadow gap is ours, not Revit's
     revitSpotElems.forEach(function (g) { g.visible = !revitSpotGroup.visible; });
-    if (revitSpotMats) { revitSpotMats.big.emissiveIntensity = revitSpotMats.small.emissiveIntensity = S.night ? 1.6 : 0.9; revitSpotMats.glow.opacity = S.night ? 0.5 : 0.14; }
+    if (revitSpotMats) { revitSpotMats.big.emissiveIntensity = revitSpotMats.small.emissiveIntensity = S.night ? 1.6 : 0.9; revitSpotMats.glow.opacity = S.night ? 0.5 : 0.14; revitSpotMats.baffle.emissiveIntensity = S.night ? 0.9 : 0.3; }
     dirtyShadow();
     ledMat.emissiveIntensity = S.night ? 1.25 : 0.5;
     spotLens.emissiveIntensity = S.night ? 0.85 : 0.08;
