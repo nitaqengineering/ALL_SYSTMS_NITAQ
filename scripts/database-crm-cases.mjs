@@ -12,6 +12,8 @@ export async function testCrmSafeDB(c){
   await c.query(`insert into public.nitaq_crm_profiles(id,auth_user_id,name,role,active,perms) values('owner',$1,'Owner','owner',true,'{}'),('eng',$2,'Engineer','engineer',true,'{"seeAll":true}'),('other',$3,'Other','engineer',true,'{}')`,[owner,engineer,other]);
   await c.query(readFileSync('database/crm/20261109_001_safe_mutations.sql','utf8'));
   for(let pass=0;pass<2;pass++)await c.query(readFileSync('database/crm/20261121_003_policy_initplan.sql','utf8'));
+  for(let pass=0;pass<2;pass++)await c.query(readFileSync('database/crm/20261214072452_crm_conflict_http_409.sql','utf8'));
+  for(let pass=0;pass<2;pass++)await c.query(readFileSync('database/crm/20261214074431_crm_team_load_guard.sql','utf8'));
   async function as(actor,fn){await c.query('begin;set local role authenticated');await c.query("select set_config('request.jwt.claim.sub',$1,true)",[actor]);try{const r=await fn();await c.query('commit');return r;}catch(e){await c.query('rollback');throw e;}}
   const change=(entity,id,before,after)=>({entity,id,before,after});
   async function save(actor,changes,id=randomUUID(),insert=false){return as(actor,async()=> (await c.query('select public.nitaq_crm_apply_v2($1,$2::jsonb,$3) r',[id,JSON.stringify(changes),insert])).rows[0].r);}
@@ -23,7 +25,14 @@ export async function testCrmSafeDB(c){
   console.log('PASS CRM SQL: seeAll cannot edit; self promotion and direct writes denied');
   const next={...lead,notes:'saved'};const op=randomUUID();await save(owner,[change('lead','l',lead,next)],op);
   assert.equal((await save(owner,[change('lead','l',lead,next)],op)).result,'already_saved');
-  await assert.rejects(save(owner,[change('lead','l',lead,{...lead,notes:'stale'})]),e=>e.code==='40001');
+  await assert.rejects(save(owner,[change('lead','l',lead,{...lead,notes:'stale'})]),e=>e.code==='PT409');
+  // Another employee changes a different field on the same stale record: reject, never overwrite.
+  await assert.rejects(save(other,[change('lead','l',lead,{...lead,desc:'other employee'})]),e=>e.code==='PT409');
+  // A late conflict rolls back every earlier row in the batch, including server audit/receipt.
+  await assert.rejects(save(owner,[change('client','c',client,{...client,name:'must roll back'}),change('lead','l',lead,{...lead,notes:'stale batch'})]),e=>e.code==='PT409');
+  assert.equal((await c.query("select data->>'name' name from public.nitaq_crm_records where id='c'")).rows[0].name,client.name);
+  assert.equal((await c.query("select data->>'notes' notes from public.nitaq_crm_records where id='l'")).rows[0].notes,next.notes);
+
   await assert.rejects(save(owner,[change('lead','l',lead,{...lead,notes:'different operation body'})],op),e=>e.code==='22023');
   await save(owner,[change('lead','l',null,{...lead,notes:'old import'})],randomUUID(),true);
   assert.equal((await c.query("select data->>'notes' n from public.nitaq_crm_records where id='l'")).rows[0].n,'saved');
@@ -54,6 +63,7 @@ export async function testCrmSafeDB(c){
   const before=Number((await c.query('select count(*) n from public.nitaq_crm_audit_v2')).rows[0].n);assert.ok(before>=5);
   const profile={id:'eng',name:'Engineer',email:'',authId:engineer,role:'engineer',perms:{lookups:true},active:true};
   await save(owner,[change('profile','eng',profile,{...profile,name:'Updated engineer'})]);
+  await assert.rejects(save(owner,[change('profile','eng',profile,{...profile,name:'Stale rename'})]),e=>e.code==='PT409');
   const newUser=randomUUID();await c.query(`create trigger on_auth_user_created after insert on auth.users for each row execute function public.nitaq_handle_new_user()`);await c.query('insert into auth.users(id,email) values($1,$2)',[newUser,'uninvited@example.invalid']);
   assert.equal((await c.query('select active from public.nitaq_crm_profiles where auth_user_id=$1',[newUser])).rows[0].active,false);
   console.log('PASS CRM SQL: audit append-only/server actor, owner profile management and uninvited user inactive');

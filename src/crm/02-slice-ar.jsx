@@ -50,12 +50,33 @@ function cloudRowsToDb(rows, profiles){
   return migrate(out);
 }
 
+async function crmReadTimeout(operation, milliseconds=30000){
+  let timer;
+  try{return await Promise.race([operation,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('الاتصال بقاعدة CRM استغرق وقتًا طويلًا؛ أعد المحاولة بعد قليل.')),milliseconds);})]);}
+  finally{clearTimeout(timer);}
+}
+
 async function crmApplyBatch(sb, changes, operation, insertOnly=false, expectedActor=null){
-  if(expectedActor){const identity=await sb.auth.getUser();if(identity.error||identity.data?.user?.id!==expectedActor)throw Error('تغير حساب الاتصال؛ احتفظ بتعديلاتك وادخل بالحساب الأصلي');}
-  const {data,error}=await sb.rpc('nitaq_crm_apply_v2',{p_operation:operation,p_changes:changes.map(({entity,id,before,after})=>({entity,id,before,after})),p_insert_only:insertOnly});
-  if(error){const failure=Error(error.code==='PGRST202'?'قاعدة CRM تحتاج تحديث الحفظ الآمن قبل التعديل':error.message||'تعذر الحفظ المشترك');failure.definitive=/^(22|23)/.test(error.code||'')||['40001','42501','P0001'].includes(error.code);throw failure;}
-  if(!data||!['saved','already_saved'].includes(data.result))throw Error('لم يتأكد الحفظ؛ أعد المحاولة بنفس الطلب');
-  return data;
+  // Retry only the explicit busy response: no transaction ran. Keep operation and payload immutable.
+  const request={p_operation:operation,p_changes:changes.map(({entity,id,before,after})=>({entity,id,before,after})),p_insert_only:insertOnly};
+  for(let attempt=0;attempt<4;attempt++){
+    if(expectedActor){const identity=await sb.auth.getUser();if(identity.error||identity.data?.user?.id!==expectedActor)throw Error('تغير حساب الاتصال؛ احتفظ بتعديلاتك وادخل بالحساب الأصلي');}
+    const {data,error}=await sb.rpc('nitaq_crm_apply_v2',request);
+    if(error?.code==='PT503'&&attempt<3){
+      await new Promise(resolve=>setTimeout(resolve,600*2**attempt+Math.floor(Math.random()*600)));
+      continue;
+    }
+    if(error){
+      const code=error.code;
+      const message=code==='PGRST202'?'قاعدة CRM تحتاج تحديث الحفظ الآمن قبل التعديل':
+        code==='PT409'||code==='40001'?'موظف آخر عدّل نفس السجل؛ نزّل تعديلاتك وراجع النسخة الحالية قبل إعادة التعديل':
+        code==='PT503'||code==='PGRST003'?'الاتصال بقاعدة CRM مشغول؛ تعديلاتك محفوظة على الجهاز، أعد تأكيد الحفظ بعد قليل':error.message||'تعذر الحفظ المشترك';
+      const failure=Error(message);failure.code=code;
+      failure.definitive=/^(22|23)/.test(code||'')||['PT409','40001','42501','P0001'].includes(code);throw failure;
+    }
+    if(!data||!['saved','already_saved'].includes(data.result))throw Error('لم يتأكد الحفظ؛ أعد المحاولة بنفس الطلب');
+    return data;
+  }
 }
 
 /* دعوة موظف بإيميله — يترشّح ليتربط تلقائياً بأول تسجيل دخول بنفس الإيميل */
@@ -126,16 +147,16 @@ function seed(){
    الطبقة 2: سجل تغييرات محفوظ — كل خانة اتغيّرت: قيمتها قبل وبعد ومين ومتى
    الطبقة 3: استرجاع أي قيمة قديمة في أي وقت من السجل */
 
-const FLD={
+const FLD={snoozeReason:'سبب التأجيل',snoozed:'عدد التأجيلات',crmActivityLabel:'المعاينات والتصميم والإصدارات',
  sketchNo:'رقم الاسكتش', projectNo:'رقم المشروع', desc:'الوصف', mainType:'النوع الرئيسي',
  subType:'النوع الفرعي', grade:'الجدية', required:'المطلوب', workst:'الحالة',
  lossReason:'سبب عدم الفاعلية', ownerId:'المسؤول', engineerId:'المهندس',
- nextDate:'الموعد المتوقع', lastDate:'آخر تواصل', deliverDate:'موعد التسليم', notes:'ملاحظات',
+ nextDate:'موعد المتابعة', lastDate:'آخر تواصل', deliverDate:'موعد التسليم', notes:'ملاحظات',
  snoozed:'مرات الترحيل',
  name:'الاسم', phone:'رقم التليفون', emirate:'الإمارة', area:'المنطقة', source:'مصدر العميل',
  refBy:'من طرف', waGroup:'جروب الواتساب', vip:'عميل VIP', role:'الدور', pin:'الرقم السري', active:'مفعّل'
 };
-const LEAD_F=['sketchNo','projectNo','desc','mainType','subType','grade','required','workst',
+const LEAD_F=['snoozeReason','snoozed','crmActivityLabel','sketchNo','projectNo','desc','mainType','subType','grade','required','workst',
   'lossReason','ownerId','engineerId','nextDate','lastDate','deliverDate','notes','waGroup','emirate','area'];
 const CLIENT_F=['name','phone','source','refBy','vip'];
 const USER_F=['name','role','pin','active'];
@@ -231,7 +252,7 @@ const GroupCta=({leads,go})=>{
 };
 
 /* ============ لوحة التحكم ============ */
-function Dashboard({db,go,me,all}){
+function Dashboard({db,go,me,all,open}){
   const leads=db.leads;
   /* حساب واحد لكل سجل (المتابعة · الركود · العميل) يتعاد استخدامه في كل الأقسام */
   const M=useMemo(()=>{
@@ -274,7 +295,7 @@ function Dashboard({db,go,me,all}){
     return Object.entries(m).sort((a,b)=>b[1]-a[1]).slice(0,7)};
 
   return <div className="wrap">
-    <div className="kpis" style={{marginBottom:16}}>
+    {open&&<CrmLens db={db} open={open}/>}<div className="kpis" style={{marginBottom:16}}>
       <Kpi v={leads.length} l="إجمالي السجلات" sub={clients.length+' عميل'} onClick={()=>go('records')}/>
       <Kpi v={projNums||proj} l="مشاريع موقّعة" k="g"
         sub={projNums&&projNums!==proj?proj+' سجل':''}/>
@@ -301,8 +322,9 @@ function Dashboard({db,go,me,all}){
               <div className="bar"><div className="fill" style={{width:(g(x.id)/mx*100)+'%'}}/></div>
               <div className="c">{g(x.id)}</div></div>))}
           <div className="conv">
-            <div className="big">{rate}%</div>
-            <div className="tx">نسبة التحويل لمشروع موقّع<br/>
+            <div className="big">{closed?rate+"%":"—"}</div>
+            <div className="tx">نسبة التحويل من المحسوم<br/>
+              من كل السجلات {leads.length?Math.round(proj*1000/leads.length)/10+'%':'—'}<br/>
               على <b>{closed}</b> سجل خرج من السلّم ({proj} موقّع / {dead} غير فعال)</div>
           </div>
         </div>
@@ -354,7 +376,7 @@ function Dashboard({db,go,me,all}){
 }
 
 /* ============ شاشة المهام — مهام المهندسين المستقلة (المدير بيضيف/يعدّل) ============ */
-function Tasks({db,me,addTask,patchTask,delTask,taskDone,taskReopen,toast}){
+function Tasks({db,available,me,addTask,patchTask,delTask,taskDone,taskReopen,toast}){
   const isOwner=me.role==='owner';
   const umap=useMemo(()=>uIdx(db),[db.users]);
   const engs=useMemo(()=>(db.users||[]).filter(u=>u.active!==false),[db.users]);
@@ -362,7 +384,9 @@ function Tasks({db,me,addTask,patchTask,delTask,taskDone,taskReopen,toast}){
   const [form,setForm]=useState({title:'',engineerId:'',deliverDate:'',desc:''});
   const [edit,setEdit]=useState(null);          /* id بتاع المهمة اللي بتتعدّل */
 
-  const all=db.tasks||[];
+  const [visitId,setVisitId]=useState('')
+  const [visitOnly,setVisitOnly]=useState(false)
+  const all=(db.tasks||[]).filter(t=>!visitOnly||t.title?.startsWith('معاينة · '));
   const open=all.filter(t=>t.workst!=='Done');
   const doneL=all.filter(t=>t.workst==='Done');
   const sortOpen=[...open].sort((a,b)=>{
@@ -376,13 +400,20 @@ function Tasks({db,me,addTask,patchTask,delTask,taskDone,taskReopen,toast}){
   const submit=()=>{
     if(!form.title.trim()) return toast('اكتب عنوان المهمة');
     if(!form.engineerId)   return toast('اختر المهندس');
-    addTask(form);
+    const lead=available.find(x=>String(x.id)===visitId&&x.workst!=='Done')
+    if(visitId&&(!lead||!lead.sketchNo||!form.deliverDate))return toast('حدد الاسكتش وموعد المعاينة')
+    const draft=lead?{...form,title:'معاينة · '+lead.sketchNo+' · '+form.title,desc:form.desc}:form
+    if(!addTask(draft))return
+    setVisitId('')
     setForm({title:'',engineerId:'',deliverDate:'',desc:''});
   };
 
   return <div className="wrap">
+    <label><input type="checkbox" checked={visitOnly} onChange={e=>setVisitOnly(e.target.checked)}/> المعاينات فقط</label>
     {isOwner&&<div className="card" style={{padding:16,marginBottom:18}}>
       <div className="card-h"><span className="dot"/><h3>مهمة جديدة</h3></div>
+      <label>ارتباط المعاينة <select className="in" value={visitId} onChange={e=>setVisitId(e.target.value)}>
+       <option value="">مهمة عادية</option>{available.filter(l=>l.workst!=='Done').map(l=><option key={l.id} value={l.id}>اسكتش {l.sketchNo} · {l.area}</option>)}</select></label>
       <div className="tform">
         <input className="in" style={{flex:'2 1 220px'}} placeholder="عنوان المهمة"
           value={form.title} onChange={e=>setForm(f=>({...f,title:e.target.value}))}/>
@@ -469,7 +500,7 @@ function TaskCard({l,f,s,c,kind,me,uname,open,logCall,done,snooze}){
       <Tag c={gradeOf(l.grade).c}>{gradeOf(l.grade).l}</Tag>
       <Tag c="t-gray">{dsp(l.required)||'—'}</Tag>
       {!isD&&s.stale&&<Tag c="t-amber">راكد {s.days} يوم</Tag>}
-      {l.snoozed>=3&&<Tag c="t-red">اترحّل {l.snoozed} مرات</Tag>}
+      {l.snoozed>0&&<Tag c={l.snoozed>=3?"t-red":"t-gray"}>اترحّل {l.snoozed} مرات</Tag>}
     </div>
     <div className="nm">{c.name}</div>
     <div className="meta">
@@ -503,7 +534,7 @@ const STEP=20;
 
 function Daily({db,me,open,logCall,done,snooze,go,onPrint,taskDone}){
   /* الأقسام بتتحسب مرة واحدة وتتعاد لحد ما السجلات أو المستخدم يتغيّروا */
-  const B=useMemo(()=>taskBuckets(db,l=>isMine(me,l)),[db.leads,db.clients,me]);
+  const B=useMemo(()=>taskBuckets(db,l=>isMine(me,l)&&l.workst!=='Done'),[db.leads,db.clients,me]);
   const umap=useMemo(()=>uIdx(db),[db.users]);
   const noGrp=useMemo(()=>db.leads.reduce((n,l)=>n+(isGroup(l.waGroup)?0:1),0),[db.leads]);
   const total=B.late.length+B.now.length+B.deliv.length+B.foll.length;
@@ -519,33 +550,41 @@ function Daily({db,me,open,logCall,done,snooze,go,onPrint,taskDone}){
   const [shut,setShut]=useState({});                 /* الأقسام المقفولة */
   const [lim,setLim]=useState({late:STEP,now:STEP,deliv:STEP,foll:STEP});
 
-  return <div className="wrap">
-    <div className="ptools">
-      <button className="btn ghost sm" onClick={onPrint}>🖨 طباعة مهام اليوم — A4</button>
-      <span className="hint">ورقة لكل مهندس، فيها مربعات تعليم وخانة توقيع.</span>
+  const [staff,person]=useState('');
+  const [section,choose]=useState('all'),[query,search]=useState('');
+  const pref='nitaq.daily.layout.'+me.id;
+  const [cards,layout]=useState(()=>{try{return localStorage.getItem(pref)==='cards'}catch{return false}});
+  const toggle=value=>{layout(value);try{localStorage.setItem(pref,value?'cards':'rows')}catch{}};
+  const matches=(...parts)=>officeFind(parts.join(' ')).includes(officeFind(query));
+  const dailyGroups=[...DSEC,...[['missing','بدون موعد',x=>x.f.k==='none'],['idle','راكد',x=>x.s.stale&&gradeOf(x.l.grade).live],['week','الأسبوع القادم',x=>(x.f.k==='next'&&-x.f.days<=7)||(x.l.deliverDate>todayISO()&&x.l.deliverDate<=addDays(todayISO(),7)&&x.l.workst!=='جاهز')]].map(([id,l,test])=>({id,l,test,kind:'next'}))];
+  const lists=dailyGroups.map(sc=>({...sc,items:(sc.test?Object.values(B).flat().filter(sc.test):B[sc.id]).filter(({c,l})=>(!staff||l.engineerId===staff)&&matches(c.name,l.sketchNo,l.projectNo,l.notes,umap.get(l.engineerId)?.name))}));
+  const tasks=myTasks.filter(t=>(!staff||t.engineerId===staff)&&matches(t.title,t.desc,umap.get(t.engineerId)?.name));
+  const count=lists.filter(x=>!x.test).reduce((n,x)=>n+x.items.length,tasks.length);
+  const tabs=[['all','الكل',count],...lists.map(x=>[x.id,x.l,x.items.length]),['tasks','المهام',tasks.length]];
+  const empty=!tabs.find(t=>t[0]===section)?.[2];
+  return <div className={'wrap daily '+(cards?'tiles':'rows')}>
+    <div className="dayTools">
+      <input type="search" aria-label="بحث في يومي" placeholder="اسم العميل، رقم الاسكتش أو المشروع، المهندس أو الملاحظات" value={query} onChange={e=>search(e.target.value)}/>
+      {can(me,'seeAll')&&<select aria-label="مهندس المتابعة" className="in" value={staff} onChange={e=>person(e.target.value)}><option value="">كل المهندسين</option>{db.users.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select>}<div className="dayLayout">{['صفوف','كروت'].map((label,i)=><button key={label} aria-pressed={cards===!!i} onClick={()=>toggle(!!i)}>{label}</button>)}</div>
+      <button className="btn ghost sm" onClick={onPrint}>طباعة مهام اليوم كاملة</button>
     </div>
-    <div className="kpis" style={{marginBottom:18}}>
-      <Kpi v={B.late.length}  l="متأخر"     k="r"/>
-      <Kpi v={B.now.length}   l="اليوم"     k="a"/>
-      <Kpi v={B.deliv.length} l="التسليمات" k="b"/>
-      <Kpi v={B.foll.length}  l="المتابعة"  k="g"/>
-    </div>
-
+    <div className="dayTabs">{tabs.map(([id,label,n])=><button key={id} aria-pressed={id===section} onClick={()=>{choose(id);setShut({})}}>{label} <b>{n}</b></button>)}</div>
+    {empty&&!!(total+myTasks.length)&&<div className="card empty">لا توجد نتائج في هذا القسم <button className="btn ghost" onClick={()=>{search('');person('');choose('all');setShut({})}}>عرض الكل</button></div>}
     {noGrp>0&&can(me,'groups')&&<details className="cta cta-compact"><summary>{noGrp} سجل يحتاج ربط جروب واتساب</summary>
       <div className="tx"><b>{noGrp}</b> اسكتش من <b>{db.leads.length}</b> لسه مش مربوط بجروب الواتساب بتاعه.
         اربطهم مرة واحدة، وبعدها زرار «واتساب» هيفتح الجروب على طول.</div>
       <button className="btn gold" onClick={()=>go('groups')}>افتح شاشة ربط الجروبات</button>
     </details>}
 
-    {myTasks.length>0&&<div style={{marginBottom:22}}>
+    {(section==='all'||section==='tasks')&&tasks.length>0&&<div style={{marginBottom:22}}>
       <div className="secbar" style={{cursor:'default'}}>
         <span className="dot"/>
-        <h3>{me.role==='owner'?'المهام':'مهامي'} <span className="num">({myTasks.length})</span></h3>
+        <h3>{me.role==='owner'?'المهام':'مهامي'} <span className="num">({tasks.length})</span></h3>
       </div>
       <div className="hint" style={{marginBottom:10}}>
         {me.role==='owner'?'كل مهام المهندسين المفتوحة — «تم التسليم» بيقفل المهمة.':'مهام مسندة ليك من الإدارة — «تم التسليم» بيقفل المهمة.'}</div>
       <div className="fcards">
-        {myTasks.map(t=>{
+        {tasks.map(t=>{
           const st=taskState(t);
           const eng=(umap.get(t.engineerId)||{}).name||'—';
           return <div key={t.id} className={'fc '+(st.k==='late'?'late':st.k==='today'?'today':'')}>
@@ -570,29 +609,29 @@ function Daily({db,me,open,logCall,done,snooze,go,onPrint,taskDone}){
           <div className="hint" style={{marginTop:6}}>
             {me.role==='owner'?'كل المواعيد قدّام ومفيش سجل راكد.':'شغلك نضيف. لو محتاج تشوف سجلات تانية اطلب الصلاحية من المالك.'}
           </div></div>)
-      : DSEC.map(sc=>{
-          const items=B[sc.id];
+      : lists.filter(sc=>section==='all'?!sc.test:section===sc.id).map(sc=>{
+          const items=sc.items;
           if(!items.length) return null;
           const isOpen=!shut[sc.id];
-          const n=Math.min(lim[sc.id],items.length);
+          const n=Math.min(lim[sc.id]||STEP,items.length);
           return <div key={sc.id}>
-            <div className="secbar" onClick={()=>setShut(o=>({...o,[sc.id]:!o[sc.id]}))}>
+            <div className="secbar" tabIndex={0} role="button" aria-expanded={isOpen} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.currentTarget.click()}}} onClick={()=>setShut(o=>({...o,[sc.id]:!o[sc.id]}))}>
               <span className="dot"/>
               <h3>{sc.l} <span className="num">({items.length})</span></h3>
               <span className="grow"/>
               <span className="chev">{isOpen?'▾':'▸'}</span>
             </div>
             {isOpen&&<>
-              <div className="hint" style={{marginBottom:10}}>{sc.hint}</div>
+              {cards&&<div className="hint" style={{marginBottom:10}}>{sc.hint}</div>}
               <div className="fcards" style={{marginBottom:n<items.length?12:22}}>
                 {items.slice(0,n).map(x=>
-                  <TaskCard key={x.l.id} {...x} kind={sc.kind} me={me}
+                  <TaskCard key={x.l.id} {...x} kind={sc.id==='week'&&x.l.deliverDate>todayISO()&&x.l.deliverDate<=addDays(todayISO(),7)&&x.l.workst!=='جاهز'?'deliv':sc.kind} me={me}
                     uname={(umap.get(x.l.engineerId)||{}).name||''}
                     open={open} logCall={logCall} done={done} snooze={snooze}/>)}
               </div>
               {n<items.length&&<div className="moreb">
                 <button className="btn ghost sm"
-                  onClick={()=>setLim(o=>({...o,[sc.id]:o[sc.id]+STEP}))}>
+                  onClick={()=>setLim(o=>({...o,[sc.id]:(o[sc.id]||STEP)+STEP}))}>
                   تحميل المزيد — فاضل <span className="num">{items.length-n}</span>
                 </button>
               </div>}
@@ -629,7 +668,7 @@ const EdArea=({v,on,cls='',ph='',k})=>{
   const grow=el=>{ if(el){ el.style.height='auto'; el.style.height=el.scrollHeight+'px'; } };
   return <textarea key={k} ref={grow} rows={1} className={'ed area '+cls} defaultValue={v||''} placeholder={ph} title={v||''}
     onClick={e=>e.stopPropagation()}
-    onInput={e=>grow(e.target)}
+    onFocus={e=>grow(e.target)} onInput={e=>grow(e.target)}
     onBlur={e=>{if(e.target.value!==(v||''))on(e.target.value)}}
     onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();e.target.blur()}}}/>;
 };
@@ -649,7 +688,6 @@ const COLS=[
  {id:'follow', l:'المتابعة'},
  {id:'owner',  l:'المسؤول'},
  {id:'eng',    l:'المهندس'},
- {id:'deliver',l:'موعد التسليم'},
  {id:'stale',  l:'في الدرجة'},
  {id:'main',   l:'النوع الرئيسي'},
  {id:'type',   l:'النوع الفرعي'},
@@ -659,15 +697,17 @@ const COLS=[
  {id:'source', l:'مصدر العميل'},
  {id:'refBy',  l:'من طرف'},
  {id:'last',   l:'آخر تواصل'},
- {id:'next',   l:'الموعد المتوقع'},
+ {id:'next',   l:'موعد المتابعة'},
+ {id:'deliver',l:'موعد التسليم'},
  {id:'notes',  l:'ملاحظات'},
  {id:'act',    l:'',              fixed:true}
 ];
 /* أعمدة الهوية: بتتقرا في الجدول وبتتعدّل من داخل الملف بس */
 const ID_COLS=['name','phone','sk'];
-const DEFAULT_COLS=['name','proj','sk','phone','group','grade','req','work','follow','last','next','stale','type','owner','area','act'];
+const recordNumberClass=(id,lead)=>['proj','sk'].includes(id)&&String(lead[id==='proj'?'projectNo':'sketchNo']??'').trim()?'record-id record-id-'+id:'';
+const DEFAULT_COLS=['name','proj','sk','grade','last','next','deliver','req','work','owner','eng','area','notes','act'];
 /* الأعمدة المثبّتة عند التمرير الأفقي — لازم تكون متجاورة في أول الجدول */
-const STK={name:158,proj:104,sk:74};
+const STK={name:180};
 
 /* فلتر متعدد الاختيار — قايمة بتفتح فيها checkboxes.
    sel = مصفوفة القيم المختارة، opts = [{v,l}] القيمة والعنوان. */
@@ -678,12 +718,13 @@ function MultiFilter({label,sel,setSel,opts}){
   const tog=v=>setSel(on(v)?arr.filter(x=>x!==v):[...arr,v]);
   const n=arr.length;
   const cap=n===0?label:(n===1?(opts.find(o=>o.v===arr[0])||{}).l||label:label+' · '+n);
-  return <span className="pop">
-    <button className={'btn ghost sm mfbtn'+(n?' mfon':'')} onClick={()=>setO(!o)}>{cap} ▾</button>
+  return <span className="pop" onKeyDown={e=>{if(o&&e.key==='Escape'){e.stopPropagation();setO(false);e.currentTarget.querySelector('button').focus()}}}>
+    <button className={'btn ghost sm mfbtn'+(n?' mfon':'')} aria-expanded={o} onClick={()=>setO(!o)}>{cap} ▾</button>
     {o&&<>
       <div className="backdrop" onClick={()=>setO(false)}/>
       <div className="panel">
         <div className="hd">
+          <button className="btn sm gold" onClick={()=>setO(false)}>تم</button>
           <button className="btn sm ghost" onClick={()=>setSel(opts.map(x=>x.v))}>الكل</button>
           <button className="btn sm ghost" onClick={()=>setSel([])}>مسح</button>
         </div>
@@ -699,32 +740,47 @@ function MultiFilter({label,sel,setSel,opts}){
 function ColPicker({vis,setVis}){
   const [o,setO]=useState(false);
   const on=id=>vis.includes(id);
-  const tog=id=>setVis(on(id)?vis.filter(x=>x!==id):COLS.filter(c=>vis.includes(c.id)||c.id===id).map(c=>c.id));
+  const tog=id=>setVis(on(id)?vis.filter(x=>x!==id):[...vis,id]);
+  const free=orderedColumns(vis).filter(c=>!c.fixed&&!['proj','sk'].includes(c.id)&&STK[c.id]===undefined).map(c=>c.id);
+  const move=(id,step)=>{const list=free.slice(),i=list.indexOf(id);list.splice(i,1);list.splice(i+step,0,id);setVis([...vis.filter(k=>!free.includes(k)),...list])};
   const hidden=COLS.filter(c=>!c.fixed&&!on(c.id)).length;
-  return <span className="pop">
-    <button className="btn ghost sm" onClick={()=>setO(!o)}>الأعمدة{hidden>0?' · مخفي '+hidden:''}</button>
+  return <span className="pop" onKeyDown={e=>{if(o&&e.key==='Escape'){e.stopPropagation();setO(false);e.currentTarget.querySelector('button').focus()}}}>
+    <button className="btn ghost sm" aria-expanded={o} onClick={()=>setO(!o)}>الأعمدة{hidden>0?' · مخفي '+hidden:''}</button>
     {o&&<>
       <div className="backdrop" onClick={()=>setO(false)}/>
       <div className="panel">
         <div className="hd">
+          <button className="btn sm gold" onClick={()=>setO(false)}>تم</button>
           <button className="btn sm ghost" onClick={()=>setVis(COLS.map(c=>c.id))}>إظهار الكل</button>
           <button className="btn sm ghost" onClick={()=>setVis(DEFAULT_COLS)}>الافتراضي</button>
         </div>
-        {COLS.filter(c=>c.l).map(c=>(
+        {[...orderedColumns(vis),...COLS.filter(c=>!vis.includes(c.id)&&!c.fixed)].filter(c=>c.l).map(c=>(
           <label key={c.id} className={c.fixed?'lock':''}>
             <input type="checkbox" checked={on(c.id)} disabled={c.fixed} onChange={()=>tog(c.id)}/>
             {c.l}{c.fixed&&' (ثابت)'}
+            {free.includes(c.id)&&[-1,1].map(n=><button key={n} type="button" aria-label={(n<0?'تقديم ':'تأخير ')+c.l} className="btn xs ghost" disabled={!free[free.indexOf(c.id)+n]} onClick={e=>{e.preventDefault();move(c.id,n)}}>{n<0?'↑':'↓'}</button>)}
           </label>))}
       </div></>}
   </span>;
 }
 
-function Records({db,me,open,add,logCall,patchLead,patchClient,cols,setCols,onPrint,toast,recF,setRecF,archived,done}){
+function Records({field,batch,db,me,open,add,logCall,patchLead,patchClient,cols,setCols,onPrint,toast,recF,setRecF,archived,done}){
+  const [filterOpen,toggleFilters]=useState(false);
+  const viewKey='nitaq.crm.filters.v1.'+me.id+'.'+(archived?'archive':'live')
+  const [views,setViews]=useState(()=>{try{const a=JSON.parse(localStorage.getItem(viewKey)||'[]');return Array.isArray(a)?a.filter(v=>v&&typeof v.name==='string'&&Array.isArray(v.cols)&&v.cols.length&&v.cols.every(c=>typeof c==='string')&&v.f&&[25,50,100,1000000].includes(Number(v.f.per))&&typeof v.f.sort==='string'):[]}catch{return []}})
+  const [chosen,choose]=useState('')
+  const storeViews=a=>{try{localStorage.setItem(viewKey,JSON.stringify(a));setViews(a);return true}catch{toast('تعذر حفظ العرض');return false}}
+  const saveView=()=>{
+    const name=window.prompt('اسم العرض على هذا الجهاز، بدون بيانات العميل')?.trim()
+    if(!name||views.some(v=>v.name===name)&&!confirm('تحديث العرض الموجود؟'))return
+    const item={name,cards,f:{...recF,q:'',page:1},cols}
+    if(storeViews([...views.filter(v=>v.name!==name),item]))choose(name)
+  }
   const [fixN,setFixN]=useState(0);   /* لإرجاع الخانة لقيمتها لو الرقم مرفوض */
   /* القيم بقت مصفوفات (اختيار متعدد). أي قيمة قديمة متخزّنة كنص بتتحوّل لمصفوفة. */
   const A=v=>Array.isArray(v)?v:(v?[v]:[]);
   const {q,sort,page,per}=recF;
-  const fg=A(recF.fg),fo=A(recF.fo),fe=A(recF.fe),fr=A(recF.fr),ff=A(recF.ff),ft=A(recF.ft),fw=A(recF.fw);
+  const fg=A(recF.fg),fo=A(recF.fo),fe=A(recF.fe),fr=A(recF.fr),ff=A(recF.ff),ft=A(recF.ft),fw=archived?[]:A(recF.fw);
   const setQ=v=>setRecF(s=>({...s,q:v}));
   const setFg=v=>setRecF(s=>({...s,fg:v}));
   const setFo=v=>setRecF(s=>({...s,fo:v}));
@@ -739,7 +795,12 @@ function Records({db,me,open,add,logCall,patchLead,patchClient,cols,setCols,onPr
   /* خريطة العملاء مرة واحدة — بدل clients.find لكل سجل */
   const cmap=useMemo(()=>{const m=new Map();db.clients.forEach(c=>m.set(c.id,c));return m},[db.clients]);
   const cOf=id=>cmap.get(id)||{};
-  const vis=COLS.filter(c=>cols.includes(c.id));
+  const vis=orderedColumns(cols);
+  const extra=recF.extra||{},signature=JSON.stringify(extra);
+  const setExtra=(key,v)=>setRecF(s=>({...s,page:1,extra:key?{...s.extra,[key]:v}:{}}));
+  const [cards,layout]=useState(()=>{try{return localStorage.getItem(viewKey+'.cards')==='1'}catch{return false}});
+  useEffect(()=>{try{localStorage.setItem(viewKey+'.cards',cards?'1':'0')}catch{}},[cards,viewKey]);
+  const optionMap=useMemo(()=>Object.fromEntries(Object.keys(extraFields).map(k=>[k,[...new Set(db.leads.map(l=>extraValue({l,c:cOf(l.clientId)},k)))].sort().map(v=>({v,l:v}))])),[db.leads,cmap]);
   /* ترتيب الصفوف بيتثبّت — يتغيّر بس لما الفلاتر/البحث/الترتيب يتغيّروا فعلياً،
      مش كل ما تعدّل قيمة في سجل. كده الصف مش بيقفز من تحتك وانت بتعدّل. */
   const orderRef=useRef({key:'',ids:[]});
@@ -748,6 +809,7 @@ function Records({db,me,open,add,logCall,patchLead,patchClient,cols,setCols,onPr
     const r=db.leads.map(l=>({l,f:followUp(l),s:inGrade(l),dl:deliverStatus(l),c:cOf(l.clientId)}))
     .filter(({l,f,c})=>{
       if(archived?l.workst!=='Done':l.workst==='Done')return false;
+      if(Object.keys(extraFields).some(k=>extra[k]?.length&&!extra[k].includes(extraValue({l,c},k))))return false;
       if(fg.length&&!fg.includes(l.grade))return false;
       if(fo.length&&!fo.includes(l.ownerId))return false;
       if(fe.length&&!fe.includes(l.engineerId))return false;
@@ -756,11 +818,11 @@ function Records({db,me,open,add,logCall,patchLead,patchClient,cols,setCols,onPr
       if(ff.length&&!ff.includes(f.k))return false;
       if(fw.length&&!fw.includes(l.workst))return false;
       if(q){const t=(c.name+' '+c.phone+' '+(l.area||'')+' '+l.sketchNo+' '+(l.projectNo||'')+' '+(l.desc||'')+' '+(l.notes||'')).toLowerCase();
-        if(!t.includes(q.toLowerCase()))return false}
+        if(!officeFind(t+' '+(c.source||'')+' '+(l.subType||'')).includes(officeFind(q)))return false}
       return true;});
     /* الترتيب بيتحسب من جديد بس لو فعلاً الفلاتر/البحث/طريقة الترتيب اتغيّروا.
        غير كده بنحافظ على نفس ترتيب الصفوف اللي كان ظاهر، ونضيف أي سجل جديد في الآخر. */
-    const sigKey=JSON.stringify([archived,q,fg,fo,fe,fr,ff,ft,fw,sort].map(x=>Array.isArray(x)?x.slice().sort():x));
+    const sigKey=JSON.stringify([archived,signature,q,fg,fo,fe,fr,ff,ft,fw,sort].map(x=>Array.isArray(x)?x.slice().sort():x));
     let ordered;
     if(orderRef.current.key!==sigKey){
       ordered=r.slice();
@@ -775,7 +837,7 @@ function Records({db,me,open,add,logCall,patchLead,patchClient,cols,setCols,onPr
       r.forEach(x=>{if(!seen.has(x.l.id)){ordered.push(x); seen.add(x.l.id)}});
     }
     orderRef.current={key:sigKey, ids:ordered.map(x=>x.l.id)};
-    return ordered;},[db.leads,cmap,me,q,fg.join(','),fo.join(','),fe.join(','),fr.join(','),ff.join(','),ft.join(','),fw.join(','),sort,archived]);
+    return ordered;},[db.leads,cmap,me,signature,q,fg.join(','),fo.join(','),fe.join(','),fr.join(','),ff.join(','),ft.join(','),fw.join(','),sort,archived]);
 
   /* وصف الفلاتر الشغّالة — بيتطبع فوق الجدول عشان الورقة تفسّر نفسها */
   const ffL={late:'متأخر',today:'اليوم',next:'قادم',none:'بدون موعد'};
@@ -783,6 +845,7 @@ function Records({db,me,open,add,logCall,patchLead,patchClient,cols,setCols,onPr
     q&&('بحث: '+q), ft.length&&('النوع: '+ft.join('، ')),
     fg.length&&('الجدية: '+fg.map(x=>gradeOf(x).l).join('، ')), fr.length&&('المطلوب: '+fr.map(dsp).join('، ')),
     fo.length&&('المسؤول: '+fo.map(x=>uName(db,x)).join('، ')), fe.length&&('المهندس: '+fe.map(x=>uName(db,x)).join('، ')), fw.length&&('الحالة: '+fw.join('، ')),
+    ...Object.keys(extraFields).filter(k=>extra[k]?.length).map(k=>extraFields[k]+' '+extra[k].join('، ')),
     ff.length&&('المتابعة: '+ff.map(x=>ffL[x]).join('، '))
   ].filter(Boolean).join(' · ');
 
@@ -849,7 +912,7 @@ function Records({db,me,open,add,logCall,patchLead,patchClient,cols,setCols,onPr
     const edC=canEditClientData;
     const LEAD_C=['proj','sk','grade','req','work','type','main','desc','owner','eng','last','next','deliver','notes'];
     const CLI_C=['name','phone','emirate','area','source','refBy'];
-    if((LEAD_C.includes(id)&&!ed)||(CLI_C.includes(id)&&!edC)){
+    if((LEAD_C.includes(id)&&!ed)||(CLI_C.includes(id)&&!edC&&id!=='name')){
       return <span className="ro" title="مش مسموحلك تعدّل السجل ده">{printCell(id,r,db)||'—'}</span>;
     }
     /* أعمدة الهوية — التعديل من داخل الملف بس، عشان ما تتغيّرش بالغلط من الجدول */
@@ -878,7 +941,7 @@ function Records({db,me,open,add,logCall,patchLead,patchClient,cols,setCols,onPr
           v={l.projectNo} on={setProjNum(l)} cls="ltr" ph="اسكتش"/>;
       case 'sk':     return <EdTxt k={l.id+'s'} v={l.sketchNo} on={P(l.id,'sketchNo')} cls="ltr"/>;
       case 'grade':  return <>
-          <EdSel v={l.grade} on={P(l.id,'grade')} opts={GRADES} cls={'g '+gradeOf(l.grade).c}/>
+          {l.projectNo&&l.grade==='proj'?<Tag c="t-green">مشروع</Tag>:<EdSel v={l.grade} on={P(l.id,'grade')} opts={GRADES.filter(g=>g.id!=='proj')} cls={'g '+gradeOf(l.grade).c}/>}
           {l.grade==='dead'&&!l.lossReason&&<div style={{marginTop:4}}>
             <EdSel v={l.lossReason} on={P(l.id,'lossReason')} opts={LOSS} ph="السبب؟" cls="t-red"/></div>}
         </>;
@@ -900,6 +963,7 @@ function Records({db,me,open,add,logCall,patchLead,patchClient,cols,setCols,onPr
       case 'deliver':return <EdDate v={l.deliverDate} on={P(l.id,'deliverDate')}/>;
       case 'notes':  return <EdArea k={l.id+'o'} v={l.notes} on={P(l.id,'notes')} cls="wide" ph="ملاحظات"/>;
       case 'act':    return <div className="rowbtns">
+          {field&&<button className="btn sm ghost" onClick={()=>field(l.id)}>المعاينات والمخططات</button>}
           {ed&&l.deliverDate&&l.workst!=='Done'&&l.workst!=='جاهز'&&
             <button className="btn sm gold" onClick={()=>done(l,true)}>تم التسليم</button>}
           <button className="btn sm ghost" onClick={()=>logCall(l)}>تواصل</button>
@@ -908,9 +972,33 @@ function Records({db,me,open,add,logCall,patchLead,patchClient,cols,setCols,onPr
     }
   };
 
-  return <div className="wrap">
-    <div className="filt">
-      <input className="in" style={{minWidth:175,flex:'1 1 175px'}} placeholder="بحث بالاسم / التليفون / رقم / ملاحظة…" value={q} onChange={e=>setQ(e.target.value)}/>
+  const dimensions=[['ft',ft,'النوع'],['fg',fg,'الجدية'],['fr',fr,'المطلوب'],['fo',fo,'المسؤول'],['fe',fe,'المهندس'],['ff',ff,'المتابعة'],['fw',fw,'الحالة']];
+  const activeCount=dimensions.reduce((n,[,v])=>n+v.length,0);
+  return <div className="wrap register">
+    <section className="crmStats" aria-label="ملخص النتائج المعروضة">
+     {[[archived?'المؤرشف':'السجلات',rows.length],['اسكتشات',rows.filter(r=>recType(r.l)==='اسكتش').length],['مشاريع',rows.filter(r=>recType(r.l)==='مشروع').length],...(archived?[]:[['متابعة اليوم',rows.filter(r=>r.f.k==='today').length],['متابعة متأخرة',rows.filter(r=>r.f.k==='late').length]])].map(([title,value])=><div key={title}><span>{title}</span><strong>{value}</strong></div>)}
+    </section>
+    <div className="filt registerBar">
+      <input aria-label="بحث في السجلات" type="search" className="in" style={{minWidth:175,flex:'1 1 175px'}} placeholder="بحث بالاسم / التليفون / رقم / ملاحظة…" value={q} onChange={e=>setQ(e.target.value)}/>
+      <button className="btn gold sm" aria-expanded={filterOpen} aria-controls="registerFilters" onClick={()=>toggleFilters(!filterOpen)}>الفلاتر {activeCount||''}</button>
+      <select className="in" aria-label="ترتيب السجلات" value={sort} onChange={e=>setSort(e.target.value)}>
+        <option value="follow">ترتيب: الأكثر تأخيراً</option><option value="stale">ترتيب: الأكثر ركوداً</option>
+        <option value="num">ترتيب: رقم الاسكتش</option><option value="name">ترتيب: الاسم</option></select>
+      <select className="in" aria-label="العروض المحفوظة" value={chosen} onChange={e=>{const v=views.find(x=>x.name===e.target.value);choose(e.target.value);if(v){layout(!!v.cards);setRecF({...v.f,q:'',page:1});setCols(v.cols)}}}>
+        <option value="">عروضي على الجهاز</option>{views.map(v=><option value={v.name} key={v.name}>{v.name}</option>)}</select>
+      <button className="btn ghost sm" onClick={saveView}>حفظ الفلاتر والأعمدة</button>
+      {chosen&&<button className="btn ghost sm" onClick={()=>{if(confirm('حذف العرض؟')&&storeViews(views.filter(v=>v.name!==chosen)))choose('')}}>حذف العرض</button>}
+      <div className="switchView" role="group" aria-label="طريقة العرض">
+        <button className="btn sm" title="عرض الجدول" aria-pressed={!cards} onClick={()=>layout(false)}>جدول</button>
+        <button className="btn sm" title="عرض الكروت" aria-pressed={cards} onClick={()=>layout(true)}>كروت</button>
+      </div>
+      <ColPicker vis={cols} setVis={setCols}/>
+      <button className="btn ghost sm" onClick={()=>onPrint({rows,colIds:cols,label:filterLabel})}>🖨 طباعة</button>
+      {(Object.values(extra).some(x=>x.length)||q||fg.length||fo.length||fe.length||fr.length||ff.length||ft.length||fw.length>0)&&<button className="btn sm ghost" onClick={()=>{setExtra();setQ('');setFg([]);setFo([]);setFe([]);setFr([]);setFf([]);setFt([]);setFw([])}}>مسح الفلاتر</button>}
+      <span className="grow"/><span className="hint">{rows.length} سجل</span>
+      {!archived&&<button className="btn gold" onClick={add}>+ سجل جديد</button>}
+    </div>
+    <div id="registerFilters" hidden={!filterOpen}><div className="filt">
       <MultiFilter label="النوع" sel={ft} setSel={setFt} opts={[{v:'اسكتش',l:'اسكتش'},{v:'مشروع',l:'مشروع'}]}/>
       <MultiFilter label="كل الدرجات" sel={fg} setSel={setFg} opts={GRADES.map(x=>({v:x.id,l:x.l}))}/>
       <MultiFilter label="المطلوب" sel={fr} setSel={setFr} opts={REQUIRED.map(r=>({v:r,l:dsp(r)}))}/>
@@ -918,22 +1006,17 @@ function Records({db,me,open,add,logCall,patchLead,patchClient,cols,setCols,onPr
       <MultiFilter label="المهندس" sel={fe} setSel={setFe} opts={uOpts(db).map(o=>({v:o.id,l:o.l}))}/>
       <MultiFilter label="المتابعة" sel={ff} setSel={setFf} opts={[{v:'late',l:'متأخر'},{v:'today',l:'اليوم'},{v:'next',l:'قادم'},{v:'none',l:'بدون موعد'}]}/>
       {!archived&&<MultiFilter label="كل الحالات" sel={fw} setSel={setFw} opts={WORKST.map(w=>({v:w,l:w}))}/>}
-      <select className="in" value={sort} onChange={e=>setSort(e.target.value)}>
-        <option value="follow">ترتيب: الأكثر تأخيراً</option><option value="stale">ترتيب: الأكثر ركوداً</option>
-        <option value="num">ترتيب: رقم الاسكتش</option><option value="name">ترتيب: الاسم</option></select>
-      <ColPicker vis={cols} setVis={setCols}/>
-      <button className="btn ghost sm" onClick={()=>onPrint({rows,colIds:cols,label:filterLabel})}>🖨 طباعة</button>
-      {(q||fg.length||fo.length||fe.length||fr.length||ff.length||ft.length||fw.length)&&<button className="btn sm ghost" onClick={()=>{setQ('');setFg([]);setFo([]);setFe([]);setFr([]);setFf([]);setFt([]);setFw([])}}>مسح الفلاتر</button>}
-      <span className="grow"/><span className="hint">{rows.length} سجل</span>
-      {!archived&&<button className="btn gold" onClick={add}>+ سجل جديد</button>}
-    </div>
-    <div className="hint" style={{marginBottom:10}}>
+    </div></div>
+    {activeCount>0&&<div className="filterChips">{dimensions.map(([key,values,title])=>values.length?<button className="btn ghost sm" key={key} onClick={()=>setRecF(old=>({...old,[key]:[],page:1}))}>{title} · {values.length} ×</button>:null)}</div>}
+    <details className="regHelp"><summary>دليل السجل</summary>
       {archived
         ?<>السجلات دي حالتها <b>Done</b> فاتنقلت هنا تلقائياً من «سجل العملاء». غيّر «الحالة» لأي قيمة تانية من عمودها عشان السجل يرجع تاني لسجل العملاء العادي.</>
         :<>عدّل أي خانة من مكانها — بتتحفظ لوحدها. المنطقة والمصدر بيتغيّروا على العميل وكل اسكتشاته.
       <b>الاسم · رقم التليفون · اسكتش</b> بيتعدّلوا من <b>داخل الملف</b> بس — اضغط على اسم العميل يفتحلك.
       رقم المشروع بيتكتب يدوياً من الـERP — وأول ما تكتبه الجدية بتبقى «مشروع». والنظام بيرفض أي رقم مستخدم في سجل تاني.
       السجل اللي حالته Done بيتنقل تلقائياً لـ«الأرشيف».</>}
+    </details>
+    <div className="hint">
       {locked>0&&<> <b>{locked}</b> سجل معروض للقراءة بس — انت مش مسؤول ولا مهندس فيه.</>}
     </div>
     {orphan>0&&me.role==='owner'&&<div className="warn" style={{marginBottom:12}}>
@@ -941,13 +1024,18 @@ function Records({db,me,open,add,logCall,patchLead,patchClient,cols,setCols,onPr
       حدّد له مسؤول من عمود «المسؤول».
     </div>}
 
-    <div className="card"><div className="scroll"><table>
+    <details className="moreFilters"><summary>فلاتر إضافية · {Object.values(extra).filter(x=>x.length).length}</summary><div className="filt">
+      {Object.entries(extraFields).map(([k,t])=><MultiFilter key={k} label={t} sel={extra[k]||[]} setSel={v=>setExtra(k,v)} opts={optionMap[k]}/>)}
+      <button className="btn sm ghost" onClick={()=>onPrint({rows:pageRows,colIds:cols,label:filterLabel})}>طباعة الصفحة</button>
+      <RecordTools {...{db,rows,pageRows,vis,toast,batch,me,archived}}/>
+    </div></details>
+    <div className="card">{cards&&rows.length>0?<div className="recordGrid">{pageRows.map(r=><article key={r.l.id}>{vis.map(c=><div key={c.id}><small>{c.l}</small>{cell(c.id,r)}</div>)}</article>)}</div>:<div className="scroll"><table>
       <thead><tr>{vis.map(c=><th key={c.id} {...stkProps(c.id)}>{c.l}</th>)}</tr></thead>
       <tbody>{pageRows.map(r=>(
         <tr key={r.l.id} className={r.dl.k==='late'?'late':r.dl.k==='today'?'today':''}>
-          {vis.map(c=><td key={c.id} {...stkProps(c.id)}>{cell(c.id,r)}</td>)}
+          {vis.map(c=><td key={c.id} data-col={c.id} {...stkProps(c.id)}>{['proj','sk'].includes(c.id)?<span className={recordNumberClass(c.id,r.l)}>{cell(c.id,r)}</span>:cell(c.id,r)}</td>)}
         </tr>))}</tbody>
-    </table>{rows.length===0&&<div className="empty">{archived?'مفيش سجلات في الأرشيف.':'مفيش سجلات مطابقة.'}</div>}</div>
+    </table>{rows.length===0&&<div className="empty">{archived?'مفيش سجلات في الأرشيف.':'مفيش سجلات مطابقة.'}</div>}</div>}
 
       {rows.length>0&&<div className="pgbar">
         <button className="btn ghost sm" disabled={cur<=1} style={cur<=1?{opacity:.4}:{}}
@@ -961,7 +1049,7 @@ function Records({db,me,open,add,logCall,patchLead,patchClient,cols,setCols,onPr
           value={per} onChange={e=>setPer(+e.target.value)}>
           <option value={25}>25 في الصفحة</option>
           <option value={50}>50 في الصفحة</option>
-          <option value={100}>100 في الصفحة</option>
+          <option value={100}>100 في الصفحة</option><option value={1000000}>الكل</option>
         </select>
       </div>}
     </div>
@@ -983,7 +1071,7 @@ function LeadDrawer({db,me,lead,close,save,del,logCall,revert}){
   const sib=useMemo(()=>(idxGroup(db.leads,'clientId').get(L.clientId)||[]).filter(l=>l.id!==L.id),
     [db.leads,L.clientId]);
   /* لو اتكتب رقم مشروع، الجدية هتبقى «مشروع» عند الحفظ — فالتحقق لازم يحسبها كده
-     وإلا هيطلب «الموعد المتوقع» لسجل مش هيبقى نشط أصلاً */
+     وإلا هيطلب «موعد المتابعة» لسجل مش هيبقى نشط أصلاً */
   const effGrade=(String(L.projectNo||'').trim()&&L.grade!=='dead')?'proj':L.grade;
   const live=gradeOf(effGrade).live;
   const dup=db.clients.find(x=>x.id!==C.id&&x.phone===normPhone(C.phone));
@@ -992,14 +1080,14 @@ function LeadDrawer({db,me,lead,close,save,del,logCall,revert}){
   const mayEdit=isNew||canEdit(me,lead);
   /* بيانات العميل تتعدّل بصلاحية «يعدّل سجلات غيره» بس — إلا وقت إنشاء سجل جديد،
      لازم تدخل بيانات العميل ولو أول مرة، حتى لو مفيش عندك الصلاحية دي */
-  const mayEditClient=isNew||me.role==='owner'||can(me,'editAll');
+  const mayEditClient=(isNew&&!C.id)||me.role==='owner'||can(me,'editAll');
   const pdup=(()=>{const v=String(L.projectNo||'').trim();if(!v)return null;
     return db.leads.find(x=>x.id!==L.id&&String(x.projectNo||'').trim()===v)||null})();
   const err=!mayEdit?'مش مسموحلك تعدّل السجل ده'
     :pdup?('رقم المشروع '+String(L.projectNo).trim()+' مستخدم في سجل تاني')
     :!C.name.trim()?'الاسم مطلوب'
     :!C.phone.trim()?'رقم التليفون مطلوب'
-    :(live&&!L.nextDate)?'حدّد الموعد المتوقع للتواصل'
+    :(live&&!L.nextDate)?'حدّد موعد المتابعة للتواصل'
     :(L.grade==='dead'&&!L.lossReason)?'اختر سبب عدم الفاعلية'
     :'';
 
@@ -1014,12 +1102,14 @@ function LeadDrawer({db,me,lead,close,save,del,logCall,revert}){
     <div className="dw-b">
       {!isNew&&<div className="tabs">
         <button className={tab==='info'?'on':''} onClick={()=>setTab('info')}>البيانات</button>
+        <button className={tab==='brief'?'on':''} onClick={()=>setTab('brief')}>ملخص ومراسلة</button>
         <button className={tab==='log'?'on':''} onClick={()=>setTab('log')}>سجل التواصل ({logs.length})</button>
         <button className={tab==='hist'?'on':''} onClick={()=>setTab('hist')}>تدرّج الجدية</button>
         <button className={tab==='chg'?'on':''} onClick={()=>setTab('chg')}>سجل التعديلات</button>
         {sib.length>0&&<button className={tab==='sib'?'on':''} onClick={()=>setTab('sib')}>سجلات العميل ({sib.length+1})</button>}
       </div>}
 
+      {tab==='brief'&&<FollowBrief db={db} l={lead} client={c0}/>}
       {tab==='info'&&<>
         {dup&&<div className="warn" style={{marginBottom:14}}>⚠ الرقم مسجّل قبل كده باسم <b>{dup.name}</b>. لو نفس العميل، اقفل ده وضيف السجل من ملفه.</div>}
         {s&&s.stale&&<div className="warn" style={{marginBottom:14}}>◆ السجل قاعد في درجة «{gradeOf(L.grade).l}» من <b>{s.days}</b> يوم (الحد {s.lim}). محتاج قرار.</div>}
@@ -1051,7 +1141,7 @@ function LeadDrawer({db,me,lead,close,save,del,logCall,revert}){
               <Field label="الإمارة" hint="موقع المشروع ده تحديداً"><Sel v={L.emirate} on={v=>set('emirate',v)} opts={withVal(db.lookups.emirate,L.emirate)}/></Field>
               <Field label="المنطقة" hint="الإضافة والتعديل من شاشة «القوائم»"><Sel v={L.area} on={v=>set('area',v)} opts={withVal(db.lookups.area,L.area)}/></Field>
               <Field label="رقم الاسكتش"><input className="in num" value={L.sketchNo} onChange={e=>set('sketchNo',e.target.value)}/></Field>
-              <Field label="رقم المشروع" hint="اكتبه يدوياً من الـERP — وأول ما تكتبه الجدية بتبقى «مشروع»"><input className="in num" value={L.projectNo||''} onChange={e=>set('projectNo',e.target.value)} placeholder="اسكتش"/></Field>
+              <Field label="رقم المشروع" hint="اكتبه يدوياً من الـERP — وأول ما تكتبه الجدية بتبقى «مشروع»"><input className="in num" value={L.projectNo||''} disabled={!!lead.projectNo&&me.role!=='owner'} onChange={e=>set('projectNo',e.target.value)} placeholder="اسكتش"/></Field>
               <Field label="المسؤول"><Sel v={L.ownerId} on={v=>set('ownerId',v)} opts={withVal(uOpts(db),L.ownerId)}/></Field>
               <Field label="المهندس"><Sel v={L.engineerId} on={v=>set('engineerId',v)} opts={withVal(uOpts(db),L.engineerId)}/></Field>
             </div>
@@ -1073,7 +1163,7 @@ function LeadDrawer({db,me,lead,close,save,del,logCall,revert}){
           <div className="card-h"><span className="dot"/><h3>الجدية والمطلوب</h3></div>
           <div style={{padding:16}}>
             <Field label="درجة الجدية (التوقيع)" req>
-              <Sel v={L.grade} opts={GRADES} ph="اختر" on={v=>{
+              {L.projectNo?<Tag c="t-green">مشروع</Tag>:<Sel v={L.grade} opts={GRADES.filter(g=>g.id!=='proj')} ph="اختر" on={v=>{
                 setL(pv=>{
                   /* مفيش ترقيم تلقائي — الرقم بيتكتب يدوياً من الـERP */
                   if(v==='proj') return {...pv,grade:v};
@@ -1081,8 +1171,8 @@ function LeadDrawer({db,me,lead,close,save,del,logCall,revert}){
                     ? {...pv,grade:v,prevProj:pv.projectNo||'',projectNo:''}
                     : {...pv,grade:v};
                 });
-              }}/>
-              <div className="hint" style={{marginTop:5}}>{gradeOf(L.grade).d}</div>
+              }}/>}
+              <div className="hint" style={{marginTop:5}}>{gradeOf(effGrade).d}</div>
             </Field>
             {L.grade==='dead'&&<Field label="سبب عدم الفاعلية" req hint="من غير سبب مكتوب مش هتعرف تسدّ التسريب">
               <Sel v={L.lossReason} on={v=>set('lossReason',v)} opts={LOSS} ph="اختر السبب"/></Field>}
@@ -1098,7 +1188,7 @@ function LeadDrawer({db,me,lead,close,save,del,logCall,revert}){
           <div style={{padding:16}}>
             <div className="grid" style={{gridTemplateColumns:'repeat(auto-fit,minmax(165px,1fr))'}}>
               <Field label="تاريخ آخر تواصل"><input type="date" className="in num" value={L.lastDate||''} onChange={e=>set('lastDate',e.target.value)}/></Field>
-              <Field label="الموعد المتوقع للتواصل" req={live}><input type="date" className="in num" value={L.nextDate||''} onChange={e=>set('nextDate',e.target.value)}/></Field>
+              <Field label="موعد المتابعة للتواصل" req={live}><input type="date" className="in num" value={L.nextDate||''} onChange={e=>set('nextDate',e.target.value)}/></Field>
               <Field label="موعد التسليم"><input type="date" className="in num" value={L.deliverDate||''} onChange={e=>set('deliverDate',e.target.value)}/></Field>
             </div>
             <Field label="ملاحظات" hint="بتتحدّث آلياً مع كل تواصل بتسجّله"><textarea className="in" value={L.notes||''} onChange={e=>set('notes',e.target.value)}/></Field>
@@ -1161,7 +1251,7 @@ function LeadDrawer({db,me,lead,close,save,del,logCall,revert}){
         onClick={()=>save(L,C)}>{err||'حفظ'}</button>
       <button className="btn ghost" onClick={close}>إلغاء</button>
       {!isNew&&mayEdit&&can(me,'del')&&<><span className="grow"/>
-        <button className="btn danger sm" onClick={()=>del(L)}>حذف</button></>}
+        <button className="btn danger sm" onClick={()=>del(lead)}>حذف</button></>}
     </div>
    </div></div>;
 }
@@ -1189,12 +1279,12 @@ function CallModal({db,lead,close,submit}){
         <Field label="خلاصة المكالمة" req hint="بتتكتب في الملاحظات وتفضل في سجل التواصل">
           <textarea className="in" value={f.note} onChange={e=>set('note',e.target.value)} placeholder="اللي اتقال والمطلوب…"/></Field>
         <div className="grid" style={{gridTemplateColumns:'1fr 1fr'}}>
-          <Field label="الجدية بعد المكالمة"><Sel v={f.grade} on={v=>set('grade',v)} opts={GRADES} ph="اختر"/></Field>
+          <Field label="الجدية بعد المكالمة">{lead.projectNo?<Tag c="t-green">مشروع</Tag>:<Sel v={f.grade} on={v=>set('grade',v)} opts={GRADES.filter(g=>g.id!=='proj')} ph="اختر"/>}</Field>
           <Field label="المطلوب"><Sel v={f.required} on={v=>set('required',v)} opts={REQUIRED}/></Field>
         </div>
         {f.grade==='dead'&&<Field label="سبب عدم الفاعلية" req>
           <Sel v={f.lossReason} on={v=>set('lossReason',v)} opts={LOSS} ph="اختر السبب"/></Field>}
-        {live&&<Field label="الموعد المتوقع للتواصل الجاي" req>
+        {live&&<Field label="موعد المتابعة للتواصل الجاي" req>
           <input type="date" className="in num" value={f.next} onChange={e=>set('next',e.target.value)}/>
           <div className="chips" style={{marginTop:7}}>
             {[[2,'يومين'],[7,'أسبوع'],[14,'أسبوعين'],[30,'شهر'],[90,'٣ شهور']].map(([n,t])=>
@@ -1209,3 +1299,475 @@ function CallModal({db,lead,close,submit}){
 }
 
 /* ============ العملاء ============ */
+
+const visitSteps=['تحديد موقع القطعة والمداخل','توثيق الوضع القائم بالصور','مراجعة الأبعاد وتسجيل القياسات','تحديد الخدمات والعوائق الظاهرة','تأكيد متطلبات العميل والخطوة التالية'];
+const visitLabels=['مجدولة','مسودة معاينة','مكتملة','ملغاة'];
+const drawingSteps=['مسودة','مراجعة داخلية','عُرض على العميل','طلب تعديلات'];
+const activities=l=>Array.isArray(l.crmActivities)?l.crmActivities:[];
+const officeFind=v=>String(v??'').normalize('NFKC').toLowerCase().replace(/[٠-٩۰-۹]/g,c=>(c.charCodeAt(0)&15)).replace(/[أإآ]/g,'ا').replace(/[\u064B-\u065Fـ]/g,'').trim();
+function fieldUpdate(db,user,base,item){
+ const l=db.leads.find(x=>x.id===base.id);
+ if(!l||!isMine(user,l)||!canEdit(user,l)||l.workst==='Done')throw Error('هذا السجل غير متاح للتعديل');
+ if(JSON.stringify(l)!==JSON.stringify(base))throw Error('تغيّر السجل. افتحه من جديد لمراجعة التحديث.');
+ if(item.kind==='cycle'){
+  const log=designEntries(l),{since,last}=designState(l);
+  if(!item.id||log.some(e=>e.id===item.id)||!designEvents.includes(item.event)||Boolean(since)!==(item.event===designEvents[1]))throw Error('راجع تسلسل أحداث التصميم');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(item.date)||addDays(item.date,0)!==item.date||item.date>todayISO()||item.date<(last?.date||'')||!item.note||item.note.length>500)throw Error('راجع التاريخ والملاحظة');
+  const entry={id:item.id,date:item.date,event:item.event,note:item.note,byId:user.id,at:new Date().toISOString()};
+  return {...db,leads:db.leads.map(x=>x.id===l.id?{...l,crmDesignLog:[...log,entry],crmActivityLabel:item.event+' · '+entry.at}:x)};
+ }
+ const entries=activities(l),old=entries.find(x=>x.id===item.id);
+ const visit=item.kind==='visit';
+ if(old&&(!visit||old.kind!=='visit'||old.status>=2))throw Error('السجل مغلق');
+ if(visit){
+  if(!item.date||!item.time||!item.place||!item.purpose||!db.users.some(u=>u.id===item.staff&&u.active!==false))throw Error('أكمل الموعد والمسؤول والموقع والغرض');
+  if(item.status<2&&db.leads.some(x=>isMine(user,x)&&activities(x).some(y=>y.kind==='visit'&&y.id!==item.id&&y.status<2&&y.staff===item.staff&&y.date===item.date&&y.time===item.time)))throw Error('المسؤول لديه معاينة بنفس الموعد');
+  if(item.status>=2&&!item.note)throw Error('سجّل النتيجة والخطوة التالية أو سبب الإلغاء');
+  if(item.status===2){
+   if(!(Date.parse(item.date+'T'+item.time+':00+04:00')<=Date.now()))throw Error('لا يمكن إكمال زيارة قبل موعدها');
+   if(item.checks.length!==5||item.checks.some(x=>![1,2,3].includes(x)))throw Error('راجع البنود الخمسة');
+   if((item.checks[1]===1||item.checks[2]===1)&&!item.reference)throw Error('أدخل مرجع الصور أو القياسات');
+  }
+ }else if(!['2D','3D'].includes(item.kind)||!item.reference||!drawingSteps.includes(item.stage))throw Error('راجع بيانات الإصدار');
+ const entry={...item,byId:user.id,at:new Date().toISOString()};
+ if(!visit)entry.number=entries.filter(x=>x.kind===item.kind).length+1;
+ const changed={...l,crmActivityLabel:(visit?visitLabels[item.status]+' '+item.date:item.kind+' R'+entry.number+' '+item.stage)+' · '+entry.at,crmActivities:old?entries.map(x=>x.id===item.id?entry:x):[...entries,entry]};
+ let inter=db.inter;
+ if(visit&&item.status===2){
+  inter=[...inter,{id:uid(),leadId:l.id,visitId:item.id,date:item.date,channel:'زيارة موقع',outcome:item.checks.includes(2)?'تحتاج متابعة':'تمت المعاينة',note:item.purpose+' · '+item.note,byId:user.id}];
+  if(!l.lastDate||l.lastDate<item.date)changed.lastDate=item.date;
+ }
+ return {...db,inter,leads:db.leads.map(x=>x.id===l.id?changed:x)};
+}
+function FieldDesk({db,me,apply,initialId,sb}){
+ const [sel,select]=useState(initialId||''),[q,search]=useState(''),[mode,filter]=useState('all'),[draft,edit]=useState(null),[error,warn]=useState('');
+ const leads=db.leads.filter(l=>isMine(me,l)),names=cIdx(db);
+ const title=l=>[l.sketchNo,l.projectNo,names.get(l.clientId)?.name].filter(Boolean).join(' · ');
+ const current=leads.find(l=>l.id===sel);
+ const rows=leads.filter(l=>(!sel||sel===l.id)&&officeFind(title(l)).includes(officeFind(q))).flatMap(l=>activities(l).map(e=>({l,e}))).filter(({e})=>mode==='all'||mode===e.kind||mode==='due'&&e.kind==='visit'&&e.status<2&&e.date<=todayISO()).sort((a,b)=>b.e.date.localeCompare(a.e.date));
+ const start=(l,e)=>{warn('');edit({base:l,e})};
+ const submit=event=>{
+  event.preventDefault();
+  const f=new FormData(event.target),val=k=>String(f.get(k)||'').trim();
+  const {base,e}=draft;
+  const item={id:e.id||uid(),kind:val('kind'),reference:val('reference'),date:todayISO()};
+  if(e.kind==='visit'){
+   for(const k of ['date','time','staff','place','purpose','note'])item[k]=val(k);
+   item.status=Number(val('status'));item.checks=visitSteps.map((_,i)=>Number(val('step'+i)));
+  }else item.stage=val('stage');
+  try{if(apply(base,item)){edit(null);filter('all');search('');select(base.id)}else warn('لم يُحفظ التعديل. راجع حالة الاتصال.')}catch(err){warn(err.message)}
+ };
+ if(draft){
+  const {base,e}=draft,visit=e.kind==='visit';
+  const input=(key,label,type='text',required=true)=><label>{label}<input className="in" name={key} type={type} required={required} defaultValue={e[key]||(key==='date'?todayISO():'')} maxLength={500}/></label>;
+  return <div className="wrap"><form className="card fieldForm" onChange={()=>warn("")} onSubmit={submit}>
+   <h3>{visit?'معاينة الموقع':'إصدار مخطط'} · {title(base)}</h3>
+   {visit?<><input type="hidden" name="kind" value="visit"/>
+    {input('date','التاريخ','date')}{input('time','الوقت بتوقيت دبي','time')}
+    <label>المسؤول<select className="in" name="staff" required defaultValue={e.staff||base.engineerId||me.id}>{db.users.filter(u=>u.active!==false).map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select></label>
+    <label>الحالة<select className="in" name="status" defaultValue={e.status||0}>{visitLabels.map((x,i)=><option key={x} value={i}>{x}</option>)}</select></label>
+    {input('place','الموقع')}{input('purpose','الغرض')}
+    {visitSteps.map((x,i)=><label key={x}>{x}<select className="in" name={'step'+i} defaultValue={e.checks?.[i]||0}>{['لم يُراجع','تم','يحتاج متابعة','لا ينطبق'].map((t,j)=><option key={t} value={j}>{t}</option>)}</select></label>)}
+    {input('note','النتيجة والخطوة التالية أو سبب الإلغاء','text',false)}
+   </>:<><label>نوع المخطط<select className="in" name="kind"><option>2D</option><option>3D</option></select></label><label>الإجراء<select name="stage" className="in">{drawingSteps.map(t=><option key={t}>{t}</option>)}</select></label></>}
+   {input('reference',visit?'مرجع الصور أو القياسات':'مرجع المخطط أو ملاحظات المراجعة','text',!visit)}
+   <p className="hint">يظهر المرجع لمن يمكنه قراءة الاسكتش. لا يغيّر الإسناد أو الاعتمادات.</p>
+   {error&&<p className="warn" role="alert">{error}</p>}
+   <div><button className="btn gold">حفظ</button> <button type="button" className="btn ghost" onClick={()=>edit(null)}>إلغاء</button></div>
+  </form></div>
+ }
+ return <div className="wrap"><div className="dayTools">
+  <input className="in" type="search" placeholder="بحث بالاسم أو الرقم" aria-label="بحث بالاسم أو الرقم" value={q} onChange={e=>{search(e.target.value);select('')}}/>
+  <select className="in" aria-label="الاسكتش" value={sel} onChange={e=>select(e.target.value)}><option value="">كل السجلات · اختر للإضافة</option>{leads.filter(l=>officeFind(title(l)).includes(officeFind(q))).map(l=><option key={l.id} value={l.id}>{title(l)}</option>)}</select>
+  {current&&canEdit(me,current)&&current.workst!=='Done'&&<><button className="btn gold" onClick={()=>start(current,{kind:'visit'})}>+ معاينة</button><button className="btn ghost" onClick={()=>start(current,{kind:'2D'})}>+ إصدار مخطط</button></>}
+ </div><div className="dayTabs">{[['all','الكل'],['due','معاينات مستحقة'],['visit','الزيارات'],['2D','2D'],['3D','3D']].map(([k,t])=><button key={k} className={'btn '+(mode===k?'gold':'ghost')} aria-pressed={mode===k} onClick={()=>filter(k)}>{t}</button>)}</div>
+ {current&&<DesignCycle key={current.id} lead={current} db={db} me={me} apply={apply}/>}
+ {current&&<ProjectJump lead={current}/>}
+ {current&&sb&&<DrawingRoom key={current.id+':'+me.id} lead={current} sb={sb} me={me}/>}
+ {!rows.length&&<p className="card empty">لا توجد نتائج. اختر اسكتشًا لإضافة معاينة أو إصدار.</p>}
+ {rows.map(({l,e})=><article className="card fieldItem" key={e.id}>
+ <h3>{title(l)}</h3><p>{e.date} · {e.kind==='visit'?visitLabels[e.status]+' · '+e.time+' · '+uName(db,e.staff):<><bdi dir="ltr">{e.kind} R{e.number}</bdi> · {e.stage}</>}</p>
+ {e.kind==='visit'&&<details><summary>{e.place} · {e.purpose}</summary>{visitSteps.map((x,i)=><p key={x}>{x} · {['لم يُراجع','تم','يحتاج متابعة','لا ينطبق'][e.checks[i]]}</p>)}{e.note}</details>}
+ <p>{e.reference}</p><small>سجّلها {uName(db,e.byId)}</small>
+ {e.kind==='visit'&&e.status<2&&canEdit(me,l)&&l.workst!=='Done'&&<button className="btn ghost sm" onClick={()=>start(l,e)}>تحديث الزيارة</button>}
+ </article>)}</div>
+}
+
+const extraFields={area:'المنطقة',emirate:'الإمارة',source:'المصدر',mainType:'النوع الرئيسي',subType:'النوع الفرعي',refBy:'الإحالة'};
+const extraValue=(r,key)=>String((['source','refBy'].includes(key)?r.c:r.l)[key]||'غير محدد');
+const orderedColumns=ids=>[...new Set(['name',...ids.filter(k=>['proj','sk'].includes(k)),...ids.filter(k=>!['name','proj','sk','act'].includes(k)),'act'])].map(id=>COLS.find(c=>c.id===id)).filter(Boolean);
+function RecordTools({db,rows,pageRows,vis,toast,batch,me,archived}){
+ const [key,setKey]=useState('required'),[value,pick]=useState(''),[marked,mark]=useState([]);
+ const team=db.users.filter(u=>u.active!==false).map(u=>({id:u.id,l:u.name}));
+ const options=key==='required'?REQUIRED:key==='workst'?WORKST:team;
+ const selected=rows.filter(r=>marked.includes(r.l.id));
+ async function download(excel){
+  try{
+   const columns=vis.filter(x=>x.id!=='act'),data=[columns.map(c=>c.l),...(excel?rows:pageRows).map(r=>columns.map(c=>String(printCell(c.id,r,db)??'')))];
+   let blob;
+   if(excel){
+    if(!window.ExcelJS)return toast('مكتبة Excel غير متاحة حاليًا');
+    const wb=new window.ExcelJS.Workbook(),sheet=wb.addWorksheet('CRM',{views:[{rightToLeft:true,state:'frozen',ySplit:1}]});
+    sheet.addRows(data);sheet.getRow(1).font={bold:true};sheet.columns.forEach(c=>c.width=22);
+    blob=new Blob([await wb.xlsx.writeBuffer()],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+   }else{
+    const safe=t=>'"'+(/^[\s\u200b\ufeff]*[=+@-]/.test(t)?"'":'')+t.replace(/"/g,'""')+'"';
+    blob=new Blob(['\ufeff',data.map(row=>row.map(safe).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});
+   }
+   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='CRM-'+todayISO()+(excel?'.xlsx':'.csv');a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+  }catch(err){toast(err.message)}
+ }
+ return <div className="dayTools">
+ {can(me,'data')&&<><button className="btn sm ghost" onClick={()=>download(false)}>CSV للصفحة</button><button className="btn sm ghost" onClick={()=>download(true)}>Excel للنتائج</button></>}
+ {me.role==='owner'&&!archived&&batch&&<details className="bulk"><summary>تعديل جماعي · {selected.length}</summary>
+ <div className="dayTools"><select aria-label="الحقل" className="in" value={key} onChange={e=>{setKey(e.target.value);pick('')}}>{Object.entries({required:'المطلوب',workst:'حالة العمل',ownerId:'المسؤول',engineerId:'المهندس'}).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>
+ <select aria-label="القيمة" className="in" value={value} onChange={e=>pick(e.target.value)}><option value="">اختر قيمة</option>{options.map(o=><option key={o.id||o} value={o.id||o}>{dsp(o.l||o)}</option>)}</select>
+ <button className="btn sm ghost" onClick={()=>mark(rows.map(r=>r.l.id))}>كل النتائج</button><button className="btn sm ghost" onClick={()=>mark([])}>مسح التحديد</button></div>
+ <div className="bulkList">{rows.map(({l,c})=><label key={l.id}><input type="checkbox" checked={marked.includes(l.id)} onChange={e=>mark(e.target.checked?[...marked,l.id]:marked.filter(x=>x!==l.id))}/> {l.sketchNo} · {c.name}</label>)}</div>
+ <button className="btn gold" disabled={!value||!selected.length} onClick={()=>{if(confirm('تعديل '+selected.length+' سجل إلى '+(options.find(o=>o.id===value)?.l||dsp(value))+'؟')&&batch(selected,key,value))mark([])}}>تطبيق على المحدد</button>
+ </details>}
+ </div>
+}
+function CrmLens({db,open}){
+ const [dim,setDim]=useState('engineerId'),[choice,choose]=useState(null),[start,from]=useState(''),[end,to]=useState('');
+ const names=cIdx(db),groups=new Map();
+ for(const l of db.leads){
+  const date=String(l.createdAt||'').slice(0,10);
+  if((start&&date<start)||(end&&(!date||date>end)))continue;
+  const c=names.get(l.clientId)||{};
+  const label=dim==='grade'?gradeOf(l.grade).l:dim.endsWith('Id')?uName(db,l[dim]):extraFields[dim]?extraValue({l,c},dim):l[dim];
+  const k=label||'غير محدد';if(!groups.has(k))groups.set(k,[]);groups.get(k).push({l,c});
+ }
+ const all=[...groups].sort((a,b)=>b[1].length-a[1].length);
+ return <section className="card lens"><div className="dayTools"><h3>تحليل السجلات</h3><select className="in" aria-label="تجميع حسب" value={dim} onChange={e=>{setDim(e.target.value);choose(null)}}>{Object.entries({engineerId:'المهندس',ownerId:'المسؤول',grade:'الجدية',workst:'الحالة',required:'المطلوب',...extraFields}).map(([k,t])=><option key={k} value={k}>{t}</option>)}</select>
+ <label>إنشاء من <input type="date" value={start} onChange={e=>from(e.target.value)}/></label><label>إلى <input type="date" value={end} onChange={e=>to(e.target.value)}/></label></div>
+ <details><summary>مقارنة الأداء والتحويل</summary><div className="scroll"><table><thead><tr>{['المجموعة','العدد','موقّع','نشط','غير فعال','تحويل المحسوم','متوسط أيام التوقيع'].map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>{all.map(([k,rs])=>{
+ const win=rs.filter(({l})=>l.grade==='proj'),lost=rs.filter(({l})=>l.grade==='dead').length;
+ const days=win.map(({l})=>{const at=l.gradeLog?.find(h=>h.g==='proj')?.date;return at&&l.createdAt?diffDays(at,l.createdAt.slice(0,10)):NaN}).filter(n=>Number.isFinite(n)&&n>=0);
+ return <tr key={k}><td><button className="btn sm ghost" onClick={()=>choose(k)}>{dsp(k)}</button></td><td>{rs.length}</td><td>{win.length}</td><td>{rs.filter(({l})=>gradeOf(l.grade).live).length}</td><td>{lost}</td><td>{win.length+lost?Math.round(win.length*100/(win.length+lost))+'%':'—'}</td><td>{days.length?Math.round(days.reduce((a,b)=>a+b,0)/days.length):'—'}</td></tr>
+ })}</tbody></table></div></details>
+ <div className="lensBars">{all.map(([k,rs])=><button key={k} aria-pressed={choice===k} onClick={()=>choose(choice===k?null:k)}><span>{dsp(k)}</span><meter min="0" max={all[0][1].length} value={rs.length}/><b>{rs.length}</b></button>)}</div>
+ {!all.length&&<p>لا توجد سجلات في الفترة المحددة</p>}
+ {groups.has(choice)&&<div className="bulkList">{groups.get(choice).map(({l,c})=><button key={l.id} className="btn ghost sm" onClick={()=>open(l)}>{l.sketchNo} · {c.name} · {l.nextDate||'بدون موعد'}</button>)}</div>}
+ </section>
+}
+function FollowBrief({db,l,client}){
+ const last=(db.inter||[]).filter(i=>i.leadId===l.id).sort((a,b)=>String(b.date).localeCompare(a.date))[0];
+ const lead=db.leads.find(x=>x.id===l.id)||l;
+ const entries=activities(lead);
+ const next=entries.filter(e=>e.kind==='visit'&&e.status<2).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))[0];
+ const [msg,write]=useState('');
+ const texts=['نرجو تأكيد موعد المتابعة'+(l.nextDate?' يوم '+l.nextDate:'')+'.','هل يناسبكم تحديد موعد لمعاينة الموقع؟','نرجو موافاتنا بملاحظاتكم على المخطط.'];
+ const drawings=entries.filter(e=>['2D','3D'].includes(e.kind));
+ return <section className="fieldItem">
+  <h3>ملخص المتابعة</h3><ProjectJump lead={lead}/>
+  {designState(lead).last&&<p>آخر حدث تصميم · {designState(lead).last.date} · {designState(lead).last.event} · {designState(lead).last.note}</p>}
+  <p>{l.workst||'الحالة غير محددة'} · {dsp(l.required)||'المطلوب غير محدد'} · {uName(db,l.engineerId)||'غير مسند'}</p>
+  <p>آخر تواصل موثّق · {last?[last.date,last.channel,last.note].filter(Boolean).join(' · '):'لا يوجد'}</p>
+  <p>المتابعة · {l.nextDate||'غير محددة'} · التسليم · {l.deliverDate||'غير محدد'}</p>
+  {l.snoozeReason&&l.snoozed>0&&<p>سبب التأجيل · {l.snoozeReason}</p>}
+  {next&&<p>المعاينة · {next.date} · {next.time} · {next.place} · {uName(db,next.staff)}</p>}
+  <details><summary>مقارنة مراجع الإصدارات · {drawings.length}</summary>
+   {drawings.map(e=><p key={e.id}><bdi dir="ltr">{e.kind} R{e.number}</bdi> · {e.date} · {e.stage} · {e.reference}</p>)}
+  </details>
+  <h3>مسودة للتواصل اليدوي</h3>
+  <select className="in" aria-label="غرض الرسالة" onChange={e=>write(e.target.value?'أهلًا '+client.name+'، بخصوص '+(l.projectNo?'المشروع '+l.projectNo:'الاسكتش '+l.sketchNo)+'، '+e.target.value:'')}>
+  <option value="">اختر الغرض</option>{texts.map(t=><option key={t}>{t}</option>)}</select>
+  <textarea rows="4" aria-label="مسودة الرسالة" className="in" value={msg} onChange={e=>write(e.target.value)}/>
+  <p className="hint">انسخ النص بعد المراجعة. لا يُحفظ ولا يُرسل تلقائيًا.</p>
+ </section>
+}
+function Agenda({db,me,open,field,moveGrade}){
+ const dragged=useRef(null);
+ const movable=l=>!!moveGrade&&!!l&&gradeOf(l.grade).live&&!l.projectNo&&canEdit(me,l)&&l.workst!=='Done';
+ const change=(l,g)=>{
+  if(movable(l)&&g.live&&l.grade!==g.id&&confirm('نقل '+name(l)+' إلى '+g.l+'؟'))moveGrade(l,g.id);
+ };
+ const [mode,tab]=useState('calendar'),[date,day]=useState(todayISO()),[user,person]=useState(''),[q,search]=useState('');
+ const people=cIdx(db),name=l=>(people.get(l.clientId)?.name||'—')+' · '+l.sketchNo;
+ const leads=db.leads.filter(l=>isMine(me,l)&&l.workst!=='Done'&&officeFind(name(l)+' '+(l.projectNo||'')).includes(officeFind(q)));
+ const events=leads.flatMap(l=>[
+  ...(gradeOf(l.grade).live&&l.nextDate?[{l,date:l.nextDate,what:'متابعة',who:l.ownerId}]:[]),
+  ...(l.deliverDate&&l.workst!=='جاهز'?[{l,date:l.deliverDate,what:'تسليم',who:l.engineerId}]:[]),
+  ...activities(l).filter(e=>e.kind==='visit'&&e.status<2).map(e=>({l,date:e.date,what:'معاينة '+e.time,who:e.staff,visit:true}))
+ ]).filter(e=>!user||e.who===user).sort((a,b)=>a.date.localeCompare(b.date)||a.what.localeCompare(b.what));
+ const week=Array.from({length:7},(_,i)=>addDays(date,i));
+ const first=date.slice(0,7)+'-01';
+ const offset=(new Date(first+'T12:00:00Z').getUTCDay()+6)%7;
+ const month=Array.from({length:31},(_,i)=>addDays(first,i)).filter(d=>d.slice(0,7)===first.slice(0,7));
+ const step=n=>day(mode==='month'?(n>0?addDays(month.at(-1),1):addDays(first,-1).slice(0,7)+'-01'):addDays(date,n*7));
+ const selected=leads.filter(l=>!user||l.engineerId===user||l.ownerId===user);
+ const row=l=><button className="btn ghost" key={l.id} onClick={()=>open(l)}>{name(l)} · {dsp(l.required)||'—'} · {l.nextDate||l.deliverDate||'بدون موعد'}</button>;
+ return <div className="wrap">
+ <div className="dayTools"><input className="in" type="search" placeholder="بحث بالاسم أو رقم الاسكتش أو المشروع" value={q} onChange={e=>search(e.target.value)}/>
+ <select className="in" aria-label="تصفية الموظفين" value={user} onChange={e=>person(e.target.value)}><option value="">كل الموظفين</option>{db.users.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select>
+  {['calendar','month','load'].includes(mode)&&<>
+ <button className="btn ghost" onClick={()=>step(-1)}>السابق</button>
+ <label>{mode==='month'?'تاريخ العرض':'بداية الأسبوع'} <input className="in" type="date" value={date} onChange={e=>day(e.target.value||todayISO())}/></label>
+ <button className="btn ghost" onClick={()=>day(todayISO())}>اليوم</button>
+ <button className="btn ghost" onClick={()=>step(1)}>التالي</button></>}</div>
+ <div className="crmStats officeStats">
+ {[[selected.filter(l=>l.grade==='vimp').length,'على التوقيع','pipeline'],[selected.filter(l=>l.projectNo).length,'مشاريع بأرقام','projects'],[events.filter(e=>week.includes(e.date)).length,'مواعيد 7 أيام','calendar'],[selected.filter(l=>designState(l).since).length,'بانتظار العميل','cycle'],[events.filter(e=>e.date<todayISO()).length,'مواعيد متأخرة','overdue']].map(([n,t,k])=><button key={k} onClick={()=>tab(k)}><span>{t}</span><strong>{n}</strong></button>)}
+ </div>
+ <div className="dayTabs">{[['summary','نظرة عامة'],['calendar','الأسبوع'],['month','الشهر'],['projects','المشاريع'],['timeline','خط التسليم'],['cycle','دورة التصميم'],['ask','اسأل السجل'],['load','عبء العمل'],['pipeline','الفرص'],['alerts','تنبيهات البيانات']].map(([id,t])=><button className={'btn '+(mode===id?'gold':'ghost')} key={id} onClick={()=>tab(id)}>{t}</button>)}</div>
+ {['summary','projects','timeline','cycle','ask','overdue'].includes(mode)&&<OfficeInsights key={mode} {...{selected,events,open,db,me,mode,field}}/>}
+ <div className={'agendaGrid '+(mode==='month'?'monthGrid':mode==='pipeline'?'opportunityGrid':'')}>
+ {mode==='month'&&Array.from({length:offset},(_,i)=><div className="monthSpace" aria-hidden="true" key={i}/>)}
+ {['month','calendar'].includes(mode)&&(mode==='month'?month:week).map(d=><article data-day={d} aria-current={d===todayISO()?'date':undefined} className="card fieldItem" key={d}><h3>{new Date(d+'T12:00:00Z').toLocaleDateString('ar-EG',{weekday:'long',timeZone:'Asia/Dubai'})} · {d}</h3>
+ {!events.some(e=>e.date===d)&&<p>لا مواعيد</p>}{events.filter(e=>e.date===d).map((e,i)=><button key={i} className="btn ghost" onClick={()=>e.visit?field(e.l.id):open(e.l)}>{e.what} · {name(e.l)} · {uName(db,e.who)||'غير مسند'}</button>)}</article>)}
+ {mode==='load'&&[...new Set(events.map(e=>e.who))].map(id=>{const list=events.filter(e=>e.who===id);return <article key={id||'none'} className="card fieldItem"><h3>{uName(db,id)||'غير مسند'}</h3><p>متأخر {list.filter(e=>e.date<todayISO()).length} · هذا الأسبوع {list.filter(e=>week.includes(e.date)).length}</p>{list.filter(e=>week.includes(e.date)||e.date<todayISO()).map((e,i)=><button className="btn ghost" key={i} onClick={()=>open(e.l)}>{e.date} · {e.what} · {name(e.l)}</button>)}</article>})}
+ {mode==='load'&&!events.length&&<p>لا مواعيد</p>}
+ {mode==='pipeline'&&GRADES.map(g=>{const entries=selected.filter(l=>l.grade===g.id);return <article className="card fieldItem" key={g.id} onDragOver={e=>{if(g.live&&dragged.current)e.preventDefault()}} onDrop={e=>{e.preventDefault();change(dragged.current,g);dragged.current=null}}>
+ <h3>{g.l} · {entries.length}</h3>{entries.map(l=><div className="opCard" key={l.id} draggable={movable(l)}
+ onDragStart={e=>{dragged.current=l;e.dataTransfer.setData('text/plain','CRM');e.dataTransfer.effectAllowed='move'}} onDragEnd={()=>{dragged.current=null}}>
+ {row(l)}{movable(l)&&<select className="in" aria-label={'تغيير جدية '+name(l)} value={l.grade} onChange={e=>change(l,gradeOf(e.target.value))}>{GRADES.filter(x=>x.live).map(x=><option key={x.id} value={x.id}>{x.l}</option>)}</select>}</div>)}</article>})}
+ {mode==='alerts'&&[['بدون موعد',l=>gradeOf(l.grade).live&&!l.nextDate],['بدون مهندس نشط',l=>!db.users.some(u=>u.active!==false&&u.id===l.engineerId)],['تأجيل متكرر',l=>l.snoozed>=3],['مراجعة الربط',l=>Boolean(l.projectNo)!==(l.grade==='proj')]].map(([t,match])=><article key={t} className="card fieldItem"><h3>{t} · {selected.filter(match).length}</h3>{selected.filter(match).map(row)}</article>)}
+ </div></div>
+}
+async function drawingCanvas(bytes,type,canvas,page=1){
+ const ctx=canvas.getContext('2d');
+ if(type==='application/pdf'){
+  const pdf=await import('../vendor/pdfjs-6/pdf.min.mjs');
+  pdf.GlobalWorkerOptions.workerSrc=new URL('../vendor/pdfjs-6/pdf.worker.min.mjs',document.baseURI).href;
+  const task=pdf.getDocument({data:bytes.slice(),isEvalSupported:false,useWasm:false,maxImageSize:20000000,disableFontFace:true});
+  try{
+   const doc=await task.promise, sheet=await doc.getPage(page);
+   const raw=sheet.getViewport({scale:1}),viewport=sheet.getViewport({scale:Math.min(3,2200/Math.max(raw.width,raw.height))});
+   canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+   await sheet.render({canvasContext:ctx,viewport}).promise;
+   return doc.numPages;
+  }finally{await task.destroy()}
+ }
+ if(!['image/jpeg','image/png'].includes(type))throw Error();
+ const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.length);
+ let w=0,h=0;
+ if(type==='image/png'){
+  if(v.getUint32(0)!==0x89504e47||v.getUint32(12)!==0x49484452)throw Error();
+  w=v.getUint32(16);h=v.getUint32(20);
+ }else{
+  if(v.getUint16(0)!==0xffd8)throw Error();
+  for(let i=2;i<bytes.length;){
+   if(bytes[i++]!==255)throw Error();
+   while(bytes[i]===255)i++;
+   const marker=bytes[i++],len=v.getUint16(i);
+   if(len<2||marker===218||marker===217)throw Error();
+   if([192,193,194].includes(marker)){h=v.getUint16(i+3);w=v.getUint16(i+5);break}
+   i+=len;
+  }
+ }
+ if(!w||!h||w*h>25000000||Math.max(w,h)>20000)throw Error();
+ const image=await createImageBitmap(new Blob([bytes],{type}));
+ try{
+  if(image.width*image.height>25000000)throw Error();
+  const scale=Math.min(1,2200/Math.max(image.width,image.height));
+  canvas.width=Math.ceil(image.width*scale);canvas.height=Math.ceil(image.height*scale);
+  ctx.drawImage(image,0,0,canvas.width,canvas.height);
+  return 1;
+ }finally{image.close()}
+}
+function DrawingRoom({sb,me,lead}){
+ const revisions=activities(lead).filter(e=>['2D','3D'].includes(e.kind));
+ const [stored,set]=useState([]),[reload,refresh]=useState(0),[message,notify]=useState(''),[busy,wait]=useState(false);
+ const [ids,pick]=useState([]),[images,view]=useState([]),[zoom,size]=useState(100),[overlay,layer]=useState(false),[alpha,blend]=useState(50);
+ const [cad,setCad]=useState(null);
+ const editOriginal=canEdit(me,lead);
+ useEffect(()=>{
+  let active=true;
+  setCad(null);
+  if(editOriginal)sb.from('nitaq_crm_cad').select('revision_id').eq('lead_id',lead.id).then(({data,error})=>{
+   if(active)setCad(error?false:data.map(row=>row.revision_id));
+  });
+  return ()=>{active=false};
+ },[editOriginal,reload,lead.id,me.authId]);
+ async function original(e,file){
+  if(busy)return;
+  wait(true);notify('');
+  try{
+   await verify();
+   if(file){
+    if(!/\.dwg$/i.test(file.name)||file.size<1024||file.size>5242880)throw Error('اختر ملف DWG من 1 كيلوبايت حتى 5 ميجابايت.');
+    const bytes=new Uint8Array(await file.arrayBuffer());
+    if(!/^AC10(12|14|15|18|21|24|27|32)$/.test(String.fromCharCode(...bytes.slice(0,6))))throw Error('توقيع الملف غير مدعوم. راجع إصدار DWG.');
+    if(!confirm('إرفاق '+file.name+' بالإصدار '+label(e)+'؟ لا يمكن استبدال الأصل بعد رفعه.'))return;
+    let raw='';
+    for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192));
+    await verify();
+    const {error}=await sb.from('nitaq_crm_cad').insert({lead_id:lead.id,revision_id:e.id,payload:btoa(raw)});
+    refresh(n=>n+1);
+    if(error)throw Error(error.code==='23505'?'سبق إرفاق الأصل بهذا الإصدار.':'لم يتأكد رفع الأصل. حدّث الملفات قبل المحاولة مجددًا.');
+    notify('تم حفظ أصل DWG');
+   }else{
+    const {data,error}=await sb.from('nitaq_crm_cad').select('payload').eq('lead_id',lead.id).eq('revision_id',e.id).single();
+    if(error)throw Error('تعذّر تنزيل الأصل. راجع الاتصال والصلاحية.');
+    await verify();
+    download({bytes:Uint8Array.from(atob(data.payload),c=>c.charCodeAt(0)),id:e.id,type:'application/octet-stream'});
+   }
+  }catch(err){notify(err.message)}finally{wait(false)}
+ }
+ const files=[...stored.map(x=>({id:x.revision_id,kind:x.kind,number:x.revision_number,reference:x.revision_reference})),...revisions.filter(e=>!stored.some(x=>x.revision_id===e.id))];
+ const live=useRef(false);
+ useEffect(()=>{
+  live.current=true;let active=true;
+  sb.from('nitaq_crm_drawings').select('revision_id,kind,revision_number,revision_reference,created_at').eq('lead_id',lead.id).then(({data,error})=>{
+   if(active){view([]);pick([]);if(error)notify('تعذرت قراءة قائمة الملفات. تحقق من الاتصال والصلاحية.');else set(data)}
+  });
+  return ()=>{active=false;live.current=false};
+ },[reload]);
+ const label=e=>e.kind+' R'+e.number+' · '+e.reference;
+ const verify=async()=>{
+  const user=await sb.auth.getUser();
+  if(!live.current||!me.authId||user.data?.user?.id!==me.authId)throw Error('تغيّر الحساب. أعد فتح السجل.');
+ };
+ async function upload(e,file){
+  if(!file||busy)return;
+  wait(true);notify('');
+  try{
+   if(!file.size||file.size>2097152||!['image/png','image/jpeg','application/pdf'].includes(file.type))throw Error('اختر PDF أو PNG أو JPEG حتى 2 ميجابايت');
+   const bytes=new Uint8Array(await file.arrayBuffer());
+   try{await drawingCanvas(bytes,file.type,document.createElement('canvas'))}catch{throw Error('تعذرت قراءة المخطط. راجع الملف وكلمة الحماية أو استخدم صورة.')}
+   let raw='';for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192));
+   await verify();
+   const {error}=await sb.from('nitaq_crm_drawings').insert({lead_id:lead.id,revision_id:e.id,kind:e.kind,revision_number:String(e.number??''),revision_reference:String(e.reference??''),file_type:file.type,payload:btoa(raw)});
+   if(error)throw Error(error.code==='23505'?'سبق إرفاق ملف بهذا الإصدار. أنشئ إصدارًا جديدًا.':'لم يتأكد الرفع. تأكد من حفظ الإصدار والصلاحية ثم حدّث القائمة.');
+   notify('تم رفع الملف لهذا الإصدار');
+  }catch(err){notify(err.message)}finally{wait(false);refresh(n=>n+1)}
+ }
+ async function load(chosen,page=1){
+  wait(true);notify('');view([]);
+  try{
+   await verify();
+   const out=await Promise.all(chosen.map(async id=>{
+    const {data,error}=await sb.from('nitaq_crm_drawings').select('payload,file_type').eq('lead_id',lead.id).eq('revision_id',id).single();
+    if(error)throw Error();
+    const canvas=document.createElement('canvas'),bytes=Uint8Array.from(atob(data.payload),c=>c.charCodeAt(0));
+    const pages=await drawingCanvas(bytes,data.file_type,canvas,page);
+    return {id,canvas,pages,page,bytes,type:data.file_type};
+   }));
+   await verify();view(out);
+  }catch{notify('تعذر فتح المخطط أو الصفحة المطلوبة. راجع الاتصال والصلاحية.')}finally{wait(false)}
+ }
+ function download(x){
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([x.bytes],{type:x.type}));
+  a.download='NITAQ-'+lead.sketchNo+'-'+x.id+'.'+(x.type==='application/octet-stream'?'dwg':x.type.split('/')[1]);
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+ }
+ return <section className="card fieldItem drawings">
+ <h3>ملفات المخططات · {lead.sketchNo}</h3>
+ <p>أرفق معاينة PDF أو صورة حتى 2 ميجابايت بعد حفظ الإصدار. يراها من يملك قراءة الاسكتش. للتعديل أنشئ إصدارًا جديدًا. لا يمكن حذف السجل المرفق، استخدم الأرشيف.</p>
+ <button className="btn ghost sm" disabled={busy} onClick={()=>{notify('');refresh(n=>n+1)}}>تحديث الملفات</button>
+ {editOriginal&&<p>{cad===false?'تعذرت قراءة الأصول. اضغط تحديث الملفات.':'بعد حفظ المعاينة، يمكنك إرفاق أصل DWG حتى 5 ميجابايت. المقارنة للمعاينات فقط.'}</p>}
+ {files.map(e=><div className="fileRow"  key={e.id}>
+ {stored.some(x=>x.revision_id===e.id&&x.kind===e.kind)?<label><input type="checkbox" checked={ids.includes(e.id)} disabled={busy||ids.length===2&&!ids.includes(e.id)} onChange={ev=>{view([]);pick(ev.target.checked?[...ids,e.id]:ids.filter(id=>id!==e.id))}}/> <bdi>{label(e)}</bdi></label>:<><bdi>{label(e)}</bdi>{canEdit(me,lead)&&lead.workst!=='Done'&&<input aria-label={'رفع '+label(e)} disabled={busy} type="file" accept="application/pdf,image/jpeg,image/png" onChange={ev=>{upload(e,ev.target.files[0]);ev.target.value=''}}/>}</>}
+ {editOriginal&&Array.isArray(cad)&&stored.some(x=>x.revision_id===e.id)&&(cad.includes(e.id)?
+ <button type="button" className="btn ghost sm" disabled={busy} aria-label={'تنزيل DWG '+label(e)} onClick={()=>original(e)}>تنزيل DWG</button>:
+ lead.workst!=='Done'&&<label>أصل DWG <input type="file" accept=".dwg" disabled={busy} aria-label={'إرفاق DWG '+label(e)} onChange={ev=>{const f=ev.target.files[0];ev.target.value='';if(f)original(e,f)}}/></label>)}
+ </div>)}
+ <p role="status">{busy?'جارٍ معالجة الملف…':message}</p>
+ <button className="btn gold" disabled={busy||!ids.length} onClick={()=>load(ids)}>{ids.length===2?'مقارنة الإصدارين':'فتح الإصدار'}</button>
+ {images.length>0&&<>
+ <div className="dayTools"><label>التكبير <input type="range" min="100" max="300" step="10" value={zoom} onChange={e=>size(+e.target.value)}/> {zoom}%</label>
+ {images.length===2&&<><label><input type="checkbox" checked={overlay} onChange={e=>layer(e.target.checked)}/> تراكب بصري</label>{overlay&&<label>شفافية المخطط الثاني <input type="range" value={alpha} onChange={e=>blend(+e.target.value)}/></label>}</>}
+ <button className="btn ghost" onClick={()=>view([])}>إغلاق المعاينة</button></div>
+ <p>المقارنة بصرية حسب عرض الصفحة. اختلاف مقياس الرسم أو الإطار يؤثر في التطابق.</p>
+ {images.map(x=><div key={x.id}><bdi>{label(files.find(e=>e.id===x.id)||{kind:'',number:'',reference:x.id})}</bdi> <button className="btn sm ghost" onClick={()=>download(x)}>تنزيل</button></div>)}
+ <div className="drawingScroll"><div className="drawingPair" style={{width:zoom+'%',gridTemplateColumns:images.length===2&&!overlay?'1fr 1fr':'1fr'}}>
+ {images.map((x,i)=><div key={x.id} style={overlay?{gridArea:'1/1',opacity:i?alpha/100:1}:{}} ref={el=>{if(el)el.replaceChildren(x.canvas)}}/>)}</div></div>
+ <div className="dayTools"><button className="btn ghost" disabled={images[0].page===1} onClick={()=>load(ids,images[0].page-1)}>السابقة</button>صفحة {images[0].page} من {Math.min(...images.map(x=>x.pages))}<button className="btn ghost" disabled={images.some(x=>x.page>=x.pages)} onClick={()=>load(ids,images[0].page+1)}>التالية</button></div>
+ </>}
+ </section>
+}
+
+function ProjectJump({lead}){
+ if(lead.grade!=='proj'||!lead.projectNo||window.parent===window||location.protocol==='file:')return null;
+ return <button type="button" className="btn ghost" onClick={()=>{
+  if(!lead.accountingId&&!confirm('لا يوجد معرّف حسابات مرتبط. البحث برقم المشروع فقط؟ راجع المالك قبل المتابعة.'))return;
+  parent.postMessage({type:'nitaq-open-engineering',number:String(lead.projectNo),account:String(lead.accountingId||'')},location.origin);
+ }}>فتح في متابعة المشاريع · {lead.projectNo}</button>
+}
+
+const designEvents=['انتظار العميل','استلام رد العميل','طلب تعديل من العميل','سبب تأخير التسليم','استئناف التصميم'];
+const designEntries=l=>Array.isArray(l.crmDesignLog)?l.crmDesignLog:[];
+function designState(l){
+ const history=designEntries(l);
+ let since='',days=0;
+ for(const e of history){
+  if(e.event===designEvents[0]&&!since)since=e.date;
+  if(e.event===designEvents[1]&&since){days+=Math.max(0,diffDays(e.date,since));since=''}
+ }
+ if(since)days+=Math.max(0,diffDays(todayISO(),since));
+ return {since,days,last:history.at(-1)};
+}
+function DesignCycle({lead,me,apply,db}){
+ const [draft,setDraft]=useState(null),[error,warn]=useState('');
+ const {since,days}=designState(lead);
+ const history=designEntries(lead);
+ const editable=canEdit(me,lead)&&lead.workst!=='Done';
+ async function submit(ev){
+  ev.preventDefault();
+  const data=new FormData(ev.currentTarget);
+  try{
+   const saved=await apply(draft,{id:uid(),kind:'cycle',date:data.get('date'),event:data.get('event'),note:data.get('note').trim()});
+   if(saved!==true)throw Error('لم يُقبل التحديث. راجع حالة الحفظ.');
+   setDraft(null);warn('');
+  }catch(ex){warn(ex.message)}
+ }
+ return <section className="card fieldItem">
+ <div className="dayTools"><h3>دورة التصميم</h3>
+ <span>{since?'بانتظار العميل منذ '+since:'لا يوجد انتظار مفتوح'} · إجمالي الانتظار المسجّل {days} يوم</span>
+ {editable&&!draft&&<button className="btn ghost" onClick={()=>setDraft(lead)}>تسجيل حدث</button>}</div>
+ {editable&&draft&&<form className="dayTools" onSubmit={submit}>
+ <select name="event" aria-label="حدث التصميم" className="in">{designEvents.filter((_,i)=>since?i===1:i!==1).map(t=><option key={t}>{t}</option>)}</select>
+ <input aria-label="تاريخ الحدث" name="date" type="date" className="in" required min={history.at(-1)?.date} max={todayISO()} defaultValue={todayISO()}/>
+ <input aria-label="ملاحظة الحدث" name="note" className="in" placeholder="السبب أو مرجع التواصل" maxLength={500} required/>
+ <button className="btn gold">حفظ الحدث</button><button className="btn ghost" type="button" onClick={()=>{setDraft(null);warn('')}}>إلغاء</button>
+ {error&&<span role="alert">{error}</span>}</form>}
+ {history.length>0&&<details><summary>سجل التصميم · {history.length}</summary>{history.slice().reverse().map(e=><p key={e.id}>{e.date} · {e.event} · {uName(db,e.byId)} — {e.note}</p>)}</details>}
+ </section>
+}
+function OfficeInsights({selected,events,open,db,me,mode,field}){
+ const [ask,choose]=useState(mode==='overdue'?2:0);
+ const now=todayISO(),clients=cIdx(db);
+ const title=l=>[clients.get(l.clientId)?.name,l.sketchNo,l.projectNo].filter(Boolean).join(' · ');
+ const hot=selected.filter(l=>l.grade==='vimp');
+ const late=events.filter(e=>e.date<now);
+ const projects=selected.filter(l=>l.projectNo);
+ const list=(rows,detail)=>rows.length?rows.map(l=><button className="btn ghost" key={l.id} onClick={()=>open(l)}>{title(l)} · {detail(l)}</button>):<p>لا توجد سجلات مطابقة</p>;
+ if(mode==='projects'||mode==='timeline'){
+  const items=projects.slice().sort((a,b)=>(a.deliverDate||'9999').localeCompare(b.deliverDate||'9999'));
+  return <section className="card fieldItem officeRows"><h3>{mode==='projects'?'المشاريع المرتبطة':'التسليمات حسب الموعد'} · {items.length}</h3>
+  {!items.length&&<p>لا توجد مشاريع بأرقام ضمن النتائج.</p>}
+  {items.map(l=><article key={l.id}>
+   <button className="btn ghost" onClick={()=>open(l)}>{title(l)}</button>
+   <span>{uName(db,l.engineerId)||'بدون مهندس'} · {l.workst||'حالة غير مسجلة'}</span>
+   <span>التسليم · {l.deliverDate||'غير محدد'}</span>
+   {mode==='timeline'&&<span>المتابعة · {l.nextDate||'غير محددة'}</span>}
+   <ProjectJump lead={l}/></article>)}</section>
+ }
+ if(mode==='cycle')return <section className="card fieldItem officeRows"><h3>إصدارات المخططات وانتظار العميل</h3>
+ {selected.length===0&&<p>لا توجد نتائج</p>}
+ {selected.map(l=>{const {since,days,last}=designState(l);return <article key={l.id}>
+ <button className="btn ghost" onClick={()=>field(l.id)}>{title(l)}</button>
+ <bdi>{['2D','3D'].map(k=>k+' × '+activities(l).filter(a=>a.kind===k).length).join(' · ')}</bdi>
+ <span>{since?'انتظار منذ '+since:last?.event||'لا توجد أحداث'} · {days} يوم انتظار مسجّل</span></article>})}</section>;
+ if(mode==='summary')return <section className="card fieldItem"><h3>حركة السجلات المفتوحة</h3>
+ {[7,30].map(n=>{const from=addDays(now,1-n),within=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}/.test(s)&&s.slice(0,10)>=from&&s.slice(0,10)<=now;return <p key={n}>آخر {n} أيام · {selected.filter(l=>within(l.createdAt)).length} سجل جديد · {selected.filter(l=>Array.isArray(l.gradeLog)&&l.gradeLog.some(g=>g?.g==='proj'&&within(g.date))).length} سجل انتقل لمشروع</p>})}
+ <h3>على التوقيع · {hot.length}</h3>{list(hot,l=>l.nextDate||'بدون موعد')}</section>;
+ const questions=['مين الأقرب للتعاقد؟','مين عليه ضغط؟','إيه المتأخر؟','مين محتاج تدخل اليوم؟'];
+ if(can(me,'reports'))questions.push('أي مصدر أعلى تحويل؟');
+ const counts=new Map(),sources=new Map();
+ for(const e of events.filter(e=>e.date<=addDays(now,6)))counts.set(e.who,(counts.get(e.who)||0)+1);
+ if(ask===4&&can(me,'reports'))for(const l of selected){
+  if(!['proj','dead'].includes(l.grade))continue;
+  const k=clients.get(l.clientId)?.source||'غير محدد',s=sources.get(k)||[0,0];
+  s[1]++;if(l.grade==='proj')s[0]++;sources.set(k,s)
+ }
+ return <section className="card fieldItem"><div className="dayTabs">{questions.map((t,i)=><button className={'btn '+(i===ask?'gold':'ghost')} aria-pressed={i===ask} key={t} onClick={()=>choose(i)}>{t}</button>)}</div>
+ <p className="hint">بحسب السجلات المفتوحة المطابقة للفلاتر · {now}</p>
+ {ask===0&&list(hot,l=>'هام جدًا · '+(l.nextDate||'بدون موعد'))}
+ {ask===1&&<><p>المواعيد المتأخرة والمستحقة خلال سبعة أيام</p>{!counts.size&&<p>لا مواعيد</p>}{[...counts].sort((a,b)=>b[1]-a[1]).map(([id,count])=><details key={id||'none'}><summary>{uName(db,id)||'غير مسند'} · {count}</summary>{events.filter(e=>e.who===id&&e.date<=addDays(now,6)).map((e,i)=><button key={i} className="btn ghost" onClick={()=>open(e.l)}>{title(e.l)} · {e.what} · {e.date}</button>)}</details>)}</>}
+ {ask===2&&(late.length?late.map((e,i)=><button key={i} className="btn ghost" onClick={()=>open(e.l)}>{title(e.l)} · {e.what} · {e.date} · {uName(db,e.who)||'غير مسند'}</button>):<p>لا يوجد تأخير مسجّل</p>)}
+ {ask===3&&list(selected.filter(l=>['today','late','none'].includes(followUp(l).k)),l=>followUp(l).l)}
+ {ask===4&&can(me,'reports')&&<><p>المشاريع من إجمالي المشروع وغير الفعّال ضمن النتائج الحالية</p>{!sources.size&&<p>لا توجد نتائج محسومة</p>}{[...sources].sort((a,b)=>b[1][0]/b[1][1]-a[1][0]/a[1][1]).map(([k,[won,n]])=><p key={k}>{k} · {won} من {n} · {Math.round(100*won/n)}%</p>)}</>}
+ </section>
+}

@@ -1,6 +1,6 @@
 function CloudSplash({text,hint}){
   return <div style={{minHeight:'100vh',width:'100%',display:'flex',alignItems:'center',justifyContent:'center',
-      padding:20,background:'linear-gradient(160deg,var(--abyss),var(--navy))'}}>
+      padding:20,background:'linear-gradient(160deg,#101827,#142D4B)'}}>
     <div style={{textAlign:'center',color:'#fff'}}>
       <img src={NITAQ_LOGO} alt="نطاق" style={{width:96,margin:'0 auto 18px',display:'block'}}/>
       <div className="glyph" style={{width:26,height:26,border:'2px solid var(--gold)',borderRadius:'50%',
@@ -14,9 +14,9 @@ function CloudSplash({text,hint}){
 
 function CloudError({err,onRetry}){
   return <div style={{minHeight:'100vh',width:'100%',display:'flex',alignItems:'center',justifyContent:'center',
-      padding:20,background:'linear-gradient(160deg,var(--abyss),var(--navy))'}}>
+      padding:20,background:'linear-gradient(160deg,#101827,#142D4B)'}}>
     <div className="card" style={{width:'min(430px,100%)'}}>
-      <div className="card-h" style={{background:'var(--abyss)',borderColor:'transparent'}}>
+      <div className="card-h" style={{background:'#142D4B',borderColor:'transparent'}}>
         <img src={NITAQ_LOGO} alt="نطاق" style={{width:26,height:26,objectFit:'contain',flex:'0 0 26px'}}/>
         <h3 style={{color:'#fff'}}>تعذّر الاتصال بالسحابة</h3>
       </div>
@@ -56,10 +56,10 @@ function CloudAuth({sb}){
   };
 
   return <div style={{minHeight:'100vh',width:'100%',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',
-      padding:20,background:'linear-gradient(160deg,var(--abyss),var(--navy))'}}>
+      padding:20,background:'linear-gradient(160deg,#101827,#142D4B)'}}>
     <img src={NITAQ_LOGO} alt="نطاق" style={{width:120,marginBottom:22}}/>
     <div className="card" style={{width:'min(430px,100%)'}}>
-      <div className="card-h" style={{background:'var(--abyss)',borderColor:'transparent'}}>
+      <div className="card-h" style={{background:'#142D4B',borderColor:'transparent'}}>
         <h3 style={{color:'#fff'}}>{mode==='signup'?'إنشاء حساب':mode==='reset'?'استرجاع الباسورد':'تسجيل الدخول'}</h3>
       </div>
       <div style={{padding:18}}>
@@ -98,9 +98,9 @@ function Login({db,onPick}){
   };
   const ok=()=>{if(pin===sel.pin){onPick(sel)}else setErr('الرقم السري غلط')};
   return <div style={{minHeight:'100vh',width:'100%',display:'flex',alignItems:'center',justifyContent:'center',
-      padding:20,background:'linear-gradient(160deg,var(--abyss),var(--navy))'}}>
+      padding:20,background:'linear-gradient(160deg,#101827,#142D4B)'}}>
     <div className="card" style={{width:'min(430px,100%)'}}>
-      <div className="card-h" style={{background:'var(--abyss)',borderColor:'transparent'}}>
+      <div className="card-h" style={{background:'#142D4B',borderColor:'transparent'}}>
         <div className="glyph" style={{width:26,height:26,flex:'0 0 26px',border:'1.5px solid var(--gold)',position:'relative'}}/>
         <h3 style={{color:'#fff'}}>نطاق — مين بيشتغل دلوقتي؟</h3>
       </div>
@@ -431,7 +431,7 @@ function printCell(id,{l,f,s,c},db){
     case 'proj':   return l.projectNo||'اسكتش';
     case 'sk':     return String(l.sketchNo||'');
     case 'grade':  return gradeOf(l.grade).l+(l.grade==='dead'&&l.lossReason?' — '+l.lossReason:'');
-    case 'req':    return l.required||'—';
+    case 'req':    return dsp(l.required)||'—';
     case 'work':   return l.workst||'—';
     case 'follow': return f.l;
     case 'last':   return fmt(l.lastDate);
@@ -456,7 +456,7 @@ function PrintRecDialog({payload,close,run}){
   const [orient,setOrient]=useState('landscape');
   const [cbx,setCbx]=useState(true);
   const [sig,setSig]=useState(true);
-  const cols=COLS.filter(x=>payload.colIds.includes(x.id)&&x.id!=='act');
+  const cols=orderedColumns(payload.colIds).filter(x=>x.id!=='act');
   return <div className="mo" onClick={e=>e.target===e.currentTarget&&close()}>
     <div className="box">
       <h3>طباعة سجل العملاء — A4</h3>
@@ -496,7 +496,7 @@ function PrintRecDialog({payload,close,run}){
 
 function PrintRecords({db,cfg}){
   if(!cfg||cfg.kind!=='records') return null;
-  const cols=COLS.filter(x=>cfg.colIds.includes(x.id)&&x.id!=='act');
+  const cols=orderedColumns(cfg.colIds).filter(x=>x.id!=='act');
   const T=todayISO();
   return <div className="printsheet">
     <style>{'@page{size:A4 '+cfg.orient+';margin:9mm 8mm}'}</style>
@@ -531,7 +531,7 @@ function PrintRecords({db,cfg}){
                 const smallCol=c.id==='notes'||c.id==='desc';
                 return <td key={c.id}
                   className={(smallCol?'rsmall ':'')+(wrapCol?'wrap':'')+(c.id==='phone'?' num':'')}>
-                  {printCell(c.id,r,db)}</td>;})}
+                  {['proj','sk'].includes(c.id)?<span className={recordNumberClass(c.id,r.l)}>{printCell(c.id,r,db)}</span>:printCell(c.id,r,db)}</td>;})}
             </tr>))}
         </tbody>
       </table>
@@ -567,7 +567,7 @@ function ChgRow({db,e,revert,showEnt}){
       <span className="num">{d.slice(0,10).split('-').reverse().join('/')}</span>
       {' '}<span className="num">{d.slice(11,16)}</span> · {uName(db,e.byId)||'—'}
     </div>
-    {!isNew&&!isDel&&<button className="btn xs ghost" onClick={()=>revert(e)}
+    {!isNew&&!isDel&&e.f!=='crmActivityLabel'&&<button className="btn xs ghost" onClick={()=>revert(e)}
       title="رجّع القيمة القديمة">↶ استرجاع</button>}
   </div>;
 }

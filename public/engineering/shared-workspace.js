@@ -204,6 +204,55 @@ function workspaceRequest(after) {
     p_settings_before:changed?beforeSettings:null,p_settings_after:changed?afterSettings:null};
 }
 
+// Only rebase one edit to an existing task. All other writes retain the normal conflict gate.
+function independentTaskEdit(request,remote){
+  const a=request.p_settings_before,b=request.p_settings_after;
+  if(request.p_changes.length||![a,b,remote].every(x=>Array.isArray(x?.tasks)))return null;
+  const same=(x,y)=>stableSettingsJson(x)===stableSettingsJson(y);
+  const rest=x=>({...x,tasks:[]});
+  if(!same(rest(a),rest(b))||!same(rest(a),rest(remote))||a.tasks.length!==b.tasks.length)return null;
+  for(const x of [a,b,remote])if(x.tasks.some(t=>!t?.id)||new Set(x.tasks.map(t=>t.id)).size!==x.tasks.length)return null;
+  const edits=b.tasks.filter((t,i)=>!same(t,a.tasks[i]));
+  if(edits.length!==1)return null;
+  const edit=edits[0],old=a.tasks.find(t=>t.id===edit.id);
+  if(!old||!same(old,remote.tasks.find(t=>t.id===edit.id)))return null;
+  return {...remote,tasks:remote.tasks.map(t=>t.id===edit.id?edit:t)};
+}
+async function retryIndependentTask(pending){
+  if(sharedWorkspaceBusy||sharedWorkspacePending!==pending||sharedWorkspaceQueued)return;
+  sharedWorkspaceBusy=true;
+  workspaceGate('جارٍ مقارنة المهمة بأحدث نسخة…');
+  try{
+    const client=await loadAccountingCloudClient();
+    const latest=await readSharedWorkspace();
+    const identity=await client.auth.getUser();
+    const before=workspaceSettings(latest.state);
+    const after=independentTaskEdit(pending.request,before);
+    if(!after||identity.error||identity.data?.user?.id!==sharedWorkspaceActor||
+       stableSettingsJson(latest.permissions)!==stableSettingsJson(sharedWorkspacePermissions)||
+       stableSettingsJson(latest.state.projects)!==stableSettingsJson(pending.after.projects)||
+       pending!==sharedWorkspacePending||sharedWorkspaceQueued||stableSettingsJson(JSON.parse(snapshot()))!==stableSettingsJson(pending.after))throw Error();
+    const request={p_operation:crypto.randomUUID(),p_changes:[],p_settings_before:before,p_settings_after:after};
+    const next={...after,projects:latest.state.projects};
+    if(!validDatabase(next))throw Error();
+    const merged=structuredClone(after.tasks);
+    const baseline=structuredClone(latest.state);
+    db.tasks=merged;
+    sharedWorkspace=baseline;
+    sharedWorkspaceRevision=latest.revision;
+    sharedWorkspacePending={request,after:next};
+    db.undoStack=[];
+    committedState=snapshot();
+  }catch{
+    workspaceGate('تعذر دمج المهمة بأمان. نزّل تعديلاتك قبل إعادة القراءة.',[
+      ['تنزيل تعديلاتك',downloadWorkspaceDraft],
+      ['قراءة النسخة السحابية',()=>{sharedWorkspacePending=null;void refreshSharedWorkspace()}]
+    ]);
+    return;
+  }finally{sharedWorkspaceBusy=false}
+  await saveSharedWorkspace();
+}
+
 async function saveSharedWorkspace() {
   if(sharedWorkspaceBusy||!sharedWorkspacePending)return;
   if(sharedWorkspaceSaveTimer!==null)clearTimeout(sharedWorkspaceSaveTimer);
@@ -260,6 +309,8 @@ async function saveSharedWorkspace() {
     if(result.data?.result==='conflict'){
       workspaceGate('حصل تعديل أحدث في '+result.data.project+
         '. احتفظ بتعديلاتك ثم اقرأ النسخة الحالية وراجع التغيير.',[
+          ...(pending.request.p_settings_before&&!sharedWorkspaceQueued&&independentTaskEdit(pending.request,pending.request.p_settings_before)?
+            [['دمج وحفظ إذا لم تتغير مهمتي',()=>void retryIndependentTask(pending)]]:[]),
           ['تنزيل تعديلاتك',downloadWorkspaceDraft],
           ['قراءة النسخة السحابية',()=>{sharedWorkspacePending=null;void refreshSharedWorkspace()}]
         ]);
