@@ -12,6 +12,17 @@ assert.equal(project.documents,undefined);assert.equal(project.requests,undefine
 ctx.projects.push(project);
 for(const handler of listeners.change)handler({target:{dataset:{gridProject:'synthetic',gridField:'email'},value:'injected'}});
 assert.equal(project.info.email,'old');
+ctx.projectUsers=()=>[{name:'Editor',permissions:{editProject:true}}];
+assert.doesNotMatch(vm.runInContext("docButton('Edit','document-edit',project,'identity')",ctx),/disabled/);
+assert.match(vm.runInContext("docButton('Delete','document-remove',project,'custom')",ctx),/disabled/);
+const denyPersist=ctx.persist;let saves=0;ctx.persist=()=>saves++;
+project.requests=[{id:'telecomNoc',status:'مطلوب'}];
+vm.runInContext("setDocumentStatus(project,'identity','مستلم');setRequestStatus(project,'soil','تم الاستلام')",ctx);
+assert.equal(project.requests[0].status,'تم الاستلام');
+assert.equal(project.requests.at(-1).id,'telecomNoc');
+assert.equal(project.documents[0].status,'مستلم');
+for(const handler of listeners.change)handler({target:{dataset:{gridProject:'synthetic',gridField:'email'},value:'a@example.org',reportValidity:()=>true}});
+assert.equal(project.info.email,'a@example.org');assert.equal(saves,1);ctx.persist=denyPersist;
 ctx.managerPreview=()=>true;vm.runInContext("setDocumentStatus(project,'identity','مستلم')",ctx);assert.equal(project.documents[0].status,'مستلم');
 ctx.managerPreview=()=>false;ctx.projectUsers=()=>[{name:'Editor',permissions:{edit:false,editAll:false,assign:false}}];
 assert.match(vm.runInContext("tenderInput(project,'offers','Offers','')",ctx),/disabled/);
@@ -24,4 +35,4 @@ project.clientId='shared-owner';const colleague={...structuredClone(project),id:
 ctx.before=JSON.stringify({projects:structuredClone(ctx.projects)});project.name='Changed by engineer';
 vm.runInContext('reconcileOwnerChanges(before)',ctx);assert.equal(colleague.name,'Owner','engineer metadata edit must not fan out owner/info mutations');
 ctx.managerPreview=()=>true;vm.runInContext('reconcileOwnerChanges(before)',ctx);assert.equal(colleague.name,'Changed by engineer','manager shared-owner reconciliation remains available');
-console.log('PASS workspace UI: manager-only document mutations, unauthorized grid edits preserve data, tender edit/assignment permissions remain independent');
+console.log('PASS workspace UI: document edit permissions, unauthorized grid edits preserve data, tender edit/assignment permissions remain independent');

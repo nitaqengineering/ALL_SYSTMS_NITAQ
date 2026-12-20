@@ -45,7 +45,7 @@ function userPermissionControls(user, prefix) {
     '<div class="user-permissions"><label><input id="' + prefix + '-edit" type="checkbox" data-user-permission="' + prefix + '" ' + (permissions.edit || permissions.editAll || manager ? 'checked ' : '') + (manager ? 'disabled' : '') + '> تعديل البنود المسندة إليه</label>' +
     '<label><input id="' + prefix + '-assign" type="checkbox" data-user-permission="' + prefix + '" ' + (permissions.assign || manager ? 'checked ' : '') + (manager ? 'disabled' : '') + '> إسناد أي بند وتغيير المسؤول</label>' +
     '<label><input id="' + prefix + '-editall" type="checkbox" data-user-permission="' + prefix + '" ' + (permissions.editAll || manager ? 'checked ' : '') + (manager ? 'disabled' : '') + '> تعديل حالات كل البنود (مش بس المسندة له)</label>' +
-    '<label><input id="' + prefix + '-editproject" type="checkbox" data-user-project-permission="' + prefix + '" ' + (permissions.editProject || manager ? 'checked ' : '') + (manager ? 'disabled' : '') + '> تعديل بيانات المشروع (الوصف والتصنيف والموقع والجهات)</label></div>';
+    '<label><input id="' + prefix + '-editproject" type="checkbox" data-user-project-permission="' + prefix + '" ' + (permissions.editProject || manager ? 'checked ' : '') + (manager ? 'disabled' : '') + '> تعديل بيانات المشروع والمستندات والطلبات (دون حذف المستندات)</label></div>';
 }
 
 function renderUsers() {

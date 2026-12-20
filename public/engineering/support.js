@@ -163,7 +163,7 @@ function renderDocumentColumns(list){
     const expiry=key.endsWith('Expiry')||request;
     const warning=expiry?expiryNote(value):'';
     const master=accountingMasterLocked(p)&&['plotGovernment','plotPrivate'].includes(key);
-    return `<td><input class="document-grid-input" ${expiry?'':'inputmode="'+(type==='email'?'email':type==='number'?'decimal':'text')+'"'} ${master?'readonly title="يُحدّث من الحسابات"':!canEditDocuments()?'readonly title="التعديل متاح للمدير أو المالك"':''} type="${expiry?'date':type}" ${type==='number'?'step="any"':''} dir="ltr" aria-label="${esc(label)} — مشروع ${esc(p.id)}" data-grid-project="${esc(p.id)}" data-grid-field="${key}" data-grid-request="${request}" value="${esc(value??'')}">${warning?'<div class="sub late">'+esc(warning)+'</div>':''}</td>`;
+    return `<td><input class="document-grid-input" ${expiry?'':'inputmode="'+(type==='email'?'email':type==='number'?'decimal':'text')+'"'} ${master?'readonly title="يُحدّث من الحسابات"':!canEditDocuments()?'readonly title="التعديل يحتاج صلاحية تعديل بيانات المشروع"':''} type="${expiry?'date':type}" ${type==='number'?'step="any"':''} dir="ltr" aria-label="${esc(label)} — مشروع ${esc(p.id)}" data-grid-project="${esc(p.id)}" data-grid-field="${key}" data-grid-request="${request}" value="${esc(value??'')}">${warning?'<div class="sub late">'+esc(warning)+'</div>':''}</td>`;
   };
   const noc=column=>column.kind==='request'&&column.entries.values().next().value?.id==='fewaNoc';
   const cell=(p,{kind,entries})=>{
@@ -214,13 +214,14 @@ document.addEventListener('change', event=>{
   if(!gridProject)return;
   const project=projects.find(p=>p.id===gridProject);
   if(!project)return;
-  if(!canEditDocuments()){toast('تعديل المستندات متاح للمدير أو المالك');render();return;}
+  if(!canEditDocuments()){toast('تعديل المستندات يحتاج صلاحية تعديل بيانات المشروع');render();return;}
+  if(accountingMasterLocked(project)&&['plotGovernment','plotPrivate'].includes(gridField))return;
   const value=event.target.value.trim();
   if(!event.target.reportValidity())return;
   if(gridRequest){
     const entry=requestList(project).find(r=>r.id===gridRequest);
     if(!entry||!requestApplicable(project,entry))return;
-    project.requests=requestList(project).map(r=>r.id===gridRequest?{...r,expiry:value}:r);
+    project.requests=retainHiddenRequests(project,requestList(project)).map(r=>r.id===gridRequest?{...r,expiry:value}:r);
   }else{
     (project.info??={})[gridField]=value;
     const docId={idExpiry:'identity',passportExpiry:'passport'}[gridField];

@@ -15,11 +15,11 @@ function canEditStage(stage) {
 }
 
 function canEditDocuments() {
-  return managerPreview();
+  return managerPreview() || engineerPermissions(previewUser).editProject === true;
 }
 
 function requireDocumentEdit() {
-  if (!canEditDocuments()) throw Error('تعديل المستندات وبيانات المالك متاح للمدير أو المالك.');
+  if (!canEditDocuments()) throw Error('تعديل المستندات يحتاج صلاحية تعديل بيانات المشروع.');
 }
 
 function canAssignStage() {
