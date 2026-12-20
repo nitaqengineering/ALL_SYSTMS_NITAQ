@@ -22,9 +22,12 @@
   }
 
   const running = versionsFrom(document);
+  const dismissedKey = 'nitaq.engineering.dismissedVersion';
+  let dismissed;
+  try { dismissed = localStorage.getItem(dismissedKey); } catch (_) {}
   let notified = false;
 
-  function showUpdateBar() {
+  function showUpdateBar(latest) {
     if (notified || document.getElementById('nitaq-update-bar')) return;
     notified = true;
 
@@ -62,8 +65,10 @@
 
     bar.querySelector('.go').addEventListener('click', () => location.reload());
     bar.querySelector('.later').addEventListener('click', () => {
+      dismissed = latest;
+      try { localStorage.setItem(dismissedKey, latest); } catch (_) {}
       bar.classList.remove('in');
-      setTimeout(() => bar.remove(), 300);
+      setTimeout(() => { bar.remove(); style.remove(); notified = false; }, 300);
     });
   }
 
@@ -72,8 +77,10 @@
     try {
       const res = await fetch('index.html?__freshness=' + Date.now(), { cache: 'no-store' });
       if (!res.ok) return;
-      const latest = versionsFrom(new DOMParser().parseFromString(await res.text(),'text/html'));
-      if (latest && latest !== running) showUpdateBar();
+      const page = new DOMParser().parseFromString(await res.text(),'text/html');
+      if (!page.querySelector('script[src^="version-check.js?v="]')) return;
+      const latest = versionsFrom(page);
+      if (latest !== running && latest !== dismissed) showUpdateBar(latest);
     } catch (_) { /* offline or blocked — try again later */ }
   }
 
