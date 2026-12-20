@@ -1177,7 +1177,7 @@ function LeadDrawer({db,me,lead,close,save,del,logCall,revert}){
             {L.grade==='dead'&&<Field label="سبب عدم الفاعلية" req hint="من غير سبب مكتوب مش هتعرف تسدّ التسريب">
               <Sel v={L.lossReason} on={v=>set('lossReason',v)} opts={LOSS} ph="اختر السبب"/></Field>}
             <div className="grid" style={{gridTemplateColumns:'1fr 1fr'}}>
-              <Field label="المطلوب"><Sel v={L.required} on={v=>set('required',v)} opts={REQUIRED}/></Field>
+              <Field label="المطلوب" hint={L.required==='معماري'?'انتقل المشروع من التصميم إلى مراحل الاعتماد':''}><Sel v={L.required} on={v=>set('required',v)} opts={REQUIRED}/></Field>
               <Field label="الحالة"><Sel v={L.workst} on={v=>set('workst',v)} opts={WORKST}/></Field>
             </div>
           </div>
@@ -1280,7 +1280,7 @@ function CallModal({db,lead,close,submit}){
           <textarea className="in" value={f.note} onChange={e=>set('note',e.target.value)} placeholder="اللي اتقال والمطلوب…"/></Field>
         <div className="grid" style={{gridTemplateColumns:'1fr 1fr'}}>
           <Field label="الجدية بعد المكالمة">{lead.projectNo?<Tag c="t-green">مشروع</Tag>:<Sel v={f.grade} on={v=>set('grade',v)} opts={GRADES.filter(g=>g.id!=='proj')} ph="اختر"/>}</Field>
-          <Field label="المطلوب"><Sel v={f.required} on={v=>set('required',v)} opts={REQUIRED}/></Field>
+          <Field label="المطلوب" hint={f.required==='معماري'?'انتقل المشروع من التصميم إلى مراحل الاعتماد':''}><Sel v={f.required} on={v=>set('required',v)} opts={REQUIRED}/></Field>
         </div>
         {f.grade==='dead'&&<Field label="سبب عدم الفاعلية" req>
           <Sel v={f.lossReason} on={v=>set('lossReason',v)} opts={LOSS} ph="اختر السبب"/></Field>}

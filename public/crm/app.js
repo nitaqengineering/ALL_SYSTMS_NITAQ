@@ -194,7 +194,7 @@ const GRADES = [{
   live: false,
   d: 'وقّع مع مكتب آخر / ألغى البناء / لا يرغب بالتعامل'
 }];
-const REQUIRED = ['تواصل', 'D2', 'D3', 'تسليم', 'اسناد'];
+const REQUIRED = ['تواصل', 'D2', 'D3', 'معماري', 'تسليم', 'اسناد'];
 const WORKST = ['مطلوب', 'تحت التنفيذ', 'جاهز', 'Done', 'متابعة', 'hold'];
 const LOSS = ['وقّع مع مكتب آخر', 'ألغى فكرة البناء', 'لا يرغب بالتعامل مع المكتب', 'السعر', 'التصميم لم يعجبه', 'لا يرد نهائياً'];
 const CHANNELS = ['اتصال', 'واتساب', 'جروب واتساب', 'اجتماع مكتب', 'زيارة موقع', 'إنستجرام', 'إيميل'];
@@ -3843,7 +3843,8 @@ function LeadDrawer({
       gridTemplateColumns: '1fr 1fr'
     }
   }, /*#__PURE__*/React.createElement(Field, {
-    label: "\u0627\u0644\u0645\u0637\u0644\u0648\u0628"
+    label: "\u0627\u0644\u0645\u0637\u0644\u0648\u0628",
+    hint: L.required === 'معماري' ? 'انتقل المشروع من التصميم إلى مراحل الاعتماد' : ''
   }, /*#__PURE__*/React.createElement(Sel, {
     v: L.required,
     on: v => set('required', v),
@@ -4113,7 +4114,8 @@ function CallModal({
     opts: GRADES.filter(g => g.id !== 'proj'),
     ph: "\u0627\u062E\u062A\u0631"
   })), /*#__PURE__*/React.createElement(Field, {
-    label: "\u0627\u0644\u0645\u0637\u0644\u0648\u0628"
+    label: "\u0627\u0644\u0645\u0637\u0644\u0648\u0628",
+    hint: f.required === 'معماري' ? 'انتقل المشروع من التصميم إلى مراحل الاعتماد' : ''
   }, /*#__PURE__*/React.createElement(Sel, {
     v: f.required,
     on: v => set('required', v),
@@ -5498,6 +5500,178 @@ function OfficeInsights({
     key: k
   }, k, " \xB7 ", won, " \u0645\u0646 ", n, " \xB7 ", Math.round(100 * won / n), "%"))));
 }
+function PartnerDirectory({
+  sb
+}) {
+  const [rows, setRows] = useState([]),
+    [q, search] = useState(''),
+    [filter, choose] = useState(''),
+    [draft, edit] = useState(null);
+  const [busy, wait] = useState(true),
+    [error, fail] = useState(''),
+    [notice, say] = useState('');
+  const dialog = useRef(null),
+    lock = useRef(false);
+  const digits = s => String(s).replace(/[٠-٩۰-۹]/g, c => String(c.charCodeAt(0) & 15));
+  const key = s => digits(s).trim().toLowerCase().replace(/[أإآ]/g, 'ا');
+  async function sync(item = null) {
+    if (lock.current) return;
+    lock.current = true;
+    wait(true);
+    fail('');
+    say('');
+    try {
+      const result = await sb.rpc('nitaq_crm_partners_v1', {
+        p_item: item
+      });
+      if (result.error) throw result.error;
+      if (item) {
+        const saved = result.data;
+        setRows(old => [saved, ...old.filter(x => x.id !== saved.id)]);
+        edit(null);
+        search('');
+        choose('');
+        say('تم حفظ ' + saved.name + ' في سجل المطورين والبروكر');
+      } else setRows(result.data);
+    } catch (e) {
+      fail(e.code === '23505' ? 'رقم الهاتف مسجل بالفعل. ابحث عنه في السجل.' : e.code === '40001' ? 'عدّل مستخدم آخر هذه الجهة. انسخ تعديلاتك ثم أغلق النافذة وحدّث السجل قبل المحاولة.' : e.code === '42501' ? 'لا توجد صلاحية لهذا الإجراء.' : item ? 'لم يتأكد الحفظ. راجع الاتصال وحدّث السجل.' : 'تعذّر تحميل السجل. حاول التحديث.');
+    } finally {
+      lock.current = false;
+      wait(false);
+    }
+  }
+  useEffect(() => {
+    sync();
+  }, []);
+  useEffect(() => {
+    if (draft && !dialog.current.open) dialog.current.showModal();
+  }, [!!draft]);
+  const visible = rows.filter(x => (!filter || filter === x.kind) && (!q.trim() || key([x.name, x.company, x.email, x.area, x.notes, x.phone].join(' ')).includes(key(q)) || /^[+0-9 ()-]+$/.test(digits(q)) && x.phone.includes(normPhone(digits(q)) || '!')));
+  const open = x => {
+    fail('');
+    say('');
+    edit(x);
+  };
+  const submit = e => {
+    e.preventDefault();
+    const phone = normPhone(digits(draft.phone));
+    if (!draft.name.trim() || !/^\+?\d{7,15}$/.test(phone) || /[^0-9+\s()-]/.test(digits(draft.phone))) return fail('اكتب الاسم ورقم هاتف صحيح.');
+    sync({
+      ...draft,
+      phone
+    });
+  };
+  return /*#__PURE__*/React.createElement("section", {
+    className: "partnerBook"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "partnerTools"
+  }, /*#__PURE__*/React.createElement("input", {
+    className: "in",
+    type: "search",
+    "aria-label": "\u0628\u062D\u062B \u0641\u064A \u0627\u0644\u0645\u0637\u0648\u0631\u064A\u0646 \u0648\u0627\u0644\u0628\u0631\u0648\u0643\u0631",
+    value: q,
+    placeholder: "\u0628\u062D\u062B \u0628\u0627\u0644\u0627\u0633\u0645 \u0623\u0648 \u0627\u0644\u0634\u0631\u0643\u0629 \u0623\u0648 \u0627\u0644\u0647\u0627\u062A\u0641 \u0623\u0648 \u0627\u0644\u0645\u0646\u0637\u0642\u0629",
+    onChange: e => search(e.target.value)
+  }), /*#__PURE__*/React.createElement("select", {
+    className: "in",
+    "aria-label": "\u0646\u0648\u0639 \u0627\u0644\u062C\u0647\u0629",
+    value: filter,
+    onChange: e => choose(e.target.value)
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "\u0643\u0644 \u0627\u0644\u062C\u0647\u0627\u062A"), /*#__PURE__*/React.createElement("option", {
+    value: "\u0645\u0637\u0648\u0631"
+  }, "\u0627\u0644\u0645\u0637\u0648\u0631\u0648\u0646"), /*#__PURE__*/React.createElement("option", {
+    value: "\u0628\u0631\u0648\u0643\u0631"
+  }, "\u0627\u0644\u0628\u0631\u0648\u0643\u0631")), /*#__PURE__*/React.createElement("b", null, visible.length, " \u062C\u0647\u0629"), /*#__PURE__*/React.createElement("button", {
+    className: "btn ghost",
+    disabled: busy,
+    onClick: () => sync()
+  }, "\u062A\u062D\u062F\u064A\u062B \u0627\u0644\u0633\u062C\u0644"), /*#__PURE__*/React.createElement("button", {
+    className: "btn gold",
+    disabled: busy,
+    onClick: () => open({
+      kind: filter || 'مطور',
+      name: '',
+      company: '',
+      phone: '',
+      email: '',
+      area: '',
+      notes: ''
+    })
+  }, "+ \u0625\u0636\u0627\u0641\u0629 \u062C\u0647\u0629")), notice && /*#__PURE__*/React.createElement("p", {
+    role: "status"
+  }, notice), !draft && error && /*#__PURE__*/React.createElement("p", {
+    role: "alert"
+  }, error), /*#__PURE__*/React.createElement("div", {
+    className: "partnerGrid"
+  }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, ['الاسم', 'النوع', 'الشركة', 'الهاتف', 'البريد الإلكتروني', 'المنطقة', 'ملاحظات', 'الإجراء'].map(t => /*#__PURE__*/React.createElement("th", {
+    key: t
+  }, t)))), /*#__PURE__*/React.createElement("tbody", null, visible.map(x => /*#__PURE__*/React.createElement("tr", {
+    key: x.id
+  }, /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("b", null, x.name)), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("span", {
+    className: "svchip"
+  }, x.kind)), /*#__PURE__*/React.createElement("td", null, x.company || '—'), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("a", {
+    dir: "ltr",
+    href: 'tel:' + x.phone
+  }, x.phone)), /*#__PURE__*/React.createElement("td", {
+    dir: "ltr"
+  }, x.email || '—'), /*#__PURE__*/React.createElement("td", null, x.area || '—'), /*#__PURE__*/React.createElement("td", null, x.notes || '—'), /*#__PURE__*/React.createElement("td", null, x.editable ? /*#__PURE__*/React.createElement("button", {
+    className: "btn ghost sm",
+    onClick: () => open({
+      ...x
+    })
+  }, "\u062A\u0639\u062F\u064A\u0644") : 'عرض فقط'))))), !visible.length && !error && /*#__PURE__*/React.createElement("p", {
+    role: "status"
+  }, busy ? 'جارٍ تحميل الجهات…' : rows.length ? 'لا توجد نتائج مطابقة' : 'سجّل أول مطوّر أو بروكر من «إضافة جهة».')), draft && /*#__PURE__*/React.createElement("dialog", {
+    ref: dialog,
+    "aria-label": "\u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u062C\u0647\u0629",
+    onCancel: e => {
+      e.preventDefault();
+      if (!busy) open(null);
+    }
+  }, /*#__PURE__*/React.createElement("form", {
+    onSubmit: submit
+  }, /*#__PURE__*/React.createElement("h3", null, draft.id ? 'تعديل الجهة' : 'إضافة جهة'), /*#__PURE__*/React.createElement("label", null, "\u0627\u0644\u0646\u0648\u0639", /*#__PURE__*/React.createElement("select", {
+    className: "in",
+    value: draft.kind,
+    onChange: e => edit({
+      ...draft,
+      kind: e.target.value
+    })
+  }, /*#__PURE__*/React.createElement("option", null, "\u0645\u0637\u0648\u0631"), /*#__PURE__*/React.createElement("option", null, "\u0628\u0631\u0648\u0643\u0631"))), [['name', 'الاسم'], ['company', 'الشركة'], ['phone', 'الهاتف', 'tel'], ['email', 'البريد الإلكتروني', 'email'], ['area', 'المنطقة']].map(([k, l, t]) => /*#__PURE__*/React.createElement("label", {
+    key: k
+  }, l, ['phone', 'name'].includes(k) && ' *', /*#__PURE__*/React.createElement("input", {
+    className: "in",
+    type: t || 'text',
+    dir: t ? 'ltr' : 'auto',
+    required: ['phone', 'name'].includes(k),
+    maxLength: t === 'email' ? 254 : 140,
+    value: draft[k],
+    onChange: e => edit({
+      ...draft,
+      [k]: e.target.value
+    })
+  }))), /*#__PURE__*/React.createElement("label", null, "\u0645\u0644\u0627\u062D\u0638\u0627\u062A", /*#__PURE__*/React.createElement("textarea", {
+    className: "in",
+    maxLength: 2000,
+    value: draft.notes,
+    onChange: e => edit({
+      ...draft,
+      notes: e.target.value
+    })
+  })), error && /*#__PURE__*/React.createElement("p", {
+    role: "alert"
+  }, error), /*#__PURE__*/React.createElement("footer", null, /*#__PURE__*/React.createElement("button", {
+    className: "btn gold",
+    disabled: busy
+  }, busy ? 'جارٍ الحفظ…' : 'حفظ'), " ", /*#__PURE__*/React.createElement("button", {
+    className: "btn ghost",
+    type: "button",
+    disabled: busy,
+    onClick: () => open(null)
+  }, "\u0625\u0644\u063A\u0627\u0621")))));
+}
 function Clients({
   db,
   open,
@@ -6397,6 +6571,11 @@ const NAV = [{
   l: 'سجل العملاء',
   ic: '▤'
 }, {
+  id: 'partners',
+  l: 'سجل المطورين والبروكر',
+  ic: '◫',
+  p: 'clients'
+}, {
   id: 'archive',
   l: 'الأرشيف',
   ic: '⛃'
@@ -6465,6 +6644,7 @@ const TITLES = {
   agenda: ['جدول المكتب', 'المواعيد والفرص وتوزيع العمل'],
   field: ['المعاينات والمخططات', 'زيارات الموقع · 2D · 3D'],
   today: ['يومي', 'المتأخر · اليوم · التسليمات · المتابعة'],
+  partners: ['سجل المطورين والبروكر', 'دليل مستقل لجهات التواصل'],
   records: ['سجل العملاء', 'كل الاسكتشات والمشاريع في مكان واحد'],
   clients: ['العملاء', 'عميل واحد وكل اسكتشاته'],
   archive: ['الأرشيف', 'السجلات اللي حالتها Done'],
@@ -7783,6 +7963,7 @@ function App() {
       if ((ev.ctrlKey || ev.metaKey) && (ev.key === 'z' || ev.key === 'Z')) {
         const tag = ev.target && ev.target.tagName || '';
         if (tag === 'INPUT' || tag === 'TEXTAREA') return; /* سيب تراجع الكتابة للمتصفح */
+        if (document.querySelector('[data-screen="partners"]')) return;
         ev.preventDefault();
         undo();
       }
@@ -8392,7 +8573,7 @@ function App() {
     text: "\u062C\u0627\u0631\u064A \u062A\u062C\u0647\u064A\u0632 \u062D\u0633\u0627\u0628\u0643\u2026",
     hint: "\u0644\u0648 \u0627\u0644\u0634\u0627\u0634\u0629 \u062F\u064A \u0641\u0636\u0644\u062A \u0632\u064A \u0645\u0627 \u0647\u064A\u060C \u0627\u0637\u0644\u0628 \u0645\u0646 \u0627\u0644\u0645\u0627\u0644\u0643 \u064A\u0639\u0645\u0644 \u0644\u0643 \u062F\u0639\u0648\u0629 \u0628\u0646\u0641\u0633 \u0627\u0644\u0625\u064A\u0645\u064A\u0644 \u0645\u0646 \u0634\u0627\u0634\u0629 (\u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645\u0648\u0646)."
   });
-  const allow = n => n.owner ? me.role === 'owner' : n.cloud ? inCloud : n.p ? can(me, n.p) : true;
+  const allow = n => n.id === 'partners' ? inCloud && can(me, 'clients') : n.owner ? me.role === 'owner' : n.cloud ? inCloud : n.p ? can(me, n.p) : true;
   const nav = NAV.filter(n => n.g || allow(n));
   if (!nav.some(n => n.id === view)) {
     if (view !== 'today') setTimeout(() => setView('today'), 0);
@@ -8412,7 +8593,7 @@ function App() {
     className: "vchip",
     dir: "ltr",
     title: t2
-  }, "CRM 19.12 R7")), /*#__PURE__*/React.createElement("span", {
+  }, "CRM 20.12 R8")), /*#__PURE__*/React.createElement("span", {
     className: "grow"
   }), inCloud && /*#__PURE__*/React.createElement("span", {
     className: "svchip",
@@ -8421,7 +8602,7 @@ function App() {
       color: 'var(--green,#1a7f37)'
     },
     title: "\u0627\u0644\u062C\u0647\u0627\u0632 \u0645\u062A\u0635\u0644 \u0628\u0627\u0644\u0633\u062D\u0627\u0628\u0629 \u2014 \u0627\u0644\u062A\u0639\u062F\u064A\u0644\u0627\u062A \u0628\u062A\u0648\u0635\u0644 \u0644\u0628\u0627\u0642\u064A \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645\u064A\u0646 \u0644\u062D\u0638\u064A\u0627\u064B"
-  }, "\u2601 \u0633\u062D\u0627\u0628\u064A"), /*#__PURE__*/React.createElement("span", {
+  }, "\u2601 \u0633\u062D\u0627\u0628\u064A"), view !== 'partners' && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
     className: 'svchip ' + sv.state,
     title: sv.state === 'fail' ? 'فشل حفظ: ' + (inCloud ? 'السحابة' : sv.message || sv.fail.map(k => SLICE_AR[k] || k).join(' · ')) : sv.state === 'saving' ? 'الحفظ بعد لحظة' : inCloud ? 'كل التعديلات محفوظة ومتشاركة' : 'كل التعديلات محفوظة على الجهاز'
   }, sv.state === 'saved' ? 'محفوظ' : sv.state === 'saving' ? 'جارٍ الحفظ…' : 'فشل الحفظ'), /*#__PURE__*/React.createElement("button", {
@@ -8432,7 +8613,7 @@ function App() {
       opacity: .4
     } : {},
     title: "\u062A\u0631\u0627\u062C\u0639 \u0639\u0646 \u0622\u062E\u0631 \u062A\u0639\u062F\u064A\u0644 \u2014 Ctrl+Z"
-  }, "\u21B6 \u062A\u0631\u0627\u062C\u0639", undoN ? ' (' + undoN + ')' : ''), /*#__PURE__*/React.createElement("button", {
+  }, "\u21B6 \u062A\u0631\u0627\u062C\u0639", undoN ? ' (' + undoN + ')' : '')), /*#__PURE__*/React.createElement("button", {
     className: "btn ghost sm",
     onClick: () => setView('audit'),
     title: "\u0633\u062C\u0644 \u0627\u0644\u062A\u063A\u064A\u064A\u0631\u0627\u062A"
@@ -8440,7 +8621,7 @@ function App() {
     className: "btn ghost sm",
     onClick: logout,
     title: inCloud ? 'تسجيل خروج' : 'تبديل المستخدم'
-  }, me.name, " \xB7 ", me.role === 'owner' ? 'مالك' : 'مهندس', inCloud ? ' · خروج' : ''), /*#__PURE__*/React.createElement("button", {
+  }, me.name, " \xB7 ", me.role === 'owner' ? 'مالك' : 'مهندس', inCloud ? ' · خروج' : ''), view !== 'partners' && /*#__PURE__*/React.createElement("button", {
     className: "btn gold",
     onClick: () => setDrawer(blank())
   }, "+ \u0639\u0645\u064A\u0644 \u062C\u062F\u064A\u062F")), /*#__PURE__*/React.createElement("aside", {
@@ -8555,6 +8736,9 @@ function App() {
     setRecF: setArchF,
     archived: true,
     done: done
+  }), view === 'partners' && inCloud && can(me, 'clients') && /*#__PURE__*/React.createElement(PartnerDirectory, {
+    key: me.id,
+    sb: cloud.sb
   }), view === 'clients' && /*#__PURE__*/React.createElement(Clients, {
     db: scoped,
     open: setDrawer,

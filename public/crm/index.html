@@ -666,6 +666,26 @@ body,.main{background:var(--paper)}
 </style>
 
 <link rel="stylesheet" href="../office-responsive.css?v=20261118-ui3">
+<style>
+.partnerBook{color:#132c46;min-width:0}
+.partnerTools{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px}
+.partnerTools input.in{flex:1 1 260px;min-width:0}
+.partnerTools select.in{width:auto}
+.partnerGrid{overflow:auto;border:1px solid #d6e2e9;background:white;border-radius:10px}
+.partnerGrid table{width:100%;border-collapse:collapse;text-align:right}
+.partnerGrid th,.partnerGrid td{padding:12px;min-width:105px;max-width:300px;overflow-wrap:anywhere;text-align:right;border-bottom:1px solid #dde6ed}
+.partnerGrid th{background:#eaf1f5;white-space:nowrap}
+.partnerGrid td:nth-child(4){white-space:nowrap}
+.partnerGrid tr:hover{background:#eef8f6}
+.partnerGrid p{text-align:center;padding:30px}
+.partnerBook dialog{width:min(560px,94vw);max-height:90dvh;border:0;border-radius:14px;color:inherit;padding:22px;margin:auto}
+.partnerBook dialog::backdrop{background:#11294077}
+.partnerBook form{display:grid;gap:14px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.partnerBook form :is(h3,footer,p,label:last-of-type){grid-column:1/-1}
+.partnerBook form .in{width:100%;margin-top:5px;font-size:16px}
+.partnerBook [role=alert]{color:#972d17}
+@media(max-width:550px){.partnerBook form{grid-template-columns:minmax(0,1fr)}}
+</style>
 </head>
 <body data-office-system="crm">
 <div id="root"></div>
@@ -711,7 +731,7 @@ async function readAccountingCloudProjects(client,userId,number,accountingId){
 </script>
 <script src="safety.js?v=20261111-fix3"></script>
 <script src="journal.js?v=20261120-durable-pending"></script>
-<script src="app.js?v=20261219-r7" data-nitaq-manifest="../../src/crm/manifest.json"></script>
+<script src="app.js?v=20261220-r8" data-nitaq-manifest="../../src/crm/manifest.json"></script>
 <div style="text-align:center;padding:14px;font-size:12px;color:var(--ink-soft)" class="no-print">INFO@NITAQ.AE · +971 56 816 6402 · SHARJAH–UAE · نصنع الحيّز ليبقى الأثر</div>
 <script src="../office-responsive.js?v=20261118-ui3"></script>
 <script src="../office-dialogs.js?v=20261118-ui3"></script>
