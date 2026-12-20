@@ -1225,6 +1225,7 @@ const FLD = {
   area: 'المنطقة',
   source: 'مصدر العميل',
   refBy: 'من طرف',
+  partnerId: 'معرّف جهة الإحالة',
   waGroup: 'جروب الواتساب',
   vip: 'عميل VIP',
   role: 'الدور',
@@ -1232,7 +1233,7 @@ const FLD = {
   active: 'مفعّل'
 };
 const LEAD_F = ['snoozeReason', 'snoozed', 'crmActivityLabel', 'sketchNo', 'projectNo', 'desc', 'mainType', 'subType', 'grade', 'required', 'workst', 'lossReason', 'ownerId', 'engineerId', 'nextDate', 'lastDate', 'deliverDate', 'notes', 'waGroup', 'emirate', 'area'];
-const CLIENT_F = ['name', 'phone', 'source', 'refBy', 'vip'];
+const CLIENT_F = ['name', 'phone', 'source', 'refBy', 'partnerId', 'vip'];
 const USER_F = ['name', 'role', 'pin', 'active'];
 /* المهمة: عنوان + تفاصيل + المهندس المسند له + موعد التسليم + الحالة (Done؟) + تواريخ */
 const TASK_F = ['title', 'desc', 'engineerId', 'deliverDate', 'workst', 'doneAt', 'createdAt', 'createdBy'];
@@ -3152,14 +3153,22 @@ function Records({
           cls: "wide2"
         });
       case 'source':
-        return /*#__PURE__*/React.createElement(EdSel, {
+        return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(EdSel, {
           v: c.source,
-          on: PC(c.id, 'source'),
-          opts: withVal(db.lookups.source, c.source),
+          on: v => patchClient(c.id, changeSource(c, v)),
+          opts: referralSources(db.lookups.source, c.source),
           cls: "wide2"
-        });
+        }), referralKind(c.source) && !vis.some(col => col.id === 'refBy') && /*#__PURE__*/React.createElement(ReferralPicker, {
+          c: c,
+          directory: db.directory,
+          on: p => patchClient(c.id, p)
+        }));
       case 'refBy':
-        return /*#__PURE__*/React.createElement(EdArea, {
+        return referralKind(c.source) ? /*#__PURE__*/React.createElement(ReferralPicker, {
+          c: c,
+          directory: db.directory,
+          on: p => patchClient(c.id, p)
+        }) : /*#__PURE__*/React.createElement(EdArea, {
           k: l.id + 'r',
           v: c.refBy,
           on: PC(c.id, 'refBy'),
@@ -3507,6 +3516,7 @@ function Records({
 /* ============ درج السجل ============ */
 function LeadDrawer({
   db,
+  directory,
   me,
   lead,
   close,
@@ -3649,10 +3659,23 @@ function LeadDrawer({
     label: "\u0645\u0635\u062F\u0631 \u0627\u0644\u0639\u0645\u064A\u0644"
   }, /*#__PURE__*/React.createElement(Sel, {
     v: C.source,
-    on: v => setc('source', v),
-    opts: withVal(db.lookups.source, C.source),
+    on: v => setC(c => ({
+      ...c,
+      ...changeSource(c, v)
+    })),
+    opts: referralSources(db.lookups.source, C.source),
     disabled: !mayEditClient
-  })), /*#__PURE__*/React.createElement(Field, {
+  })), referralKind(C.source) ? /*#__PURE__*/React.createElement(Field, {
+    label: 'اسم ال' + referralKind(C.source)
+  }, /*#__PURE__*/React.createElement(ReferralPicker, {
+    c: C,
+    directory: directory,
+    disabled: !mayEditClient,
+    on: patch => setC(c => ({
+      ...c,
+      ...patch
+    }))
+  })) : /*#__PURE__*/React.createElement(Field, {
     label: "\u0645\u0646 \u0637\u0631\u0641",
     hint: "\u0645\u064A\u0646 \u062D\u0648\u0651\u0644\u0647 \u0644\u0646\u0627 \u2014 \u062F\u0647 \u0645\u0635\u062F\u0631 \u0627\u0644\u0634\u063A\u0644 \u0627\u0644\u062D\u0642\u064A\u0642\u064A"
   }, /*#__PURE__*/React.createElement("input", {
@@ -5500,9 +5523,95 @@ function OfficeInsights({
     key: k
   }, k, " \xB7 ", won, " \u0645\u0646 ", n, " \xB7 ", Math.round(100 * won / n), "%"))));
 }
-function PartnerDirectory({
-  sb
+function referralKind(source) {
+  const key = String(source || '').trim().toLowerCase();
+  if (['broker', 'بروكر', 'وسيط', 'وسيط عقاري'].includes(key)) return 'بروكر';
+  if (['developer', 'مطور', 'مطوّر', 'مطور عقاري'].includes(key)) return 'مطور';
+  return '';
+}
+function referralSources(list, current) {
+  const opts = [...list];
+  if (!opts.some(v => referralKind(v) === 'بروكر')) opts.push('Broker');
+  if (!opts.some(v => referralKind(v) === 'مطور')) opts.push('Developer');
+  return withVal(opts, current).map(v => typeof v === 'string' && referralKind(v) ? {
+    id: v,
+    l: referralKind(v)
+  } : v);
+}
+function changeSource(c, source) {
+  const reset = referralKind(c.source) !== referralKind(source);
+  return reset ? {
+    source,
+    partnerId: '',
+    refBy: ''
+  } : {
+    source
+  };
+}
+function ReferralPicker({
+  c,
+  directory,
+  on,
+  disabled
 }) {
+  const kind = referralKind(c.source);
+  const choices = (directory?.rows || []).filter(x => x.kind === kind);
+  const current = c.partnerId || '';
+  const missing = current && !choices.some(x => x.id === current);
+  return /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("select", {
+    className: "in",
+    "aria-label": 'اسم ال' + kind,
+    value: current,
+    disabled: disabled || !directory?.rows,
+    onClick: e => e.stopPropagation(),
+    onChange: e => {
+      const x = choices.find(row => row.id === e.target.value);
+      on({
+        partnerId: x?.id || '',
+        refBy: x?.name || ''
+      });
+    }
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, !current && c.refBy ? 'غير مربوط · ' + c.refBy : directory?.error || (!directory?.rows ? 'تحميل الأسماء…' : choices.length ? 'اختر ال' + kind : 'لا توجد أسماء مسجّلة')), missing && /*#__PURE__*/React.createElement("option", {
+    value: current
+  }, c.refBy || 'جهة مرتبطة', " \xB7 \u062E\u0627\u0631\u062C \u0627\u0644\u0642\u0627\u0626\u0645\u0629"), choices.map(x => /*#__PURE__*/React.createElement("option", {
+    key: x.id,
+    value: x.id
+  }, [x.name, x.company, x.phone?.slice(-4)].filter(Boolean).join(' · ')))), directory?.retry && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn ghost sm",
+    onClick: directory.retry
+  }, "\u0625\u0639\u0627\u062F\u0629 \u062A\u062D\u0645\u064A\u0644 \u0627\u0644\u0623\u0633\u0645\u0627\u0621"));
+}
+function referralTotals(db, me) {
+  const totals = new Map(),
+    byClient = new Map();
+  for (const c of db.clients) {
+    if (!c.partnerId || !referralKind(c.source)) continue;
+    if (!totals.has(c.partnerId)) totals.set(c.partnerId, {
+      clients: new Set(),
+      projects: new Set()
+    });
+    const group = totals.get(c.partnerId);
+    byClient.set(c.id, group);
+    if (can(me, 'seeAll')) group.clients.add(c.id);
+  }
+  for (const l of db.leads) {
+    const group = byClient.get(l.clientId);
+    if (!group || !isMine(me, l)) continue;
+    group.clients.add(l.clientId);
+    const number = String(l.projectNo ?? '').trim();
+    if (number) group.projects.add(number);
+  }
+  return totals;
+}
+function PartnerDirectory({
+  sb,
+  db,
+  me
+}) {
+  const totals = useMemo(() => referralTotals(db, me), [db.clients, db.leads, me]);
   const [rows, setRows] = useState([]),
     [q, search] = useState(''),
     [filter, choose] = useState(''),
@@ -5603,15 +5712,17 @@ function PartnerDirectory({
     role: "status"
   }, notice), !draft && error && /*#__PURE__*/React.createElement("p", {
     role: "alert"
-  }, error), /*#__PURE__*/React.createElement("div", {
+  }, error), /*#__PURE__*/React.createElement("p", {
+    className: "hint"
+  }, "\u0643\u0644 \u0639\u0645\u064A\u0644 \u0645\u0631\u062A\u0628\u0637 \u064A\u064F\u062D\u0633\u0628 \u0645\u0631\u0629 \u0648\u0627\u062D\u062F\u0629\u060C \u0648\u0643\u0644 \u0631\u0642\u0645 \u0645\u0634\u0631\u0648\u0639 \u0645\u0631\u0629 \u0648\u0627\u062D\u062F\u0629\u060C \u0628\u0645\u0627 \u0641\u064A \u0630\u0644\u0643 \u0627\u0644\u0623\u0631\u0634\u064A\u0641 \u0636\u0645\u0646 \u0635\u0644\u0627\u062D\u064A\u0627\u062A\u0643."), /*#__PURE__*/React.createElement("div", {
     className: "partnerGrid"
-  }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, ['الاسم', 'النوع', 'الشركة', 'الهاتف', 'البريد الإلكتروني', 'المنطقة', 'ملاحظات', 'الإجراء'].map(t => /*#__PURE__*/React.createElement("th", {
+  }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, ['الاسم', 'النوع', 'العملاء', 'المشاريع', 'الشركة', 'الهاتف', 'البريد الإلكتروني', 'المنطقة', 'ملاحظات', 'الإجراء'].map(t => /*#__PURE__*/React.createElement("th", {
     key: t
   }, t)))), /*#__PURE__*/React.createElement("tbody", null, visible.map(x => /*#__PURE__*/React.createElement("tr", {
     key: x.id
   }, /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("b", null, x.name)), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("span", {
     className: "svchip"
-  }, x.kind)), /*#__PURE__*/React.createElement("td", null, x.company || '—'), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("a", {
+  }, x.kind)), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("b", null, totals.get(x.id)?.clients.size || 0)), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("b", null, totals.get(x.id)?.projects.size || 0)), /*#__PURE__*/React.createElement("td", null, x.company || '—'), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("a", {
     dir: "ltr",
     href: 'tel:' + x.phone
   }, x.phone)), /*#__PURE__*/React.createElement("td", {
@@ -7936,6 +8047,10 @@ function App() {
   /* استرجاع قيمة واحدة من السجل */
   const revert = e => {
     if (e.f === 'crmActivityLabel') return;
+    if (e.t === 'client' && ['source', 'refBy', 'partnerId'].includes(e.f)) {
+      const client = db.clients.find(c => c.id === e.rid);
+      if (e.f === 'partnerId' || client?.partnerId || referralKind(client?.source) || e.f === 'source' && referralKind(e.from)) return toast('عدّل الإحالة من ملف العميل أو استخدم التراجع عن العملية كاملة للحفاظ على الربط');
+    }
     const key = e.t === 'lead' ? 'leads' : e.t === 'client' ? 'clients' : 'users';
     commit({
       ...db,
@@ -8033,9 +8148,62 @@ function App() {
     };
   }, [inCloud, me?.id, me?.role, drawer, cloud.session?.user?.id]);
   const myLeads = useMemo(() => me ? db.leads.filter(l => isMine(me, l)) : [], [db.leads, me]);
+  const [refList, setRefList] = useState(null),
+    [refTick, retryRefs] = useState(0);
+  const refScope = inCloud && can(me, 'clients') ? me.id : null;
+  const needRefs = !!drawer || view === 'records' || view === 'archive';
+  useEffect(() => {
+    if (!refScope || !needRefs) {
+      setRefList(null);
+      return;
+    }
+    let active = true;
+    const load = async () => {
+      try {
+        const {
+          data,
+          error
+        } = await cloud.sb.rpc('nitaq_crm_partners_v1', {
+          p_item: null
+        });
+        if (error || !Array.isArray(data)) throw Error();
+        const rows = data.map(({
+          id,
+          name,
+          kind,
+          company,
+          phone
+        }) => ({
+          id,
+          name,
+          kind,
+          company,
+          phone
+        })).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+        if (active) setRefList({
+          scope: refScope,
+          rows
+        });
+      } catch {
+        if (active) setRefList({
+          scope: refScope,
+          error: 'تعذّر تحميل الأسماء',
+          retry: () => retryRefs(n => n + 1)
+        });
+      }
+    };
+    load();
+    return () => {
+      active = false;
+    };
+  }, [refScope, needRefs, cloud.sb, refTick, !!drawer]);
+  const directory = !refScope ? {
+    error: inCloud ? 'تحتاج صلاحية العملاء' : 'يتطلب اتصالاً بالسحابة'
+  } : refList?.scope === refScope ? refList : null;
   const scoped = {
     ...db,
-    leads: myLeads
+    leads: myLeads,
+    directory
   };
   const pick = u => {
     setMeId(u.id);
@@ -8593,7 +8761,7 @@ function App() {
     className: "vchip",
     dir: "ltr",
     title: t2
-  }, "CRM 20.12 R8")), /*#__PURE__*/React.createElement("span", {
+  }, "CRM 20.12 R9")), /*#__PURE__*/React.createElement("span", {
     className: "grow"
   }), inCloud && /*#__PURE__*/React.createElement("span", {
     className: "svchip",
@@ -8737,6 +8905,8 @@ function App() {
     archived: true,
     done: done
   }), view === 'partners' && inCloud && can(me, 'clients') && /*#__PURE__*/React.createElement(PartnerDirectory, {
+    db: db,
+    me: me,
     key: me.id,
     sb: cloud.sb
   }), view === 'clients' && /*#__PURE__*/React.createElement(Clients, {
@@ -8828,6 +8998,7 @@ function App() {
     timer: timer,
     go: setView
   }), drawer && /*#__PURE__*/React.createElement(LeadDrawer, {
+    directory: directory,
     db: db,
     me: me,
     lead: drawer,

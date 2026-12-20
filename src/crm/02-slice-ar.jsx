@@ -154,11 +154,11 @@ const FLD={snoozeReason:'سبب التأجيل',snoozed:'عدد التأجيلا
  nextDate:'موعد المتابعة', lastDate:'آخر تواصل', deliverDate:'موعد التسليم', notes:'ملاحظات',
  snoozed:'مرات الترحيل',
  name:'الاسم', phone:'رقم التليفون', emirate:'الإمارة', area:'المنطقة', source:'مصدر العميل',
- refBy:'من طرف', waGroup:'جروب الواتساب', vip:'عميل VIP', role:'الدور', pin:'الرقم السري', active:'مفعّل'
+ refBy:'من طرف', partnerId:'معرّف جهة الإحالة', waGroup:'جروب الواتساب', vip:'عميل VIP', role:'الدور', pin:'الرقم السري', active:'مفعّل'
 };
 const LEAD_F=['snoozeReason','snoozed','crmActivityLabel','sketchNo','projectNo','desc','mainType','subType','grade','required','workst',
   'lossReason','ownerId','engineerId','nextDate','lastDate','deliverDate','notes','waGroup','emirate','area'];
-const CLIENT_F=['name','phone','source','refBy','vip'];
+const CLIENT_F=['name','phone','source','refBy','partnerId','vip'];
 const USER_F=['name','role','pin','active'];
 /* المهمة: عنوان + تفاصيل + المهندس المسند له + موعد التسليم + الحالة (Done؟) + تواريخ */
 const TASK_F=['title','desc','engineerId','deliverDate','workst','doneAt','createdAt','createdBy'];
@@ -958,8 +958,9 @@ function Records({field,batch,db,me,open,add,logCall,patchLead,patchClient,cols,
       case 'eng':    return <EdSel v={l.engineerId} on={P(l.id,'engineerId')} opts={withVal(uOpts(db),l.engineerId)} cls="wide2"/>;
       case 'emirate':return <EdSel v={l.emirate} on={P(l.id,'emirate')} opts={withVal(db.lookups.emirate,l.emirate)} cls="wide2"/>;
       case 'area':   return <EdSel v={l.area} on={P(l.id,'area')} opts={withVal(db.lookups.area,l.area)} cls="wide2"/>;
-      case 'source': return <EdSel v={c.source} on={PC(c.id,'source')} opts={withVal(db.lookups.source,c.source)} cls="wide2"/>;
-      case 'refBy':  return <EdArea k={l.id+'r'} v={c.refBy} on={PC(c.id,'refBy')} ph="مين حوّله"/>;
+      case 'source': return <><EdSel v={c.source} on={v=>patchClient(c.id,changeSource(c,v))} opts={referralSources(db.lookups.source,c.source)} cls="wide2"/>
+        {referralKind(c.source)&&!vis.some(col=>col.id==='refBy')&&<ReferralPicker c={c} directory={db.directory} on={p=>patchClient(c.id,p)}/>}</>;
+      case 'refBy':  return referralKind(c.source)?<ReferralPicker c={c} directory={db.directory} on={p=>patchClient(c.id,p)}/>:<EdArea k={l.id+'r'} v={c.refBy} on={PC(c.id,'refBy')} ph="مين حوّله"/>;
       case 'deliver':return <EdDate v={l.deliverDate} on={P(l.id,'deliverDate')}/>;
       case 'notes':  return <EdArea k={l.id+'o'} v={l.notes} on={P(l.id,'notes')} cls="wide" ph="ملاحظات"/>;
       case 'act':    return <div className="rowbtns">
@@ -1059,7 +1060,7 @@ function Records({field,batch,db,me,open,add,logCall,patchLead,patchClient,cols,
 
 
 /* ============ درج السجل ============ */
-function LeadDrawer({db,me,lead,close,save,del,logCall,revert}){
+function LeadDrawer({db,directory,me,lead,close,save,del,logCall,revert}){
   const isNew=!lead.id;
   const c0=db.clients.find(c=>c.id===lead.clientId)||{};
   const [L,setL]=useState({...lead});
@@ -1122,8 +1123,8 @@ function LeadDrawer({db,me,lead,close,save,del,logCall,revert}){
             <div className="grid" style={{gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))'}}>
               <Field label="الاسم" req><input className="in" value={C.name} disabled={!mayEditClient} onChange={e=>setc('name',e.target.value)}/></Field>
               <Field label="رقم التليفون" req><input className="in num" dir="ltr" value={C.phone} disabled={!mayEditClient} onChange={e=>setc('phone',e.target.value)} placeholder="0501234567"/></Field>
-              <Field label="مصدر العميل"><Sel v={C.source} on={v=>setc('source',v)} opts={withVal(db.lookups.source,C.source)} disabled={!mayEditClient}/></Field>
-              <Field label="من طرف" hint="مين حوّله لنا — ده مصدر الشغل الحقيقي"><input className="in" value={C.refBy||''} disabled={!mayEditClient} onChange={e=>setc('refBy',e.target.value)}/></Field>
+              <Field label="مصدر العميل"><Sel v={C.source} on={v=>setC(c=>({...c,...changeSource(c,v)}))} opts={referralSources(db.lookups.source,C.source)} disabled={!mayEditClient}/></Field>
+               {referralKind(C.source)?<Field label={'اسم ال'+referralKind(C.source)}><ReferralPicker c={C} directory={directory} disabled={!mayEditClient} on={patch=>setC(c=>({...c,...patch}))}/></Field>:<Field label="من طرف" hint="مين حوّله لنا — ده مصدر الشغل الحقيقي"><input className="in" value={C.refBy||''} disabled={!mayEditClient} onChange={e=>setc('refBy',e.target.value)}/></Field>}
             </div>
             <label style={{display:'flex',gap:8,alignItems:'center',cursor:mayEditClient?'pointer':'default'}}>
               <input type="checkbox" checked={!!C.vip} disabled={!mayEditClient} onChange={e=>setc('vip',e.target.checked)}/> عميل VIP</label>

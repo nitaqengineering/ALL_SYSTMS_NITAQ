@@ -1,4 +1,57 @@
-function PartnerDirectory({sb}){
+function referralKind(source){
+ const key=String(source||'').trim().toLowerCase();
+ if(['broker','بروكر','وسيط','وسيط عقاري'].includes(key))return 'بروكر';
+ if(['developer','مطور','مطوّر','مطور عقاري'].includes(key))return 'مطور';
+ return '';
+}
+function referralSources(list,current){
+ const opts=[...list];
+ if(!opts.some(v=>referralKind(v)==='بروكر'))opts.push('Broker');
+ if(!opts.some(v=>referralKind(v)==='مطور'))opts.push('Developer');
+ return withVal(opts,current).map(v=>typeof v==='string'&&referralKind(v)?{id:v,l:referralKind(v)}:v);
+}
+function changeSource(c,source){
+ const reset=referralKind(c.source)!==referralKind(source);
+ return reset?{source,partnerId:'',refBy:''}:{source};
+}
+function ReferralPicker({c,directory,on,disabled}){
+ const kind=referralKind(c.source);
+ const choices=(directory?.rows||[]).filter(x=>x.kind===kind);
+ const current=c.partnerId||'';
+ const missing=current&&!choices.some(x=>x.id===current);
+ return <div>
+  <select className="in" aria-label={'اسم ال'+kind} value={current} disabled={disabled||!directory?.rows}
+   onClick={e=>e.stopPropagation()} onChange={e=>{
+    const x=choices.find(row=>row.id===e.target.value);
+    on({partnerId:x?.id||'',refBy:x?.name||''});
+   }}>
+   <option value="">{!current&&c.refBy?'غير مربوط · '+c.refBy:directory?.error||(!directory?.rows?'تحميل الأسماء…':choices.length?'اختر ال'+kind:'لا توجد أسماء مسجّلة')}</option>
+   {missing&&<option value={current}>{c.refBy||'جهة مرتبطة'} · خارج القائمة</option>}
+   {choices.map(x=><option key={x.id} value={x.id}>{[x.name,x.company,x.phone?.slice(-4)].filter(Boolean).join(' · ')}</option>)}
+  </select>
+  {directory?.retry&&<button type="button" className="btn ghost sm" onClick={directory.retry}>إعادة تحميل الأسماء</button>}
+ </div>
+}
+function referralTotals(db,me){
+ const totals=new Map(),byClient=new Map();
+ for(const c of db.clients){
+   if(!c.partnerId||!referralKind(c.source))continue;
+   if(!totals.has(c.partnerId))totals.set(c.partnerId,{clients:new Set(),projects:new Set()});
+   const group=totals.get(c.partnerId);
+   byClient.set(c.id,group);
+   if(can(me,'seeAll'))group.clients.add(c.id);
+ }
+ for(const l of db.leads){
+   const group=byClient.get(l.clientId);
+   if(!group||!isMine(me,l))continue;
+   group.clients.add(l.clientId);
+   const number=String(l.projectNo??'').trim();
+   if(number)group.projects.add(number);
+ }
+ return totals;
+}
+function PartnerDirectory({sb,db,me}){
+ const totals=useMemo(()=>referralTotals(db,me),[db.clients,db.leads,me]);
  const [rows,setRows]=useState([]),[q,search]=useState(''),[filter,choose]=useState(''),[draft,edit]=useState(null);
  const [busy,wait]=useState(true),[error,fail]=useState(''),[notice,say]=useState('');
  const dialog=useRef(null),lock=useRef(false);
@@ -38,8 +91,8 @@ function PartnerDirectory({sb}){
     <button className="btn gold" disabled={busy} onClick={()=>open({kind:filter||'مطور',name:'',company:'',phone:'',email:'',area:'',notes:''})}>+ إضافة جهة</button>
    </div>
    {notice&&<p role="status">{notice}</p>}{!draft&&error&&<p role="alert">{error}</p>}
-   <div className="partnerGrid"><table><thead><tr>{['الاسم','النوع','الشركة','الهاتف','البريد الإلكتروني','المنطقة','ملاحظات','الإجراء'].map(t=><th key={t}>{t}</th>)}</tr></thead>
-   <tbody>{visible.map(x=><tr key={x.id}><td><b>{x.name}</b></td><td><span className="svchip">{x.kind}</span></td><td>{x.company||'—'}</td><td><a dir="ltr" href={'tel:'+x.phone}>{x.phone}</a></td><td dir="ltr">{x.email||'—'}</td><td>{x.area||'—'}</td><td>{x.notes||'—'}</td><td>{x.editable?<button className="btn ghost sm" onClick={()=>open({...x})}>تعديل</button>:'عرض فقط'}</td></tr>)}</tbody></table>
+   <p className="hint">كل عميل مرتبط يُحسب مرة واحدة، وكل رقم مشروع مرة واحدة، بما في ذلك الأرشيف ضمن صلاحياتك.</p><div className="partnerGrid"><table><thead><tr>{['الاسم','النوع','العملاء','المشاريع','الشركة','الهاتف','البريد الإلكتروني','المنطقة','ملاحظات','الإجراء'].map(t=><th key={t}>{t}</th>)}</tr></thead>
+   <tbody>{visible.map(x=><tr key={x.id}><td><b>{x.name}</b></td><td><span className="svchip">{x.kind}</span></td><td><b>{totals.get(x.id)?.clients.size||0}</b></td><td><b>{totals.get(x.id)?.projects.size||0}</b></td><td>{x.company||'—'}</td><td><a dir="ltr" href={'tel:'+x.phone}>{x.phone}</a></td><td dir="ltr">{x.email||'—'}</td><td>{x.area||'—'}</td><td>{x.notes||'—'}</td><td>{x.editable?<button className="btn ghost sm" onClick={()=>open({...x})}>تعديل</button>:'عرض فقط'}</td></tr>)}</tbody></table>
    {!visible.length&&!error&&<p role="status">{busy?'جارٍ تحميل الجهات…':rows.length?'لا توجد نتائج مطابقة':'سجّل أول مطوّر أو بروكر من «إضافة جهة».'}</p>}</div>
    {draft&&<dialog ref={dialog} aria-label="بيانات الجهة" onCancel={e=>{e.preventDefault();if(!busy)open(null)}}>
     <form onSubmit={submit}><h3>{draft.id?'تعديل الجهة':'إضافة جهة'}</h3>
@@ -1044,6 +1097,11 @@ function App(){
   /* استرجاع قيمة واحدة من السجل */
   const revert=e=>{
     if(e.f==='crmActivityLabel')return;
+    if(e.t==='client'&&['source','refBy','partnerId'].includes(e.f)){
+      const client=db.clients.find(c=>c.id===e.rid);
+      if(e.f==='partnerId'||client?.partnerId||referralKind(client?.source)||e.f==='source'&&referralKind(e.from))
+        return toast('عدّل الإحالة من ملف العميل أو استخدم التراجع عن العملية كاملة للحفاظ على الربط');
+    }
     const key=e.t==='lead'?'leads':e.t==='client'?'clients':'users';
     commit({...db,[key]:db[key].map(x=>{
       if(x.id!==e.rid) return x;
@@ -1108,7 +1166,24 @@ function App(){
     return ()=>{cancelled=true;clearInterval(timer);window.removeEventListener('nitaq-accounting-connected',sync);window.removeEventListener('focus',sync);window.removeEventListener('message',onMessage);};
   },[inCloud,me?.id,me?.role,drawer,cloud.session?.user?.id]);
   const myLeads=useMemo(()=>me?db.leads.filter(l=>isMine(me,l)):[],[db.leads,me]);
-  const scoped={...db,leads:myLeads};
+  const [refList,setRefList]=useState(null),[refTick,retryRefs]=useState(0);
+  const refScope=inCloud&&can(me,'clients')?me.id:null;
+  const needRefs=!!drawer||view==='records'||view==='archive';
+  useEffect(()=>{
+    if(!refScope||!needRefs){setRefList(null);return}
+    let active=true;
+    const load=async()=>{
+      try{
+        const {data,error}=await cloud.sb.rpc('nitaq_crm_partners_v1',{p_item:null});
+        if(error||!Array.isArray(data))throw Error();
+        const rows=data.map(({id,name,kind,company,phone})=>({id,name,kind,company,phone})).sort((a,b)=>a.name.localeCompare(b.name,'ar'));
+        if(active)setRefList({scope:refScope,rows});
+      }catch{if(active)setRefList({scope:refScope,error:'تعذّر تحميل الأسماء',retry:()=>retryRefs(n=>n+1)})}
+    };
+    load();return ()=>{active=false};
+  },[refScope,needRefs,cloud.sb,refTick,!!drawer]);
+  const directory=!refScope?{error:inCloud?'تحتاج صلاحية العملاء':'يتطلب اتصالاً بالسحابة'}:refList?.scope===refScope?refList:null;
+  const scoped={...db,leads:myLeads,directory};
   const pick=u=>{setMeId(u.id);setDb({...db,ui:{...(db.ui||{}),me:u.id}});setView('today')};
   const logout=async()=>{
     if(pendingRef.current.size)return toast('انتظر تأكيد الحفظ أو نزّل تعديلاتك قبل الخروج');
@@ -1353,7 +1428,7 @@ function App(){
   return <>
     <div className="main" data-screen={view}>
       <header className="top">
-        <div className="crmTitle"><strong dir="ltr">NITAQ</strong><h2>{t1}</h2><span className="vchip" dir="ltr" title={t2}>CRM 20.12 R8</span></div>
+        <div className="crmTitle"><strong dir="ltr">NITAQ</strong><h2>{t1}</h2><span className="vchip" dir="ltr" title={t2}>CRM 20.12 R9</span></div>
         <span className="grow"/>
         {inCloud&&<span className="svchip" style={{background:'var(--green-soft,#eafbea)',color:'var(--green,#1a7f37)'}}
             title="الجهاز متصل بالسحابة — التعديلات بتوصل لباقي المستخدمين لحظياً">☁ سحابي</span>}
@@ -1391,7 +1466,7 @@ function App(){
       {view==='today'&&<Daily db={db} me={me} open={setDrawer} logCall={setCall} done={done} snooze={snooze} go={setView} onPrint={()=>setPDlg(true)} taskDone={taskDone}/>}
       {view==='records'&&<Records field={field} batch={batch} key={"live"+me.id} db={scoped} me={me} open={setDrawer} add={()=>setDrawer(blank())} logCall={setCall} patchLead={patchLead} patchClient={patchClient} cols={cols} setCols={setCols} onPrint={p=>setPRec(p)} toast={toast} recF={recF} setRecF={setRecF} done={done}/>}
       {view==='archive'&&<Records field={field} batch={batch} key={"archive"+me.id} db={scoped} me={me} open={setDrawer} add={()=>setDrawer(blank())} logCall={setCall} patchLead={patchLead} patchClient={patchClient} cols={cols} setCols={setCols} onPrint={p=>setPRec(p)} toast={toast} recF={archF} setRecF={setArchF} archived done={done}/>}
-      {view==='partners'&&inCloud&&can(me,'clients')&&<PartnerDirectory key={me.id} sb={cloud.sb}/>}
+      {view==='partners'&&inCloud&&can(me,'clients')&&<PartnerDirectory db={db} me={me} key={me.id} sb={cloud.sb}/>}
       {view==='clients'&&<Clients db={scoped} open={setDrawer} addFor={c=>setDrawer(blank(c))} onPrint={p=>setPCli(p)}/>}
       {view==='tasks'&&<Tasks db={db} available={scoped.leads} me={me} addTask={addTask} patchTask={patchTask} delTask={delTask} taskDone={taskDone} taskReopen={taskReopen} toast={toast}/>}
       {view==='timer'&&inCloud&&<CrmTimerPanel timer={timer} me={me} db={db} toast={toast}/>}
@@ -1409,7 +1484,7 @@ function App(){
         inCloud={inCloud} sbCfg={sbCfg} setSbCfg={c=>{saveSbConfig(c);setSbCfg(c);}} cloudSb={cloud.sb}/>}
     </div>
     {inCloud&&<CrmTimerBanner timer={timer} go={setView}/>}
-    {drawer&&<LeadDrawer db={db} me={me} lead={drawer} close={()=>setDrawer(null)} save={save} del={del} logCall={setCall} revert={revert}/>}
+    {drawer&&<LeadDrawer directory={directory} db={db} me={me} lead={drawer} close={()=>setDrawer(null)} save={save} del={del} logCall={setCall} revert={revert}/>}
     {call&&<CallModal db={db} lead={call} close={()=>setCall(null)} submit={submitCall}/>}
     {pDlg&&<PrintDialog db={db} me={me} close={()=>setPDlg(false)}
        run={c=>{setPDlg(false);setPCfg({...c,kind:'daily',n:Date.now()})}}/>}
