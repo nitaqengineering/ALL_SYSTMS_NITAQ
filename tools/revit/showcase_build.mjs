@@ -13,9 +13,9 @@
 //   roomTypes: { "Office": "living", "Trophy Rm.": "majlis" }   room name → type, wins over the guess,
 //   tour: [ { room: "Majlis", ar: "…", en: "…" }, { view: 0, ar: "…" } ]   the office's own guided tour }
 // A type set in Revit (room parameter "NITAQ Type" or Department) wins over both.
-import {readFile, writeFile, copyFile, mkdir, rm} from 'node:fs/promises';
-import {extname} from 'node:path';
+import {readFile, writeFile, mkdir, rm} from 'node:fs/promises';
 import {bakeGI} from './showcase_gi.mjs';
+import {embedImages} from './showcase_images.mjs';
 
 const [src, slug, cfgPath, meshPath, outArg, ceilArg, brandArg, curtainArg, coveArg, furnArg] = process.argv.slice(2);
 const OUT = (outArg || 'public/showcase/data').replace(/[\\/]+$/, '');
@@ -121,24 +121,13 @@ if (meshPath) {
 // Pack mesh buckets into one binary: per bucket, Int16 positions (quantised around a shared
 // origin, identical vertices merged) followed by Uint16/Uint32 indices, 4-byte aligned.
 async function packMesh(mesh, binPath, withGI) {
-  // Render looks (Revit appearance): textures are copied next to the data as <slug>.tex/<n>.<ext>.
-  const texDir = binPath.replace(/\.bin$/, '.tex');
-  await rm(texDir, {recursive: true, force: true});
-  const looks = [], lookIndex = new Map(), texIndex = new Map();
+  // Render looks (Revit appearance). The image of a material named NQ... travels inside the model
+  // file after the buckets (showcase_images.mjs), so it uploads and downloads with the villa.
+  await rm(binPath.replace(/\.bin$/, '.tex'), {recursive: true, force: true}); // the old copy-beside folder
+  const looks = [], lookIndex = new Map(), withImage = [];
   for (const [key, l] of Object.entries(mesh.looks || {})) {
     const look = {name: l.name, cls: l.cls, schema: l.schema, rgb: l.rgb, gloss: l.gloss, metal: l.metal};
-    if (l.tex) {
-      if (!texIndex.has(l.tex)) {
-        const file = `${texIndex.size}${extname(l.tex).toLowerCase()}`;
-        try {
-          await mkdir(texDir, {recursive: true});
-          await copyFile(l.tex, `${texDir}/${file}`);
-          texIndex.set(l.tex, file);
-        } catch { texIndex.set(l.tex, null); }
-      }
-      const file = texIndex.get(l.tex);
-      if (file) Object.assign(look, {tex: `${texDir.split('/').pop()}/${file}`, sx: l.sx, sy: l.sy});
-    }
+    if (l.tex) withImage.push({look, path: l.tex, sx: l.sx, sy: l.sy});
     lookIndex.set(key, looks.length); looks.push(look);
   }
   const keys = Object.keys(mesh.buckets);
@@ -194,12 +183,14 @@ async function packMesh(mesh, binPath, withGI) {
     const g = bakeGI(mesh, {rays: 96});
     if (g) { gi = {off: push(g.bytes), n: g.n, o: g.o, s: g.s, scale: g.scale}; console.log(`bounce light: ${g.stats.probes} probes, ${g.stats.tris} triangles, ${(g.stats.totalMs / 1000).toFixed(0)} s`); }
   }
+  // the materials' images (names starting NQ), each once, after the buckets and the bounce light
+  const imgs = await embedImages(withImage, push);
   const bin = Buffer.concat(parts.map((u) => Buffer.from(u.buffer, u.byteOffset, u.byteLength)));
   await writeFile(binPath, bin);
   console.log(`wrote ${binPath} — ${buckets.length} buckets, ${(bin.length / 1048576).toFixed(1)} MB, step ${step} mm`);
   // origin is in viewer axes (x, z, -y), millimetres; the viewer re-centres it.
   // hinges: [x, y (m, model plan), sign (+1 = counter-clockwise seen from above), angle (rad)]
-  console.log(`looks: ${looks.length}, textures copied: ${[...texIndex.values()].filter(Boolean).length}`);
+  console.log(`looks: ${looks.length}, material images (NQ...): ${imgs.images} (${(imgs.bytes / 1048576).toFixed(1)} MB)`);
   return {origin, step, bytes: bin.length, buckets, doors: (mesh.doors || []).map((d) => d.hinges), looks, ...(gi ? {gi} : {}),
     ...(mesh.fixtureCategories ? {fixtureCategories: true} : {}),
     ...(mesh.furnitureCategories ? {furnitureCategories: true} : {})};

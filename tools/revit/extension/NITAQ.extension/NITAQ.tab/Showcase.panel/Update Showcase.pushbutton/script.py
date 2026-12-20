@@ -112,6 +112,9 @@ try:
             export_path, slug, config if os.path.isfile(config) else '-', mesh_path, work, ceiling, brand, curtains, coveled, furniture))
         if code != 0:
             raise Exception(u'تجهيز العرض:\n' + o + e)
+        for l in o.splitlines():  # the NQ materials' images (see the "خامات العرض" button)
+            if 'material image' in l:
+                out.print_md(u'**خامات NQ:** ' + l.strip())
         # Check before upload: errors stop it, warnings are the engineer's call.
         bar.title = u'تحديث العرض: فحص قبل الرفع…'
         if os.path.isfile(os.path.join(sc.TOOLS, 'showcase_check.mjs')):

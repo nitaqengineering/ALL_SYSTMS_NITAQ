@@ -2471,6 +2471,7 @@
     }).then(function (buf) {
       perfMark('model-unpacked');
       if (MESH.gi && COVE_LED) giSetup(buf); // the baked bounce light (showcase_gi.mjs)
+      modelBuf = buf; // the Revit materials' images live in it too (revitImageMaterial)
       var root = new THREE.Group(), s = MESH.step / 1000, o = MESH.origin;
       root.scale.set(s, s, s); root.position.set(o[0] / 1000 - CX, o[1] / 1000, o[2] / 1000 + CY);
       // Navy poché for cut walls. It must never win against a real surface at the same depth:
@@ -2549,6 +2550,14 @@
               mesh: chairMesh, bucket: b, position: g.attributes.position, indices: g.index.array
             });
           }
+          return;
+        }
+        var imgLook = !glass && !water && revitImageLook(b);
+        if (imgLook) { // a Revit material with its own image wins over our proposed finish (user, 2026-12-20)
+          var im = new THREE.Mesh(g, revitImageMaterial(imgLook, b, !g.attributes.normal));
+          im.castShadow = im.receiveShadow = true; im.userData.bk = b; im.userData.revitImage = true;
+          parent.add(im, new THREE.Mesh(g, cap));
+          if (ARCH.indexOf(b.grp) >= 0) edgeQueue.push({ g: g, grp: parent, k: b.grp });
           return;
         }
         // Glass: one reflective tinted material (Revit glass colours are often saturated cyan).
@@ -6902,6 +6911,33 @@
     triplanar(m, procFor('brushedSteel'), 1.25, 0.32, 0.17); // the brushed grain of the kitchen steel
     m.userData.kind = 'liftSteel';
     return (liftSteel[b.color] = m);
+  }
+  /* Materials added from Revit (user, 2026-12-20): a material whose Appearance has an image (a marble,
+     a wood, a tile) brings that image inside the model file (showcase_build.mjs, look.img). It is laid
+     on every face at its real size from Revit (look.sx x look.sy metres, triplanar, so no UVs are
+     needed), its gloss and metal from Revit too, and no finish scheme replaces it. */
+  var modelBuf = null, revitImgTex = {}, revitImgMat = {};
+  function revitImageLook(b) { var l = lookOf(b); return l && l.img && modelBuf && l.img.off + l.img.len <= modelBuf.byteLength ? l : null; }
+  function revitImageTexture(look) {
+    var k = look.img.off;
+    if (revitImgTex[k]) return revitImgTex[k];
+    var tex = new THREE.Texture(); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    var url = URL.createObjectURL(new Blob([new Uint8Array(modelBuf, look.img.off, look.img.len)], { type: look.img.type }));
+    var img = new Image();
+    img.onload = function () { tex.image = img; tex.needsUpdate = true; URL.revokeObjectURL(url); dirtyShadow(); };
+    img.onerror = function () { URL.revokeObjectURL(url); };
+    img.src = url;
+    return (revitImgTex[k] = tex);
+  }
+  function revitImageMaterial(look, b, flat) {
+    var k = look.img.off + '|' + (flat ? 'flat' : 'smooth');
+    if (revitImgMat[k]) return revitImgMat[k];
+    var gloss = look.gloss != null ? look.gloss : 0.2;
+    var m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: Math.min(0.9, Math.max(0.12, 1 - gloss * 0.85)), metalness: look.metal ? 0.8 : 0,
+      envMapIntensity: 0.8, flatShading: !!flat, side: THREE.FrontSide, clippingPlanes: [cutPlane], clipShadows: true });
+    triplanar(m, revitImageTexture(look), look.sx || 1, look.sy || look.sx || 1, 0);
+    m.userData.kind = 'revitImage';
+    return (revitImgMat[k] = m);
   }
   var archScreenMat = null;
   function lookMaterial(b, smooth) {
@@ -11289,7 +11325,7 @@
   function dressStairs() {
     var arch = meshGroups.arch; if (!arch) return;
     arch.updateMatrixWorld(true);
-    var meshes = []; arch.traverse(function (o) { if (o.isMesh && o.userData.bk && o.material !== glassMat && o.material.side !== THREE.BackSide) meshes.push(o); });
+    var meshes = []; arch.traverse(function (o) { if (o.isMesh && o.userData.bk && !o.userData.revitImage && o.material !== glassMat && o.material.side !== THREE.BackSide) meshes.push(o); }); // a Revit image stays (revitImageMaterial)
     var v = new THREE.Vector3(), zone = new THREE.Box3();
     function each(o, fn) { var p = o.geometry.attributes.position; for (var i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); fn(v, i); } }
     meshes.forEach(function (o) { var l = lookOf(o.userData.bk); if (l && /stair/i.test(l.name || '')) each(o, function (q) { zone.expandByPoint(q); }); });
