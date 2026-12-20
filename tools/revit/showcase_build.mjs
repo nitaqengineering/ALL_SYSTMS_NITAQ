@@ -14,6 +14,7 @@
 // A type set in Revit (room parameter "NITAQ Type" or Department) wins over both.
 import {readFile, writeFile, copyFile, mkdir, rm} from 'node:fs/promises';
 import {extname} from 'node:path';
+import {bakeGI} from './showcase_gi.mjs';
 
 const [src, slug, cfgPath, meshPath, outArg, ceilArg, brandArg, curtainArg, coveArg] = process.argv.slice(2);
 const OUT = (outArg || 'public/showcase/data').replace(/[\\/]+$/, '');
@@ -99,7 +100,7 @@ if (meshPath) {
     const visibleFurniture = new Set(mesh.visibleFurniture);
     out.furniture = out.furniture.filter((f) => visibleFurniture.has(f.id));
   }
-  out.mesh = await packMesh(mesh, `${OUT}/${slug}.bin`);
+  out.mesh = await packMesh(mesh, `${OUT}/${slug}.bin`, !!out.coveLed);
   out.mesh.file = `data/${slug}.bin`;
   // The real geometry replaces the rebuilt walls and site; rooms and slabs stay for labels and bounds.
   out.levels.forEach((L) => {
@@ -117,7 +118,7 @@ if (meshPath) {
 
 // Pack mesh buckets into one binary: per bucket, Int16 positions (quantised around a shared
 // origin, identical vertices merged) followed by Uint16/Uint32 indices, 4-byte aligned.
-async function packMesh(mesh, binPath) {
+async function packMesh(mesh, binPath, withGI) {
   // Render looks (Revit appearance): textures are copied next to the data as <slug>.tex/<n>.<ext>.
   const texDir = binPath.replace(/\.bin$/, '.tex');
   await rm(texDir, {recursive: true, force: true});
@@ -185,13 +186,19 @@ async function packMesh(mesh, binPath) {
       idx: push(wide ? Uint32Array.from(tris) : Uint16Array.from(tris)), count: tris.length, wide
     });
   }
+  // the warm LED look also bakes the bounce light (showcase_gi.mjs), appended after the buckets
+  let gi = null;
+  if (withGI) {
+    const g = bakeGI(mesh, {rays: 96});
+    if (g) { gi = {off: push(g.bytes), n: g.n, o: g.o, s: g.s, scale: g.scale}; console.log(`bounce light: ${g.stats.probes} probes, ${g.stats.tris} triangles, ${(g.stats.totalMs / 1000).toFixed(0)} s`); }
+  }
   const bin = Buffer.concat(parts.map((u) => Buffer.from(u.buffer, u.byteOffset, u.byteLength)));
   await writeFile(binPath, bin);
   console.log(`wrote ${binPath} — ${buckets.length} buckets, ${(bin.length / 1048576).toFixed(1)} MB, step ${step} mm`);
   // origin is in viewer axes (x, z, -y), millimetres; the viewer re-centres it.
   // hinges: [x, y (m, model plan), sign (+1 = counter-clockwise seen from above), angle (rad)]
   console.log(`looks: ${looks.length}, textures copied: ${[...texIndex.values()].filter(Boolean).length}`);
-  return {origin, step, bytes: bin.length, buckets, doors: (mesh.doors || []).map((d) => d.hinges), looks,
+  return {origin, step, bytes: bin.length, buckets, doors: (mesh.doors || []).map((d) => d.hinges), looks, ...(gi ? {gi} : {}),
     ...(mesh.fixtureCategories ? {fixtureCategories: true} : {}),
     ...(mesh.furnitureCategories ? {furnitureCategories: true} : {})};
 }
