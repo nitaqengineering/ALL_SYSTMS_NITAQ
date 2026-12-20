@@ -6252,20 +6252,17 @@
     if (!revitSpotMats) {
       var cm = { clippingPlanes: [cutPlane] };
       revitSpotMats = {
-        trim: new THREE.MeshStandardMaterial(Object.assign({ color: 0xF2F0EC, roughness: 0.38, metalness: 0.05, envMapIntensity: 0.6, side: THREE.DoubleSide }, cm)),
-        baffle: new THREE.MeshStandardMaterial(Object.assign({ color: 0xD8CDBB, roughness: 0.3, metalness: 0.55, envMapIntensity: 0.9, emissive: 0x7A5C34, side: THREE.DoubleSide }, cm)),
-        plate: new THREE.MeshStandardMaterial(Object.assign({ color: 0xF2F0EC, roughness: 0.38, metalness: 0.05, envMapIntensity: 0.6 }, cm)),
+        trim: new THREE.MeshStandardMaterial(Object.assign({ color: 0xF6F4F0, emissive: 0xFFFFFF, emissiveIntensity: 0.36, roughness: 0.55, metalness: 0, envMapIntensity: 0.35, side: THREE.DoubleSide }, cm)), // glows like the ceiling round it (2729), or the white trim reads grey
+        baffle: new THREE.MeshStandardMaterial(Object.assign({ color: 0x1A1918, roughness: 0.5, metalness: 0.25, envMapIntensity: 0.6, emissive: 0x000000, side: THREE.DoubleSide }, cm)), // matte black anti-glare cone: no gold ring round the lens (user, 2026-12-20)
+        plate: new THREE.MeshStandardMaterial(Object.assign({ color: 0xF6F4F0, emissive: 0xFFFFFF, emissiveIntensity: 0.36, roughness: 0.55, metalness: 0, envMapIntensity: 0.35 }, cm)),
         glow: new THREE.MeshBasicMaterial({ map: downlightGlow(), color: 0xFFC98A, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false,
           clippingPlanes: [cutPlane], polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 })
       };
       revitSpotMats.big = revitSpotMats.small = new THREE.MeshStandardMaterial(Object.assign({ color: 0xFFF8EE, emissive: 0xFFE7C8, roughness: 0.2, side: THREE.DoubleSide }, cm)); // the lens
-      /* the warm LED look (the owner's AI renders, 2026-12-20): a black baffle round a bright lens, the
+      /* as a real architectural downlight (the owner's AI renders, then every villa, 2026-12-20): a black baffle round a bright lens, the
          contrast of a real architectural downlight; a round fixture of 30 cm and more is one lit diffuser
          in a slim white rim, not a small lamp in a wide ring */
-      if (COVE_LED) {
-        revitSpotMats.baffle.color.set(0x161412); revitSpotMats.baffle.emissive.set(0x000000); revitSpotMats.baffle.metalness = 0.25; revitSpotMats.baffle.roughness = 0.5;
-        revitSpotMats.panel = new THREE.MeshStandardMaterial(Object.assign({ color: 0xFFFAF2, emissive: 0xFFEAD0, roughness: 0.6, side: THREE.DoubleSide }, cm));
-      }
+      revitSpotMats.panel = new THREE.MeshStandardMaterial(Object.assign({ color: 0xFFFAF2, emissive: 0xFFEAD0, roughness: 0.6, side: THREE.DoubleSide }, cm)); // every villa since 2026-12-20
     }
     var V2 = THREE.Vector2;
     // profiles from the outer edge in (x: share of the radius, y: metres below the ceiling, negative)
@@ -6393,7 +6390,7 @@
     revitSpotGroup.visible = sc.id === 'revit' && revitSpotList.length > 0; // Revit's downlights, round and lit
     if (trimParts.gap) { var fin = SCHEMES.filter(function (x) { return x.id === S.finish; })[0] || SCHEMES[0]; trimParts.gap.visible = (fin.id === 'warm' || fin.id === 'calm') && sc.id !== 'revit'; } // the shadow gap is ours, not Revit's
     revitSpotElems.forEach(function (g) { g.visible = !revitSpotGroup.visible; });
-    if (revitSpotMats) { revitSpotMats.big.emissiveIntensity = revitSpotMats.small.emissiveIntensity = COVE_LED ? (S.night ? 2.2 : 1.3) : S.night ? 1.6 : 0.9; if (revitSpotMats.panel) revitSpotMats.panel.emissiveIntensity = S.night ? 1.5 : 0.95; revitSpotMats.glow.opacity = S.night ? 0.5 : 0.14; revitSpotMats.baffle.emissiveIntensity = S.night ? 0.9 : 0.3; }
+    if (revitSpotMats) { revitSpotMats.big.emissiveIntensity = revitSpotMats.small.emissiveIntensity = COVE_LED ? (S.night ? 2.2 : 1.3) : S.night ? 1.6 : 0.9; if (revitSpotMats.panel) revitSpotMats.panel.emissiveIntensity = S.night ? 1.5 : 0.95; revitSpotMats.glow.opacity = S.night ? 0.5 : 0.14; revitSpotMats.trim.emissiveIntensity = revitSpotMats.plate.emissiveIntensity = S.night ? 0.05 : 0.36; }
     dirtyShadow();
     ledMat.emissiveIntensity = S.night ? 1.25 : 0.5;
     spotLens.emissiveIntensity = S.night ? 0.85 : 0.08;
