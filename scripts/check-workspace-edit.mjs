@@ -12,6 +12,10 @@ assert.equal(project.documents,undefined);assert.equal(project.requests,undefine
 ctx.projects.push(project);
 for(const handler of listeners.change)handler({target:{dataset:{gridProject:'synthetic',gridField:'email'},value:'injected'}});
 assert.equal(project.info.email,'old');
+ctx.projectUsers=()=>[{name:'Editor',permissions:{editDocuments:true, editProject:false}}];
+assert.equal(vm.runInContext("canEditDocuments()",ctx),true);
+assert.equal(vm.runInContext("canEditProjectData(project.id)",ctx),false);
+assert.match(vm.runInContext("docButton('Delete','document-remove',project,'custom')",ctx),/disabled/);
 ctx.projectUsers=()=>[{name:'Editor',permissions:{editProject:true}}];
 assert.doesNotMatch(vm.runInContext("docButton('Edit','document-edit',project,'identity')",ctx),/disabled/);
 assert.match(vm.runInContext("docButton('Delete','document-remove',project,'custom')",ctx),/disabled/);

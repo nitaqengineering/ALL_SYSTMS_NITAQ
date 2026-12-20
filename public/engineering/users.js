@@ -36,7 +36,7 @@ function syncUserChoices(selectedEngineer) {
 
 function userPermissionControls(user, prefix) {
   const savedPermissions = user.permissions ?? db.permissions?.[user.name];
-  const permissions = savedPermissions == null ? {edit:true, assign:false, editAll:false} : {edit:savedPermissions.edit === true, assign:savedPermissions.assign === true, editAll:savedPermissions.editAll === true,editProject:savedPermissions.editProject === true};
+  const permissions = savedPermissions == null ? {edit:true, assign:false, editAll:false} : {edit:savedPermissions.edit === true, assign:savedPermissions.assign === true, editAll:savedPermissions.editAll === true,editProject:savedPermissions.editProject === true,editDocuments:savedPermissions.editDocuments === true};
   const manager = ['مدير','مالك'].includes(user.role);
   const preset = permissionPresets.findIndex(value => value.edit === permissions.edit && value.assign === permissions.assign && (value.editAll || false) === permissions.editAll);
   return '<label for="' + prefix + '-preset">نموذج الصلاحيات</label>' +
@@ -45,7 +45,8 @@ function userPermissionControls(user, prefix) {
     '<div class="user-permissions"><label><input id="' + prefix + '-edit" type="checkbox" data-user-permission="' + prefix + '" ' + (permissions.edit || permissions.editAll || manager ? 'checked ' : '') + (manager ? 'disabled' : '') + '> تعديل البنود المسندة إليه</label>' +
     '<label><input id="' + prefix + '-assign" type="checkbox" data-user-permission="' + prefix + '" ' + (permissions.assign || manager ? 'checked ' : '') + (manager ? 'disabled' : '') + '> إسناد أي بند وتغيير المسؤول</label>' +
     '<label><input id="' + prefix + '-editall" type="checkbox" data-user-permission="' + prefix + '" ' + (permissions.editAll || manager ? 'checked ' : '') + (manager ? 'disabled' : '') + '> تعديل حالات كل البنود (مش بس المسندة له)</label>' +
-    '<label><input id="' + prefix + '-editproject" type="checkbox" data-user-project-permission="' + prefix + '" ' + (permissions.editProject || manager ? 'checked ' : '') + (manager ? 'disabled' : '') + '> تعديل بيانات المشروع والمستندات والطلبات (دون حذف المستندات)</label></div>';
+    '<label><input id="' + prefix + '-editproject" type="checkbox" data-user-project-permission="' + prefix + '" ' + (permissions.editProject || manager ? 'checked ' : '') + (manager ? 'disabled' : '') + '> تعديل بيانات المشروع والمستندات والطلبات (دون حذف المستندات)</label>' +
+    '<label><input id="' + prefix + '-editdocuments" type="checkbox" ' + (permissions.editDocuments || manager ? 'checked ' : '') + (manager ? 'disabled' : '') + '> تعديل المستندات والطلبات فقط (دون حذف)</label></div>';
 }
 
 function renderUsers() {
@@ -91,7 +92,7 @@ function saveUserProfile(id, values) {
   const updated = {
     id: current?.id || 'user-' + crypto.randomUUID(), name, email, role: values.role,
     active: current?.active !== false,
-    permissions: {edit: values.edit === true, assign: values.assign === true, editAll: values.editAll === true, editProject: values.editProject === true}
+    permissions: {edit: values.edit === true, assign: values.assign === true, editAll: values.editAll === true, editProject: values.editProject === true, editDocuments: values.editDocuments === true}
   };
   let selectedEngineer = $('#engineer').value;
   if (current && current.name !== name) {
@@ -159,7 +160,8 @@ function initUsers() {
         role: $('#' + prefix + '-role').value, edit: $('#' + prefix + '-edit').checked,
         assign: $('#' + prefix + '-assign').checked,
         editAll: $('#' + prefix + '-editall').checked,
-        editProject: $('#' + prefix + '-editproject').checked
+        editProject: $('#' + prefix + '-editproject').checked,
+        editDocuments: $('#' + prefix + '-editdocuments').checked
       });
     } catch (error) { $('#' + prefix + '-error').textContent = error.message; }
   });
@@ -181,7 +183,7 @@ function initUsers() {
       editall.checked = values.editAll === true;
     }
     if (editall.checked) edit.checked = true;
-    edit.disabled = assign.disabled = editall.disabled = editproject.disabled = preset.disabled = manager;
+    edit.disabled = assign.disabled = editall.disabled = editproject.disabled = $('#' + prefix + '-editdocuments').disabled = preset.disabled = manager;
     if (manager) edit.checked = assign.checked = editall.checked = editproject.checked = true;
     preset.value = String(permissionPresets.findIndex(value => value.edit === edit.checked && value.assign === assign.checked && (value.editAll || false) === editall.checked));
   });

@@ -624,5 +624,6 @@ engineerPermissions=function(name){
   return {edit:sharedWorkspacePermissions?.permissions?.edit===true,
     assign:sharedWorkspacePermissions?.permissions?.assign===true,
     editAll:sharedWorkspacePermissions?.permissions?.editAll===true,
+    editDocuments:sharedWorkspacePermissions?.permissions?.editDocuments===true,
     editProject:sharedWorkspacePermissions?.permissions?.editProject===true};
 };

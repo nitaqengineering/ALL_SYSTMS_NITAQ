@@ -3,7 +3,7 @@ function engineerPermissions(name) {
   if(account?.active===false)return {edit:false,assign:false};
   if(['مدير','مالك'].includes(account?.role))return {edit:true,assign:true,editAll:true,editProject:true};
   const saved=account?.permissions ?? db.permissions?.[name];
-  return saved==null ? {edit:true,assign:false,editAll:false} : {edit:saved.edit===true,assign:saved.assign===true,editAll:saved.editAll===true,editProject:saved.editProject===true};
+  return saved==null ? {edit:true,assign:false,editAll:false} : {edit:saved.edit===true,assign:saved.assign===true,editAll:saved.editAll===true,editProject:saved.editProject===true,editDocuments:saved.editDocuments===true};
 }
 
 function canEditProjectData(projectId) {
@@ -15,7 +15,9 @@ function canEditStage(stage) {
 }
 
 function canEditDocuments() {
-  return managerPreview() || engineerPermissions(previewUser).editProject === true;
+  if(managerPreview())return true;
+  const permissions=engineerPermissions(previewUser);
+  return permissions.editProject===true || permissions.editDocuments===true;
 }
 
 function requireDocumentEdit() {
