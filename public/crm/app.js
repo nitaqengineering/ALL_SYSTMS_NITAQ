@@ -246,6 +246,9 @@ const PERMS = [{
   id: 'clients',
   l: 'يفتح شاشة «العملاء» وسجل المطورين والبروكر'
 }, {
+  id: 'partnerEdit',
+  l: 'إضافة وتعديل المطورين والبروكر ضمن نطاق الصلاحيات'
+}, {
   id: 'partnerView',
   l: 'عرض سجل المطورين والبروكر واختيار جهة الإحالة'
 }];
@@ -260,7 +263,8 @@ const BASE_PERMS = {
   lookups: false,
   data: false,
   clients: false,
-  partnerView: false
+  partnerView: false,
+  partnerEdit: false
 };
 const can = (u, p) => !!u && (u.role === 'owner' || !!(u.perms || {})[p]);
 /* سجلاتي = أنا المسؤول أو أنا المهندس */
@@ -5696,6 +5700,7 @@ function ReferralDetails({
     role: "status"
   }, term ? 'لا توجد نتائج مطابقة' : 'لا توجد سجلات متاحة')), /*#__PURE__*/React.createElement("small", null, "\u0643\u0644 \u0627\u0633\u0643\u062A\u0634 \u0641\u064A \u0635\u0641 \u0645\u0633\u062A\u0642\u0644. \u0627\u0644\u0639\u062F\u062F \u0628\u0627\u0644\u0623\u0639\u0644\u0649 \u064A\u062D\u0633\u0628 ", projects ? 'أرقام المشاريع' : 'العملاء', " \u062F\u0648\u0646 \u062A\u0643\u0631\u0627\u0631."));
 }
+const canWritePartners = me => can(me, 'clients') || can(me, 'partnerEdit');
 function PartnerDirectory({
   sb,
   db,
@@ -5799,7 +5804,7 @@ function PartnerDirectory({
     className: "btn ghost",
     disabled: busy,
     onClick: () => sync()
-  }, "\u062A\u062D\u062F\u064A\u062B \u0627\u0644\u0633\u062C\u0644"), can(me, 'clients') && /*#__PURE__*/React.createElement("button", {
+  }, "\u062A\u062D\u062F\u064A\u062B \u0627\u0644\u0633\u062C\u0644"), canWritePartners(me) && /*#__PURE__*/React.createElement("button", {
     className: "btn gold",
     disabled: busy,
     onClick: () => open({
@@ -5830,14 +5835,14 @@ function PartnerDirectory({
     href: 'tel:' + x.phone
   }, x.phone)), /*#__PURE__*/React.createElement("td", {
     dir: "ltr"
-  }, x.email || '—'), /*#__PURE__*/React.createElement("td", null, x.area || '—'), /*#__PURE__*/React.createElement("td", null, x.notes || '—'), /*#__PURE__*/React.createElement("td", null, can(me, 'clients') && x.editable ? /*#__PURE__*/React.createElement("button", {
+  }, x.email || '—'), /*#__PURE__*/React.createElement("td", null, x.area || '—'), /*#__PURE__*/React.createElement("td", null, x.notes || '—'), /*#__PURE__*/React.createElement("td", null, canWritePartners(me) && x.editable ? /*#__PURE__*/React.createElement("button", {
     className: "btn ghost sm",
     onClick: () => open({
       ...x
     })
   }, "\u062A\u0639\u062F\u064A\u0644") : 'عرض فقط'))))), !visible.length && !error && /*#__PURE__*/React.createElement("p", {
     role: "status"
-  }, busy ? 'جارٍ تحميل الجهات…' : rows.length ? 'لا توجد نتائج مطابقة' : can(me, 'clients') ? 'سجّل أول مطوّر أو بروكر من «إضافة جهة».' : 'لا توجد جهات متاحة حالياً')), details && /*#__PURE__*/React.createElement(ReferralDetails, _extends({}, details, {
+  }, busy ? 'جارٍ تحميل الجهات…' : rows.length ? 'لا توجد نتائج مطابقة' : canWritePartners(me) ? 'سجّل أول مطوّر أو بروكر من «إضافة جهة».' : 'لا توجد جهات متاحة حالياً')), details && /*#__PURE__*/React.createElement(ReferralDetails, _extends({}, details, {
     group: totals.get(details.partner.id),
     close: () => showDetails(null)
   })), draft && /*#__PURE__*/React.createElement("dialog", {
@@ -8256,7 +8261,7 @@ function App() {
   const myLeads = useMemo(() => me ? db.leads.filter(l => isMine(me, l)) : [], [db.leads, me]);
   const [refList, setRefList] = useState(null),
     [refTick, retryRefs] = useState(0);
-  const refScope = inCloud && (can(me, 'clients') || can(me, 'partnerView')) ? me.id : null;
+  const refScope = inCloud && (canWritePartners(me) || can(me, 'partnerView')) ? me.id : null;
   const needRefs = !!drawer || view === 'records' || view === 'archive';
   useEffect(() => {
     if (!refScope || !needRefs) {
@@ -8847,7 +8852,7 @@ function App() {
     text: "\u062C\u0627\u0631\u064A \u062A\u062C\u0647\u064A\u0632 \u062D\u0633\u0627\u0628\u0643\u2026",
     hint: "\u0644\u0648 \u0627\u0644\u0634\u0627\u0634\u0629 \u062F\u064A \u0641\u0636\u0644\u062A \u0632\u064A \u0645\u0627 \u0647\u064A\u060C \u0627\u0637\u0644\u0628 \u0645\u0646 \u0627\u0644\u0645\u0627\u0644\u0643 \u064A\u0639\u0645\u0644 \u0644\u0643 \u062F\u0639\u0648\u0629 \u0628\u0646\u0641\u0633 \u0627\u0644\u0625\u064A\u0645\u064A\u0644 \u0645\u0646 \u0634\u0627\u0634\u0629 (\u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645\u0648\u0646)."
   });
-  const allow = n => n.id === 'partners' ? inCloud && (can(me, 'clients') || can(me, 'partnerView')) : n.owner ? me.role === 'owner' : n.cloud ? inCloud : n.p ? can(me, n.p) : true;
+  const allow = n => n.id === 'partners' ? inCloud && (canWritePartners(me) || can(me, 'partnerView')) : n.owner ? me.role === 'owner' : n.cloud ? inCloud : n.p ? can(me, n.p) : true;
   const nav = NAV.filter(n => n.g || allow(n));
   if (!nav.some(n => n.id === view)) {
     if (view !== 'today') setTimeout(() => setView('today'), 0);
@@ -8867,7 +8872,7 @@ function App() {
     className: "vchip",
     dir: "ltr",
     title: t2
-  }, "CRM 20.12 R10")), /*#__PURE__*/React.createElement("span", {
+  }, "CRM 20.12 R11")), /*#__PURE__*/React.createElement("span", {
     className: "grow"
   }), inCloud && /*#__PURE__*/React.createElement("span", {
     className: "svchip",
@@ -9010,7 +9015,7 @@ function App() {
     setRecF: setArchF,
     archived: true,
     done: done
-  }), view === 'partners' && inCloud && (can(me, 'clients') || can(me, 'partnerView')) && /*#__PURE__*/React.createElement(PartnerDirectory, {
+  }), view === 'partners' && inCloud && (canWritePartners(me) || can(me, 'partnerView')) && /*#__PURE__*/React.createElement(PartnerDirectory, {
     db: db,
     me: me,
     key: me.id,

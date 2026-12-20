@@ -86,6 +86,7 @@ function ReferralDetails({partner,group,mode,close}){
   <small>كل اسكتش في صف مستقل. العدد بالأعلى يحسب {projects?'أرقام المشاريع':'العملاء'} دون تكرار.</small>
  </dialog>
 }
+const canWritePartners=me=>can(me,'clients')||can(me,'partnerEdit');
 function PartnerDirectory({sb,db,me}){
  const [details,showDetails]=useState(null);
  const countCell=(partner,mode)=>{
@@ -129,12 +130,12 @@ function PartnerDirectory({sb,db,me}){
     <select className="in" aria-label="نوع الجهة" value={filter} onChange={e=>choose(e.target.value)}><option value="">كل الجهات</option><option value="مطور">المطورون</option><option value="بروكر">البروكر</option></select>
     <b>{visible.length} جهة</b>
     <button className="btn ghost" disabled={busy} onClick={()=>sync()}>تحديث السجل</button>
-    {can(me,'clients')&&<button className="btn gold" disabled={busy} onClick={()=>open({kind:filter||'مطور',name:'',company:'',phone:'',email:'',area:'',notes:''})}>+ إضافة جهة</button>}
+    {canWritePartners(me)&&<button className="btn gold" disabled={busy} onClick={()=>open({kind:filter||'مطور',name:'',company:'',phone:'',email:'',area:'',notes:''})}>+ إضافة جهة</button>}
    </div>
    {notice&&<p role="status">{notice}</p>}{!draft&&error&&<p role="alert">{error}</p>}
    <p className="hint">كل عميل مرتبط يُحسب مرة واحدة، وكل رقم مشروع مرة واحدة، بما في ذلك الأرشيف ضمن صلاحياتك.</p><div className="partnerGrid"><table><thead><tr>{['الاسم','النوع','العملاء','المشاريع','الشركة','الهاتف','البريد الإلكتروني','المنطقة','ملاحظات','الإجراء'].map(t=><th key={t}>{t}</th>)}</tr></thead>
-   <tbody>{visible.map(x=><tr key={x.id}><td><b>{x.name}</b></td><td><span className="svchip">{x.kind}</span></td>{countCell(x,'clients')}{countCell(x,'projects')}<td>{x.company||'—'}</td><td><a dir="ltr" href={'tel:'+x.phone}>{x.phone}</a></td><td dir="ltr">{x.email||'—'}</td><td>{x.area||'—'}</td><td>{x.notes||'—'}</td><td>{can(me,'clients')&&x.editable?<button className="btn ghost sm" onClick={()=>open({...x})}>تعديل</button>:'عرض فقط'}</td></tr>)}</tbody></table>
-   {!visible.length&&!error&&<p role="status">{busy?'جارٍ تحميل الجهات…':rows.length?'لا توجد نتائج مطابقة':can(me,'clients')?'سجّل أول مطوّر أو بروكر من «إضافة جهة».':'لا توجد جهات متاحة حالياً'}</p>}</div>
+   <tbody>{visible.map(x=><tr key={x.id}><td><b>{x.name}</b></td><td><span className="svchip">{x.kind}</span></td>{countCell(x,'clients')}{countCell(x,'projects')}<td>{x.company||'—'}</td><td><a dir="ltr" href={'tel:'+x.phone}>{x.phone}</a></td><td dir="ltr">{x.email||'—'}</td><td>{x.area||'—'}</td><td>{x.notes||'—'}</td><td>{canWritePartners(me)&&x.editable?<button className="btn ghost sm" onClick={()=>open({...x})}>تعديل</button>:'عرض فقط'}</td></tr>)}</tbody></table>
+   {!visible.length&&!error&&<p role="status">{busy?'جارٍ تحميل الجهات…':rows.length?'لا توجد نتائج مطابقة':canWritePartners(me)?'سجّل أول مطوّر أو بروكر من «إضافة جهة».':'لا توجد جهات متاحة حالياً'}</p>}</div>
    {details&&<ReferralDetails {...details} group={totals.get(details.partner.id)} close={()=>showDetails(null)}/>}
    {draft&&<dialog ref={dialog} aria-label="بيانات الجهة" onCancel={e=>{e.preventDefault();if(!busy)open(null)}}>
     <form onSubmit={submit}><h3>{draft.id?'تعديل الجهة':'إضافة جهة'}</h3>
@@ -1209,7 +1210,7 @@ function App(){
   },[inCloud,me?.id,me?.role,drawer,cloud.session?.user?.id]);
   const myLeads=useMemo(()=>me?db.leads.filter(l=>isMine(me,l)):[],[db.leads,me]);
   const [refList,setRefList]=useState(null),[refTick,retryRefs]=useState(0);
-  const refScope=inCloud&&(can(me,'clients')||can(me,'partnerView'))?me.id:null;
+  const refScope=inCloud&&(canWritePartners(me)||can(me,'partnerView'))?me.id:null;
   const needRefs=!!drawer||view==='records'||view==='archive';
   useEffect(()=>{
     if(!refScope||!needRefs){setRefList(null);return}
@@ -1461,7 +1462,7 @@ function App(){
   if(inCloud&&!me) return <CloudSplash text="جاري تجهيز حسابك…"
     hint="لو الشاشة دي فضلت زي ما هي، اطلب من المالك يعمل لك دعوة بنفس الإيميل من شاشة (المستخدمون)."/>;
 
-  const allow=n=>n.id==='partners'?inCloud&&(can(me,'clients')||can(me,'partnerView')):n.owner?me.role==='owner':n.cloud?inCloud:(n.p?can(me,n.p):true);
+  const allow=n=>n.id==='partners'?inCloud&&(canWritePartners(me)||can(me,'partnerView')):n.owner?me.role==='owner':n.cloud?inCloud:(n.p?can(me,n.p):true);
   const nav=NAV.filter(n=>n.g||allow(n));
   if(!nav.some(n=>n.id===view)) { if(view!=='today') setTimeout(()=>setView('today'),0); }
 
@@ -1470,7 +1471,7 @@ function App(){
   return <>
     <div className="main" data-screen={view}>
       <header className="top">
-        <div className="crmTitle"><strong dir="ltr">NITAQ</strong><h2>{t1}</h2><span className="vchip" dir="ltr" title={t2}>CRM 20.12 R10</span></div>
+        <div className="crmTitle"><strong dir="ltr">NITAQ</strong><h2>{t1}</h2><span className="vchip" dir="ltr" title={t2}>CRM 20.12 R11</span></div>
         <span className="grow"/>
         {inCloud&&<span className="svchip" style={{background:'var(--green-soft,#eafbea)',color:'var(--green,#1a7f37)'}}
             title="الجهاز متصل بالسحابة — التعديلات بتوصل لباقي المستخدمين لحظياً">☁ سحابي</span>}
@@ -1508,7 +1509,7 @@ function App(){
       {view==='today'&&<Daily db={db} me={me} open={setDrawer} logCall={setCall} done={done} snooze={snooze} go={setView} onPrint={()=>setPDlg(true)} taskDone={taskDone}/>}
       {view==='records'&&<Records field={field} batch={batch} key={"live"+me.id} db={scoped} me={me} open={setDrawer} add={()=>setDrawer(blank())} logCall={setCall} patchLead={patchLead} patchClient={patchClient} cols={cols} setCols={setCols} onPrint={p=>setPRec(p)} toast={toast} recF={recF} setRecF={setRecF} done={done}/>}
       {view==='archive'&&<Records field={field} batch={batch} key={"archive"+me.id} db={scoped} me={me} open={setDrawer} add={()=>setDrawer(blank())} logCall={setCall} patchLead={patchLead} patchClient={patchClient} cols={cols} setCols={setCols} onPrint={p=>setPRec(p)} toast={toast} recF={archF} setRecF={setArchF} archived done={done}/>}
-      {view==='partners'&&inCloud&&(can(me,'clients')||can(me,'partnerView'))&&<PartnerDirectory db={db} me={me} key={me.id} sb={cloud.sb}/>}
+      {view==='partners'&&inCloud&&(canWritePartners(me)||can(me,'partnerView'))&&<PartnerDirectory db={db} me={me} key={me.id} sb={cloud.sb}/>}
       {view==='clients'&&<Clients db={scoped} open={setDrawer} addFor={c=>setDrawer(blank(c))} onPrint={p=>setPCli(p)}/>}
       {view==='tasks'&&<Tasks db={db} available={scoped.leads} me={me} addTask={addTask} patchTask={patchTask} delTask={delTask} taskDone={taskDone} taskReopen={taskReopen} toast={toast}/>}
       {view==='timer'&&inCloud&&<CrmTimerPanel timer={timer} me={me} db={db} toast={toast}/>}
