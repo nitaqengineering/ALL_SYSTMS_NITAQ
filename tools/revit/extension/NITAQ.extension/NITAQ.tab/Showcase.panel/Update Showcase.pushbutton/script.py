@@ -74,6 +74,18 @@ if not pick:
 curtains = 'nocurtains' if pick == CURT_OFF else 'curtains'
 with io.open(curt_file, 'w', encoding='utf-8') as f:
     f.write(u'nocurtains' if curtains == 'nocurtains' else u'curtains')
+# Hidden LED along the ceiling steps (a design choice, not in Revit). Last choice first.
+COVE_OFF, COVE_ON = u'من غير إضاءة مخفية', u'بإضاءة مخفية في حواف السقف'
+cove_file = os.path.join(work, 'coveled.txt')
+last_cove = io.open(cove_file, encoding='utf-8').read().strip() if os.path.isfile(cove_file) else ''
+pick = forms.CommandSwitchWindow.show(
+    [COVE_ON, COVE_OFF] if last_cove == 'coveled' else [COVE_OFF, COVE_ON],
+    message=u'نحط إضاءة مخفية (LED) في حواف السقف؟')
+if not pick:
+    script.exit()
+coveled = 'coveled' if pick == COVE_ON else 'nocoveled'
+with io.open(cove_file, 'w', encoding='utf-8') as f:
+    f.write(coveled)
 mesh_path = os.path.join(work, 'mesh.json')
 
 
@@ -106,8 +118,8 @@ try:
         bar.title = u'تحديث العرض: تجهيز العرض…'
         bar.update_progress(3, 4)
         config = os.path.join(work, slug + '.config.json')
-        code, o, e = run_node(u'showcase_build.mjs "{}" {} "{}" "{}" "{}" {} {} {}'.format(
-            export_path, slug, config if os.path.isfile(config) else '-', mesh_path, work, ceiling, brand, curtains))
+        code, o, e = run_node(u'showcase_build.mjs "{}" {} "{}" "{}" "{}" {} {} {} {}'.format(
+            export_path, slug, config if os.path.isfile(config) else '-', mesh_path, work, ceiling, brand, curtains, coveled))
         if code != 0:
             raise Exception(u'تجهيز العرض:\n' + o + e)
         # Check before upload: errors stop it, warnings are the engineer's call.

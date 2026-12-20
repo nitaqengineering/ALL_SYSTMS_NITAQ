@@ -189,6 +189,8 @@
   var shadowDirty = true;
   function dirtyShadow() { shadowDirty = true; }
   if (D.mesh) { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.82; }
+  // Hidden warm LED along every ceiling step: a design choice made at export (Revit button), not in the model; ?debug&coveled=1 to try it
+  var COVE_LED = D.coveLed === true || (perfEnabled && debugParams.get('coveled') === '1');
   // Section plane: everything above it is cut away, like a Revit plan cut / section box top.
   renderer.localClippingEnabled = true;
   var cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e6);
@@ -512,7 +514,8 @@
     return upRay.intersectObjects(roofList, false).length === 0;
   }
   var HEMI_SKY = new THREE.Color(0xD9E5F2);
-  var EX_IN = +(debugParams.get('ex') || 0.7);
+  // the warm look that goes with the hidden LED (the owner's AI renders, 2026-12-20): indoors brighter and creamier, whites never grey
+  var EX_IN = +(debugParams.get('ex') || (COVE_LED ? 0.8 : 0.7));
   // window light (owner, 2026-12-12: "natural light from the windows"): indoors the sun was 1.1, its patches
   // through the glass faint against the room light; at 3.2 they read as real sun on the floor and walls,
   // and the room probe carries their bounce into the room (?sunIn to tune)
@@ -812,12 +815,14 @@
   // Final grade, like a film grade: richer colour, shade a touch cool and light a touch warm
   // (split toning), a filmic contrast curve and a soft vignette.
   var GRADE = {
-    uniforms: { tDiffuse: { value: null }, vig: { value: +(debugParams.get('vig') || 0.48) }, sat: { value: +(debugParams.get('gS') || 1.16) }, con: { value: +(debugParams.get('gC') || 0.4) }, lift: { value: +(debugParams.get('gL') || 0.015) } }, // softer shade, the owner 2026-12-17 (was 0.6 / 0.035) // con was 0.42, lift new: deeper shade and real blacks, the milky haze gone (?gC ?gL ?gS ?vig to tune) // was 0.3: the frame's edges fall off like a real lens
+    uniforms: { tDiffuse: { value: null }, vig: { value: +(debugParams.get('vig') || 0.48) }, sat: { value: +(debugParams.get('gS') || 1.16) }, con: { value: +(debugParams.get('gC') || 0.4) }, lift: { value: +(debugParams.get('gL') || 0.015) }, warm: { value: COVE_LED ? 1 : 0 } }, // softer shade, the owner 2026-12-17 (was 0.6 / 0.035) // con was 0.42, lift new: deeper shade and real blacks, the milky haze gone (?gC ?gL ?gS ?vig to tune) // was 0.3: the frame's edges fall off like a real lens
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: ['uniform sampler2D tDiffuse; uniform float vig; uniform float sat; uniform float con; uniform float lift; varying vec2 vUv;',
+    fragmentShader: ['uniform sampler2D tDiffuse; uniform float vig; uniform float sat; uniform float con; uniform float lift; uniform float warm; varying vec2 vUv;',
       'void main() { vec4 c = texture2D(tDiffuse, vUv); vec3 x = c.rgb;',
       'float l = dot(x, vec3(0.2126, 0.7152, 0.0722)); x = mix(vec3(l), x, sat);',
       'x *= mix(vec3(0.965, 0.99, 1.04), vec3(1.045, 1.0, 0.94), smoothstep(0.08, 0.8, l));',
+      // warm: a 3000K white balance (cream whites, honey shade, no cool cast) and a gentle lift of the mid-tones
+      'x = mix(x, x * vec3(1.015, 1.0, 0.955) * (1.0 + 0.07 * (1.0 - l)), warm);',
       'x = clamp(x, 0.0, 1.0); x = max(x - lift, 0.0) / (1.0 - lift); x = mix(x, x * x * (3.0 - 2.0 * x), con); vec2 d = vUv - 0.5; x *= 1.0 - vig * dot(d, d) * 1.6;',
       'gl_FragColor = vec4(clamp(x, 0.0, 1.0), c.a); }'].join('\n')
   };
@@ -1184,7 +1189,7 @@
       renderer.setClearColor(background, alpha);
       if (photoComposer) sizeComposer(photoComposer, size.x, size.y, ratio);
       walkMarker.visible = marker;
-      if (!gl.isContextLost()) { if (useAO()) composer.render(); else renderer.render(scene, camera); }
+      if (!gl.isContextLost()) { updateFloorRefl(); if (useAO()) composer.render(); else renderer.render(scene, camera); }
       clock.getDelta(); // Export time must not lower walking quality or move the camera.
     }
   }
@@ -1970,7 +1975,7 @@
     out.ok = Object.keys(out).every(function (key) { return !out[key].bad || !out[key].bad.length; });
     return out;
   }
-  if (perfEnabled) window.__walk = { audit: audit, looks: function () { var out = {}; scene.traverse(function (o) { var b = o.isMesh && o.userData.bk; if (!b) return; var l = lookOf(b), k = b.grp + '|' + (l ? l.name + '|' + (l.cls || '') : '-') + '|' + b.color + '|' + (b.opacity < 1 ? 'glass' : ''); out[k] = (out[k] || 0) + (o.geometry.index ? o.geometry.index.count / 3 : 0); }); return out; }, planSkipped: function () { return planSkipped; }, idless: function () { return idlessLog; }, idlessMap: function (i) { var m = idlessLog[i].map; if (!m) return null; var rows = []; for (var j = 0; j < m.nv; j += 3) { var s = ""; for (var k = 0; k < m.nu; k += 3) { var h = m.H[k * m.nv + j]; s += h > 0.9 ? "#" : h > 0.6 ? "B" : h > 0.3 ? "s" : h > 0.02 ? "." : " "; } rows.push(s); } return rows.join("|"); }, rugs: function () { return rugLog; }, planTry: function (pid) { var e = planSkippedF.filter(function (x) { return x.pid === pid; })[0]; if (!e) return "none"; try { var p = planLiving(e.F); return p ? { s: p.s, c: p.c, Ls: p.Ls, dF: p.dF } : null; } catch (err) { return String(err) + " " + err.stack; } }, planSkippedF: function () { return planSkippedF.map(function (e) { return { pid: e.pid, R: e.F.R, blocked: e.F.blocked.filter(function (b) { return !b.keep; }), kept: e.F.blocked.filter(function (b) { return b.keep; }).length, sides: e.F.sides.map(function (sd) { return { a0: sd.a0, a1: sd.a1, k: sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join("") }; }) }; }); }, planGeo: function () { return { under: underCut.size, fixed: planCuts && planCuts.fixed.length, geo: planLooseGeo.map(function (e) { return [e.g.attributes.position.count, e.removed, e.g.index === e.cut, !!e.orig]; }) }; }, plan: function () { return planRooms.map(function (p) { return { name: p.name, level: p.level, R: p.F.R, O: [p.F.O.x + CX, -p.F.O.z + CY], A: [p.F.A.x, -p.F.A.z], y: p.F.y, sides: p.F.sides.map(function (sd) { return sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join(""); }), loose: p.loose, blocked: p.F.blocked, bed: p.plan.s != null ? { s: p.plan.s, c: p.plan.c, W: p.plan.W, stands: p.plan.stands } : null, hidden: p.hidden.length }; }); }, dining: function () { return diningDbg; }, chairs: function () { return chairLog.map(function (c) { var e = c.G.matrix.elements, p = new THREE.Vector3(c.u, 0, c.v).applyMatrix4(c.G.matrix), d = new THREE.Vector3(c.fu, 0, c.fv).transformDirection(c.G.matrix); return { elem: c.G.userData.elem, kind: c.G.userData.kind, x: +p.x.toFixed(2), z: +p.z.toFixed(2), fx: +d.x.toFixed(2), fz: +d.z.toFixed(2) }; }); }, W: W, mask: function (x, z, li) { var Z = zoneUniforms(), cv = Z.zoneMask.value.image, N = cv.height, px = Math.floor((x - Z.zoneB.value.x) / Z.zoneB.value.z * N + li * N), pz = Math.floor((z - Z.zoneB.value.y) / Z.zoneB.value.z * N); var d = cv.getContext('2d').getImageData(px, pz, 1, 1).data; return [d[0], d[1], d[2]]; }, wash: function () { return washSpots; }, vanities: function () { return vanityLog; }, sanitary: function () { return sanitaryLog; }, sanitarySkip: function () { return sanitarySkip; }, kitchenFromLabel: function () { return kitchenFromLabel; }, kitchenSkipped: function () { return kitchenSkipped; }, kitchenFromEmpty: function () { return kitchenFromEmpty; }, aoPass: function () { return aoHalf; }, arrival: function () { var a = arrival(); return { dbg: arrDbg, p: [a.p.x, a.p.z], look: [a.look.x, a.look.z], gates: exteriorGates.map(function (g) { return { axis: g.side.axis, at: g.side.at, sign: g.side.sign, center: g.center, w: g.max - g.min }; }) }; }, contactMoved: function () { return contactMoved; }, washers: function () { return washCount; }, curtains: function () { return curtainLog; }, curtainProbe: function (px, py, lvl, ax, az) { return curtainProbe && curtainProbe(px, py, lvl, ax, az); }, roomInfo: function (px, py, lvl) { var L = D.levels.filter(function (l) { return l.id === lvl; })[0], rm = allRooms(L).filter(function (r) { return inPoly(px, py, r.poly); })[0], best = null, bd = 1e9; (L.notes || []).forEach(function (n) { var d = (n.x - px) * (n.x - px) + (n.y - py) * (n.y - py); if (d < bd) { bd = d; best = n; } }); return { room: rm ? rm.type + '/' + rm.name : null, label: best ? best.name + '/' + (best.nameAr || '') + ' @' + Math.sqrt(bd).toFixed(1) : null }; }, me: function (yaw) { if (yaw != null) { W.yaw = W.vy = yaw; } return { x: W.pos.x, z: W.pos.z, y: W.floor, yaw: W.yaw, eye: W.eye.y }; }, probeAt: function (eye, at, nx, ny) { camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); hit.setFromCamera(new THREE.Vector2(nx, ny), camera); hit.near = 0; hit.far = 80; var h = hit.intersectObjects(scene.children, true).filter(function (x) { return x.object.isMesh && x.object.visible; })[0]; if (!h) return null; var b = h.object.userData.bk, lk = b && lookOf(b), o = h.object, g = ''; while (o) { for (var k in meshGroups) if (meshGroups[k] === o) g = k; o = o.parent; } return { grp: g, look: lk ? lk.name : null, li: b ? b.look : null, rev: b ? b.color : null, col: h.object.material.color ? '#' + h.object.material.color.getHexString() : null, kind: h.object.material.userData && h.object.material.userData.kind, n: [h.face.normal.x, h.face.normal.y, h.face.normal.z].map(function (v) { return +v.toFixed(2); }), y: +h.point.y.toFixed(2), d: +h.distance.toFixed(2) }; }, stepAt: function (x, z, d) { return stepAt(x, z, d); }, wideAt: function (x, z, h, d) { return wideAt(x, z, h, d); }, unpack: function (b) { return unpackModel(b); }, blockedAt: blockedAt, floorAt: floorAt, solids: function () { return solids; }, doors: function () { return leafPivots; }, place: function (x, z) { return placeWalker(x, z); }, scene: scene, groups: meshGroups, cx: CX, cy: CY, orbit: function (x, y, h, r, th, ph) { goal.t.copy(P(x, y, h)); goal.r = r; goal.th = th; goal.ph = ph; }, frame: function (eye, at) { if (S.walk !== lastWalkL && meshReady) { lastWalkL = S.walk; applyNight(); } if (sky) sky.visible = S.walk; mirrorGroup.visible = S.walk; renderer.setSize(1200, 800, false); camera.aspect = 1.5; applyLens(); sizeAO(); renderer.shadowMap.needsUpdate = true; camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); if (sky) skyFollow(); if (S.walk && MESH) dayLight(0, true); if (useAO()) composer.render(); else renderer.render(scene, camera); var url = renderer.domElement.toDataURL('image/jpeg', 0.85); resize(); return url; }, loadSeconds: function () { return loadSeconds; }, present: function () { return { view: viewState(), apply: applyView, tour: tourStops, notes: notes, measure: mPts }; }, stairZoneDbg: function () { return stairZones.map(function (z) { return z.dbg; }); }, stairZones: function () { return stairZones.map(function (z) { return [z.min.x, z.min.y, z.min.z, z.max.x, z.max.y, z.max.z].map(function (v) { return +v.toFixed(2); }); }); }, stairSwaps: function () { return stairSwaps.length; }, dressZones: function () { return dressZoneList && dressZoneList.map(function (l) { return l.map(function (z) { return { name: z.name, poly: z.poly }; }); }); }, wardrobes: function () { return raisedWardrobes.map(function (w) { return { room: w.room, level: w.level, from: w.from, to: w.to, area: w.area }; }); }, photos: function () { return photoLog; }, roomLight: function () { return { on: !!(roomPr && roomPr.on), shots: probeLog.shots, last: probeLog.last, face: roomPr && roomPr.face, k: PROBE_K }; }, mirrorFrames: function () { return mirrorFrames; }, revitSpots: function () { return { n: revitSpotList.length, elems: revitSpotElems.length, on: revitSpotGroup.visible, list: revitSpotList }; }, interior: function () { return { suspended: suspendedCeilings, spots: spots, cove: coveGroup.children.map(function (c) { return c.count; }), finish: finishMeshes.map(function (f) { return f.kind; }) }; } };
+  if (perfEnabled) window.__walk = { audit: audit, looks: function () { var out = {}; scene.traverse(function (o) { var b = o.isMesh && o.userData.bk; if (!b) return; var l = lookOf(b), k = b.grp + '|' + (l ? l.name + '|' + (l.cls || '') : '-') + '|' + b.color + '|' + (b.opacity < 1 ? 'glass' : ''); out[k] = (out[k] || 0) + (o.geometry.index ? o.geometry.index.count / 3 : 0); }); return out; }, planSkipped: function () { return planSkipped; }, idless: function () { return idlessLog; }, idlessMap: function (i) { var m = idlessLog[i].map; if (!m) return null; var rows = []; for (var j = 0; j < m.nv; j += 3) { var s = ""; for (var k = 0; k < m.nu; k += 3) { var h = m.H[k * m.nv + j]; s += h > 0.9 ? "#" : h > 0.6 ? "B" : h > 0.3 ? "s" : h > 0.02 ? "." : " "; } rows.push(s); } return rows.join("|"); }, rugs: function () { return rugLog; }, planTry: function (pid) { var e = planSkippedF.filter(function (x) { return x.pid === pid; })[0]; if (!e) return "none"; try { var p = planLiving(e.F); return p ? { s: p.s, c: p.c, Ls: p.Ls, dF: p.dF } : null; } catch (err) { return String(err) + " " + err.stack; } }, planSkippedF: function () { return planSkippedF.map(function (e) { return { pid: e.pid, R: e.F.R, blocked: e.F.blocked.filter(function (b) { return !b.keep; }), kept: e.F.blocked.filter(function (b) { return b.keep; }).length, sides: e.F.sides.map(function (sd) { return { a0: sd.a0, a1: sd.a1, k: sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join("") }; }) }; }); }, planGeo: function () { return { under: underCut.size, fixed: planCuts && planCuts.fixed.length, geo: planLooseGeo.map(function (e) { return [e.g.attributes.position.count, e.removed, e.g.index === e.cut, !!e.orig]; }) }; }, plan: function () { return planRooms.map(function (p) { return { name: p.name, level: p.level, R: p.F.R, O: [p.F.O.x + CX, -p.F.O.z + CY], A: [p.F.A.x, -p.F.A.z], y: p.F.y, sides: p.F.sides.map(function (sd) { return sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join(""); }), loose: p.loose, blocked: p.F.blocked, bed: p.plan.s != null ? { s: p.plan.s, c: p.plan.c, W: p.plan.W, stands: p.plan.stands } : null, hidden: p.hidden.length }; }); }, dining: function () { return diningDbg; }, chairs: function () { return chairLog.map(function (c) { var e = c.G.matrix.elements, p = new THREE.Vector3(c.u, 0, c.v).applyMatrix4(c.G.matrix), d = new THREE.Vector3(c.fu, 0, c.fv).transformDirection(c.G.matrix); return { elem: c.G.userData.elem, kind: c.G.userData.kind, x: +p.x.toFixed(2), z: +p.z.toFixed(2), fx: +d.x.toFixed(2), fz: +d.z.toFixed(2) }; }); }, W: W, mask: function (x, z, li) { var Z = zoneUniforms(), cv = Z.zoneMask.value.image, N = cv.height, px = Math.floor((x - Z.zoneB.value.x) / Z.zoneB.value.z * N + li * N), pz = Math.floor((z - Z.zoneB.value.y) / Z.zoneB.value.z * N); var d = cv.getContext('2d').getImageData(px, pz, 1, 1).data; return [d[0], d[1], d[2]]; }, wash: function () { return washSpots; }, vanities: function () { return vanityLog; }, sanitary: function () { return sanitaryLog; }, sanitarySkip: function () { return sanitarySkip; }, kitchenFromLabel: function () { return kitchenFromLabel; }, kitchenSkipped: function () { return kitchenSkipped; }, kitchenFromEmpty: function () { return kitchenFromEmpty; }, aoPass: function () { return aoHalf; }, arrival: function () { var a = arrival(); return { dbg: arrDbg, p: [a.p.x, a.p.z], look: [a.look.x, a.look.z], gates: exteriorGates.map(function (g) { return { axis: g.side.axis, at: g.side.at, sign: g.side.sign, center: g.center, w: g.max - g.min }; }) }; }, contactMoved: function () { return contactMoved; }, washers: function () { return washCount; }, curtains: function () { return curtainLog; }, curtainProbe: function (px, py, lvl, ax, az) { return curtainProbe && curtainProbe(px, py, lvl, ax, az); }, roomInfo: function (px, py, lvl) { var L = D.levels.filter(function (l) { return l.id === lvl; })[0], rm = allRooms(L).filter(function (r) { return inPoly(px, py, r.poly); })[0], best = null, bd = 1e9; (L.notes || []).forEach(function (n) { var d = (n.x - px) * (n.x - px) + (n.y - py) * (n.y - py); if (d < bd) { bd = d; best = n; } }); return { room: rm ? rm.type + '/' + rm.name : null, label: best ? best.name + '/' + (best.nameAr || '') + ' @' + Math.sqrt(bd).toFixed(1) : null }; }, me: function (yaw) { if (yaw != null) { W.yaw = W.vy = yaw; } return { x: W.pos.x, z: W.pos.z, y: W.floor, yaw: W.yaw, eye: W.eye.y }; }, probeAt: function (eye, at, nx, ny) { camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); hit.setFromCamera(new THREE.Vector2(nx, ny), camera); hit.near = 0; hit.far = 80; var h = hit.intersectObjects(scene.children, true).filter(function (x) { return x.object.isMesh && x.object.visible; })[0]; if (!h) return null; var b = h.object.userData.bk, lk = b && lookOf(b), o = h.object, g = ''; while (o) { for (var k in meshGroups) if (meshGroups[k] === o) g = k; o = o.parent; } return { grp: g, look: lk ? lk.name : null, li: b ? b.look : null, rev: b ? b.color : null, col: h.object.material.color ? '#' + h.object.material.color.getHexString() : null, kind: h.object.material.userData && h.object.material.userData.kind, n: [h.face.normal.x, h.face.normal.y, h.face.normal.z].map(function (v) { return +v.toFixed(2); }), y: +h.point.y.toFixed(2), d: +h.distance.toFixed(2) }; }, stepAt: function (x, z, d) { return stepAt(x, z, d); }, wideAt: function (x, z, h, d) { return wideAt(x, z, h, d); }, unpack: function (b) { return unpackModel(b); }, blockedAt: blockedAt, floorAt: floorAt, solids: function () { return solids; }, doors: function () { return leafPivots; }, place: function (x, z) { return placeWalker(x, z); }, scene: scene, groups: meshGroups, cx: CX, cy: CY, orbit: function (x, y, h, r, th, ph) { goal.t.copy(P(x, y, h)); goal.r = r; goal.th = th; goal.ph = ph; }, frame: function (eye, at) { if (S.walk !== lastWalkL && meshReady) { lastWalkL = S.walk; applyNight(); } if (sky) sky.visible = S.walk; mirrorGroup.visible = S.walk; renderer.setSize(1200, 800, false); camera.aspect = 1.5; applyLens(); sizeAO(); renderer.shadowMap.needsUpdate = true; camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); if (sky) skyFollow(); if (S.walk && MESH) dayLight(0, true); updateFloorRefl(); if (useAO()) composer.render(); else renderer.render(scene, camera); var url = renderer.domElement.toDataURL('image/jpeg', 0.85); resize(); return url; }, loadSeconds: function () { return loadSeconds; }, present: function () { return { view: viewState(), apply: applyView, tour: tourStops, notes: notes, measure: mPts }; }, stairZoneDbg: function () { return stairZones.map(function (z) { return z.dbg; }); }, stairZones: function () { return stairZones.map(function (z) { return [z.min.x, z.min.y, z.min.z, z.max.x, z.max.y, z.max.z].map(function (v) { return +v.toFixed(2); }); }); }, stairSwaps: function () { return stairSwaps.length; }, dressZones: function () { return dressZoneList && dressZoneList.map(function (l) { return l.map(function (z) { return { name: z.name, poly: z.poly }; }); }); }, wardrobes: function () { return raisedWardrobes.map(function (w) { return { room: w.room, level: w.level, from: w.from, to: w.to, area: w.area }; }); }, photos: function () { return photoLog; }, roomLight: function () { return { on: !!(roomPr && roomPr.on), shots: probeLog.shots, last: probeLog.last, face: roomPr && roomPr.face, k: PROBE_K }; }, mirrorFrames: function () { return mirrorFrames; }, revitSpots: function () { return { n: revitSpotList.length, elems: revitSpotElems.length, on: revitSpotGroup.visible, list: revitSpotList }; }, interior: function () { return { suspended: suspendedCeilings, spots: spots, cove: coveGroup.children.map(function (c) { return c.count; }), finish: finishMeshes.map(function (f) { return f.kind; }) }; }, floorRefl: function () { return { u: floorReflU, mesh: floorRefl, r: renderer }; } };
   // Keys by their place on the keyboard (e.code), so WASD works on an Arabic layout too.
   var KEYCODE = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd', KeyQ: 'q', KeyE: 'e', ArrowUp: 'arrowup', ArrowDown: 'arrowdown', ArrowLeft: 'arrowleft', ArrowRight: 'arrowright' };
   function keyOf(e) { return KEYCODE[e.code] || (e.key || '').toLowerCase(); }
@@ -2163,6 +2168,7 @@
     if (MESH) roomProbe(dt);
     if (perfEnabled) renderer.info.reset();
     if (perfEnabled && meshReady && !firstInteractiveMarked) perfMark('first-frame-start');
+    updateFloorRefl();
     if (useAO()) composer.render(); else renderer.render(scene, camera);
     $('labels').style.visibility = S.walk ? 'hidden' : '';
     if (!S.walk) placeLabels();
@@ -2216,7 +2222,7 @@
      the outline where the ceiling steps to another height (a dropped band, a bulkhead). An open edge with
      more underside at the same height just across it is a split of the triangulation, not an edge. */
   function ceilOutline(geos) {
-    var T = [], cell = 250, hash = new Map(), edges = new Map(), out = [], rise = geos.map(function () { return []; }), soft = geos.map(function () { return []; }), softUV = geos.map(function () { return []; });
+    var T = [], cell = 250, hash = new Map(), edges = new Map(), out = [], rise = geos.map(function () { return []; }), soft = geos.map(function () { return []; }), softUV = geos.map(function () { return []; }), cove = geos.map(function () { return []; }), coveUV = geos.map(function () { return []; });
     var k = MESH.step / 1000, ox = MESH.origin[0] / 1000, oy = MESH.origin[1] / 1000, oz = MESH.origin[2] / 1000, under = {};
     function roomsUnder(y) { // the rooms of the highest level with rooms below this ceiling (null: none known, keep the line)
       if (under[y] !== undefined) return under[y];
@@ -2283,10 +2289,17 @@
       if (step && yUp > t.y) { var W2 = 150, ys = yUp - 1, px = nx * W2, pz = nz * W2;
         soft[t.gi].push(ax, ys, az, bx, ys, bz, bx + px, ys, bz + pz, ax, ys, az, bx + px, ys, bz + pz, ax + px, ys, az + pz);
         softUV[t.gi].push(0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1); }
+      /* the hidden LED (chosen at export): it sits on top of the lower band, behind its edge, and washes the
+         higher ceiling from the step outwards, bright at the edge and gone 45 cm in (the AI renders the
+         owner liked, 2026-12-20); u runs along the edge so the light fades at both ends of a run */
+      if (COVE_LED && step && yUp > t.y) { var W3 = 450, yc = yUp - 1.5, qx = nx * W3, qz = nz * W3, u1 = L / 1000;
+        cove[t.gi].push(ax, yc, az, bx, yc, bz, bx + qx, yc, bz + qz, ax, yc, az, bx + qx, yc, bz + qz, ax + qx, yc, az + qz);
+        coveUV[t.gi].push(0, 0, u1, 0, u1, 1, 0, 0, u1, 1, 0, 1); }
     });
     if (!out.length) return null;
     var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
     g.userData.soft = soft.map(function (r, i) { if (!r.length) return null; var sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(r, 3)); sg.setAttribute('uv', new THREE.Float32BufferAttribute(softUV[i], 2)); return sg; });
+    g.userData.cove = cove.map(function (r, i) { if (!r.length) return null; var cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(r, 3)); cg.setAttribute('uv', new THREE.Float32BufferAttribute(coveUV[i], 2)); return cg; });
     g.userData.rise = rise.map(function (r) { if (!r.length) return null; var rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(r, 3)); rg.computeVertexNormals(); return rg; });
     return g;
   }
@@ -2629,6 +2642,22 @@
                 var smh = new THREE.Mesh(sg, sm); smh.userData.ceilSrc = src; smh.visible = src.visible; ceilAdds.push(smh); ceilQ[i].grp.add(smh);
               });
             }
+            if (ceg.userData.cove.some(Boolean)) {
+              /* the cove glow: warm 3000K, added on top of the ceiling (never darkens it), so the recess shade
+                 above is left out where the LED runs; a bright line at the edge, then a soft fall */
+              var cc = document.createElement('canvas'); cc.width = 4; cc.height = 128; var cx2 = cc.getContext('2d'), cgr = cx2.createLinearGradient(0, 0, 0, 128);
+              cgr.addColorStop(0, '#fff'); cgr.addColorStop(0.04, '#e8e8e8'); cgr.addColorStop(0.18, '#8a8a8a'); cgr.addColorStop(0.5, '#2c2c2c'); cgr.addColorStop(1, '#000');
+              cx2.fillStyle = cgr; cx2.fillRect(0, 0, 4, 128);
+              var ct = new THREE.CanvasTexture(cc); ct.flipY = false;
+              coveLedMat = new THREE.MeshBasicMaterial({ color: 0xffbf80, alphaMap: ct, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide,
+                blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, clippingPlanes: [cutPlane], toneMapped: false });
+              ceg.userData.cove.forEach(function (cg, i) {
+                var src = cg && srcOf(i); if (!src) { if (cg) cg.dispose(); return; }
+                var cm = new THREE.Mesh(cg, coveLedMat); cm.userData.ceilSrc = src; cm.userData.coveLed = true; cm.renderOrder = 2; cm.visible = src.visible && S.ceil === 'revit'; ceilAdds.push(cm); ceilQ[i].grp.add(cm);
+              });
+              ceilAdds.forEach(function (m) { if (m.material === sm) { m.userData.shade = true; if (S.ceil === 'revit') m.visible = false; } });
+              coveLedMat.opacity = S.night ? 1 : 0.6;
+            }
             ceg.userData.rise.forEach(function (rg, i) {
               if (!rg) return;
               var src = srcOf(i);
@@ -2970,6 +2999,8 @@
         mat.color.set(sc.tint || '#F4F2EE'); mat.map = texCache[key]; // real white stone is ~85-90% white: light and veins stay visible
       }
       mat.roughness = v ? ((sc.rough || {})[f.kind] || ROUGH[wall ? 'wall' : f.kind] || 0.85) : 0.85;
+      // with the warm LED look: a polished crema marble, the white stone warmed to cream with honey veins (the owner's AI renders, 2026-12-20)
+      if (COVE_LED && v && f.kind === 'floor' && sc.id === 'warm') { mat.color.set('#EBDDC6'); mat.roughness = 0.17; }
       mat.needsUpdate = true;
     });
     var fins = $('fins');
@@ -3492,11 +3523,13 @@
       sh.uniforms.floorMask = { value: Z.mask };
       sh.uniforms.floorBounds = { value: Z.bounds };
       sh.uniforms.floorPorcelain = { value: porcelainMap };
+      sh.uniforms.floorRefl = floorReflU.tex; sh.uniforms.floorReflM = floorReflU.M; sh.uniforms.floorReflH = floorReflU.h; sh.uniforms.floorReflK = floorReflU.k; sh.uniforms.floorReflTexel = floorReflU.texel;
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFloorWorld;')
         .replace('#include <project_vertex>', '#include <project_vertex>\nvFloorWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', [
         '#include <common>', 'varying vec3 vFloorWorld;', 'uniform sampler2D floorMask;',
-        'uniform vec4 floorBounds;', 'uniform sampler2D floorPorcelain;'
+        'uniform vec4 floorBounds;', 'uniform sampler2D floorPorcelain;',
+        'uniform sampler2D floorRefl; uniform mat4 floorReflM; uniform float floorReflH; uniform float floorReflK; uniform vec2 floorReflTexel;'
       ].join('\n')).replace('#include <map_fragment>', [
         'float wetFloor = 0.0;', 'float dryFloorRoughnessOffset = 0.0;',
         '#ifdef USE_MAP',
@@ -3511,12 +3544,59 @@
         // Sample both outside the conditional to keep mip selection valid at room edges.
         'vec4 porcelainColor = sRGBToLinear(texture2D(floorPorcelain, vUv * 2.0));',
         'dryFloorRoughnessOffset = (1.0 - marbleColor.g) * 0.08;',
-        'diffuseColor *= mix(marbleColor, porcelainColor, wetFloor);',
+        // the crema tint of the warm LED look is the marble's alone: the baths' porcelain keeps its own white
+        'diffuseColor *= mix(marbleColor, porcelainColor' + (COVE_LED ? ' * vec4(1.026, 1.072, 1.167, 1.0)' : '') + ', wetFloor);',
         '#endif'
       ].join('\n')).replace('#include <roughnessmap_fragment>',
-        '#include <roughnessmap_fragment>\nroughnessFactor = mix(clamp(roughnessFactor + dryFloorRoughnessOffset, 0.0, 1.0), ' + ROUGH.zoneFloor.toFixed(2) + ', wetFloor);');
+        '#include <roughnessmap_fragment>\nroughnessFactor = mix(clamp(roughnessFactor + dryFloorRoughnessOffset, 0.0, 1.0), ' + ROUGH.zoneFloor.toFixed(2) + ', wetFloor);')
+        // the polished marble's reflection (floorRefl below): the room mirrored in the floor the visitor stands on,
+        // a touch soft (honed by wear), faint looking down and strong towards the far end of the room, as real stone
+        .replace('#include <tonemapping_fragment>', [ // r128 writes gl_FragColor itself (no output_fragment chunk yet)
+          'if (floorReflK > 0.0) {',
+          '  float onPlane = (1.0 - smoothstep(0.01, 0.04, abs(vFloorWorld.y - floorReflH))) * (1.0 - wetFloor);',
+          '  if (onPlane > 0.0) {',
+          '    vec4 rp = floorReflM * vec4(vFloorWorld, 1.0); vec2 ruv = rp.xy / rp.w; vec2 o = floorReflTexel;',
+          '    vec3 rc = texture2D(floorRefl, ruv).rgb * 0.4 + (texture2D(floorRefl, ruv + vec2(o.x, 0.0)).rgb + texture2D(floorRefl, ruv - vec2(o.x, 0.0)).rgb',
+          '      + texture2D(floorRefl, ruv + vec2(0.0, o.y)).rgb + texture2D(floorRefl, ruv - vec2(0.0, o.y)).rgb) * 0.15;',
+          '    float fr = pow(1.0 - clamp(normalize(cameraPosition - vFloorWorld).y, 0.0, 1.0), 4.0);',
+          // Fresnel: what the stone reflects it no longer scatters, so a dark door reads dark in the floor and the floor is not washed out
+          '    gl_FragColor.rgb = mix(gl_FragColor.rgb, rc, clamp(floorReflK * onPlane * (0.1 + 0.5 * fr), 0.0, 1.0));',
+          '  }',
+          '}',
+          '#include <tonemapping_fragment>'].join('\n'));
     };
     mat.customProgramCacheKey = function () { return 'floor-room-mask'; };
+  }
+  /* Phase 2 of the warm LED look (the owner's AI renders, 2026-12-20): the polished floor reflects the
+     room, the lights, the windows and the cove line. One mirror render of the scene a frame, at half the
+     screen, so only while walking with realistic shadows on (high quality); the floor the visitor stands
+     on takes it, other levels and the baths' porcelain do not. */
+  var floorRefl = null, floorReflTick = 0, floorReflDone = -1;
+  var floorReflU = { tex: { value: null }, M: { value: new THREE.Matrix4() }, h: { value: -1e4 }, k: { value: 0 }, texel: { value: new THREE.Vector2(1 / 512, 1 / 512) } };
+  function updateFloorRefl() {
+    floorReflTick++;
+    var on = COVE_LED && !!THREE.Reflector && S.walk && S.ao && !!MESH && meshReady;
+    if (on && !floorRefl) {
+      var pr = renderer.getPixelRatio(), tw = Math.max(256, Math.round(stage.clientWidth * pr * 0.5)), th = Math.max(256, Math.round(stage.clientHeight * pr * 0.5));
+      floorRefl = new THREE.Reflector(new THREE.PlaneGeometry(1, 1), { clipBias: 0.002, textureWidth: tw, textureHeight: th, color: 0xffffff });
+      floorRefl.scale.set(2 * SIZE + 100, 2 * SIZE + 100, 1); floorRefl.rotation.x = -Math.PI / 2;
+      floorRefl.material.colorWrite = false; floorRefl.material.depthWrite = false; floorRefl.renderOrder = -1e4; floorRefl.frustumCulled = false; floorRefl.raycast = function () {}; // never a floor, a wall or a pick for the walker
+      floorReflU.texel.value.set(1 / tw, 1 / th);
+      var inv = new THREE.Matrix4(), ob = floorRefl.onBeforeRender;
+      floorRefl.onBeforeRender = function (r, sc2, cam) {
+        if (sc2.overrideMaterial || cam !== camera || floorReflDone === floorReflTick) return; // once a frame, the main view only
+        floorReflDone = floorReflTick;
+        var mv = mirrorGroup.visible; mirrorGroup.visible = false; floorReflU.tex.value = null; // never read the texture being drawn
+        ob.apply(this, arguments);
+        mirrorGroup.visible = mv; floorReflU.tex.value = floorRefl.getRenderTarget().texture;
+        floorReflU.M.value.copy(floorRefl.material.uniforms.textureMatrix.value).multiply(inv.copy(floorRefl.matrixWorld).invert());
+      };
+      scene.add(floorRefl);
+    }
+    if (!floorRefl) return;
+    floorRefl.visible = on;
+    if (on) { floorRefl.position.y = W.floor; floorRefl.updateMatrixWorld(); floorReflU.h.value = W.floor; }
+    floorReflU.k.value = on && floorReflU.tex.value ? 1 : 0;
   }
   function auditFloorZones() {
     var out = { levels: [], checked: 0, bad: [] };
@@ -6014,7 +6094,7 @@
      flat against a ceiling becomes a round downlight at the same place and size, 1.5 mm under the
      ceiling: white trim, a warm reflector and a lit lens, with a soft glow on the ceiling round it.
      A twin (one side about twice the other) becomes two spots along its long side. */
-  var revitSpotGroup = new THREE.Group(), revitSpotList = [], revitSpotElems = [], revitSpotBoxes = null, ceilLines = null, ceilAdds = [];
+  var revitSpotGroup = new THREE.Group(), revitSpotList = [], revitSpotElems = [], revitSpotBoxes = null, ceilLines = null, ceilAdds = [], coveLedMat = null;
   /* Revit cuts a hole in the ceiling for each fixture; its edges are steps for ceilOutline. The lines
      inside a fixture's footprint go (whichever of the two passes runs last does it). */
   function pruneSpotLines() {
@@ -6111,6 +6191,13 @@
           clippingPlanes: [cutPlane], polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 })
       };
       revitSpotMats.big = revitSpotMats.small = new THREE.MeshStandardMaterial(Object.assign({ color: 0xFFF8EE, emissive: 0xFFE7C8, roughness: 0.2, side: THREE.DoubleSide }, cm)); // the lens
+      /* the warm LED look (the owner's AI renders, 2026-12-20): a black baffle round a bright lens, the
+         contrast of a real architectural downlight; a round fixture of 30 cm and more is one lit diffuser
+         in a slim white rim, not a small lamp in a wide ring */
+      if (COVE_LED) {
+        revitSpotMats.baffle.color.set(0x161412); revitSpotMats.baffle.emissive.set(0x000000); revitSpotMats.baffle.metalness = 0.25; revitSpotMats.baffle.roughness = 0.5;
+        revitSpotMats.panel = new THREE.MeshStandardMaterial(Object.assign({ color: 0xFFFAF2, emissive: 0xFFEAD0, roughness: 0.6, side: THREE.DoubleSide }, cm));
+      }
     }
     var V2 = THREE.Vector2;
     // profiles from the outer edge in (x: share of the radius, y: metres below the ceiling, negative)
@@ -6118,9 +6205,13 @@
     var cone = new THREE.LatheGeometry([new V2(0.77, -0.016), new V2(0.72, -0.011), new V2(0.64, -0.006), new V2(0.56, -0.004)], 48);
     var lens = new THREE.CircleGeometry(0.56, 40).rotateX(Math.PI / 2).translate(0, -0.0042, 0);
     var mx = new THREE.Matrix4(), halo = new THREE.CircleGeometry(1, 48).rotateX(Math.PI / 2);
-    [[flange, revitSpotMats.trim], [cone, revitSpotMats.baffle], [lens, revitSpotMats.big]].forEach(function (part) {
-      var m = new THREE.InstancedMesh(part[0], part[1], revitSpotList.length);
-      revitSpotList.forEach(function (s, i) { m.setMatrixAt(i, mx.makeScale(s.r, 1, s.r).setPosition(s.p)); });
+    var isPanel = function (s) { return !!revitSpotMats.panel && s.r >= 0.15; }, lamps = revitSpotList.filter(function (s) { return !isPanel(s); }), panels = revitSpotList.filter(isPanel);
+    var pRim = new THREE.LatheGeometry([new V2(1.0, -0.0005), new V2(0.995, -0.005), new V2(0.98, -0.008), new V2(0.955, -0.008), new V2(0.945, -0.006)].reverse(), 64);
+    var pLens = new THREE.CircleGeometry(0.95, 64).rotateX(Math.PI / 2).translate(0, -0.006, 0);
+    [[flange, revitSpotMats.trim, lamps], [cone, revitSpotMats.baffle, lamps], [lens, revitSpotMats.big, lamps], [pRim, revitSpotMats.trim, panels], [pLens, revitSpotMats.panel, panels]].forEach(function (part) {
+      if (!part[2].length) { part[0].dispose(); return; }
+      var m = new THREE.InstancedMesh(part[0], part[1], part[2].length);
+      part[2].forEach(function (s, i) { m.setMatrixAt(i, mx.makeScale(s.r, 1, s.r).setPosition(s.p)); });
       m.castShadow = false; m.receiveShadow = true; revitSpotGroup.add(m);
     });
     if (revitSpotPlates.length) {
@@ -6174,9 +6265,10 @@
       var pm2 = new THREE.Mesh(pg, mat); pm2.receiveShadow = true; revitSpotGroup.add(pm2);
     });
     pruneSpotLines();
-    var g = new THREE.InstancedMesh(halo, revitSpotMats.glow, revitSpotList.length);
-    revitSpotList.forEach(function (s, i) { var k = Math.max(0.45, s.r * 5); mx.makeScale(k, 1, k).setPosition(s.p.x, s.p.y - 0.0005, s.p.z); g.setMatrixAt(i, mx); });
-    g.renderOrder = 4; g.frustumCulled = false; revitSpotGroup.add(g);
+    /* no glow disc on the ceiling round each fixture: a downlight's cone points down, so the ceiling
+       round it stays unlit (the owner, 2026-12-20: "why do circles show on the ceiling?"); the light
+       shows in the lens itself, on the floor and on the walls (the night spots below) */
+    halo.dispose();
   }
   // Night: the downlights nearest the visitor light the space (a few real lights, reused).
   var pool = [];
@@ -6227,11 +6319,13 @@
     coveGroup.visible = sc.id === 'cove';
     chandGroup.visible = !plain;
     suspendedCeilings.forEach(function (c) { c.mesh.visible = sc.id !== 'revit'; }); // the dropped ceilings of baths, kitchens, dressing rooms
-    ceilAdds.forEach(function (m) { m.visible = m.userData.ceilSrc.visible; }); // the step faces and recess shades go with their ceiling
+    // the step faces and recess shades go with their ceiling; the hidden LED is lit on the original ceiling only (ours has its own coves)
+    ceilAdds.forEach(function (m) { m.visible = m.userData.ceilSrc.visible && (m.userData.coveLed ? sc.id === 'revit' : !(m.userData.shade && sc.id === 'revit')); });
+    if (coveLedMat) coveLedMat.opacity = S.night ? 1 : 0.6;
     revitSpotGroup.visible = sc.id === 'revit' && revitSpotList.length > 0; // Revit's downlights, round and lit
     if (trimParts.gap) { var fin = SCHEMES.filter(function (x) { return x.id === S.finish; })[0] || SCHEMES[0]; trimParts.gap.visible = (fin.id === 'warm' || fin.id === 'calm') && sc.id !== 'revit'; } // the shadow gap is ours, not Revit's
     revitSpotElems.forEach(function (g) { g.visible = !revitSpotGroup.visible; });
-    if (revitSpotMats) { revitSpotMats.big.emissiveIntensity = revitSpotMats.small.emissiveIntensity = S.night ? 1.6 : 0.9; revitSpotMats.glow.opacity = S.night ? 0.5 : 0.14; revitSpotMats.baffle.emissiveIntensity = S.night ? 0.9 : 0.3; }
+    if (revitSpotMats) { revitSpotMats.big.emissiveIntensity = revitSpotMats.small.emissiveIntensity = COVE_LED ? (S.night ? 2.2 : 1.3) : S.night ? 1.6 : 0.9; if (revitSpotMats.panel) revitSpotMats.panel.emissiveIntensity = S.night ? 1.5 : 0.95; revitSpotMats.glow.opacity = S.night ? 0.5 : 0.14; revitSpotMats.baffle.emissiveIntensity = S.night ? 0.9 : 0.3; }
     dirtyShadow();
     ledMat.emissiveIntensity = S.night ? 1.25 : 0.5;
     spotLens.emissiveIntensity = S.night ? 0.85 : 0.08;
