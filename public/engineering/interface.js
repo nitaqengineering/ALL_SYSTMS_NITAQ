@@ -4,7 +4,38 @@ function scheduleSearchRender() {
   searchTimer=setTimeout(renderKeepingFocus,140);
 }
 
+// A change may fire before focus moves to the next cell. Keep the native
+// editor mounted across that event and asynchronous save acknowledgements.
+let gridRefreshPending=false, gridChanging=false;
+document.addEventListener('change',event=>{
+  if(!event.target.matches?.('#table input[data-grid-field]'))return;
+  gridChanging=true;
+  setTimeout(()=>{gridChanging=false;flushGridRefresh()},0);
+},true);
+function flushGridRefresh(){
+  if(!gridRefreshPending || document.activeElement?.matches?.('#table input[data-grid-field]:not([readonly])'))return;
+  gridRefreshPending=false;
+  renderKeepingFocus();
+}
+document.addEventListener('focusout',event=>{
+  if(event.target.matches?.('#table input[data-grid-field]'))setTimeout(flushGridRefresh,0);
+});
+document.addEventListener('click',event=>{
+  const field=event.target.closest?.('#table input[data-grid-field]');
+  if(!field)return;
+  if(field.readOnly){toast(field.title || 'هذا الحقل للقراءة فقط');return;}
+  if(document.activeElement!==field)field.focus();
+  if(field.type!=='date' && navigator.virtualKeyboard?.show){
+    try{navigator.virtualKeyboard.show()}catch{/* Native focus handles unsupported contexts. */}
+  }
+});
 function renderKeepingFocus() {
+  if(gridChanging || document.activeElement?.matches?.('#table input[data-grid-field]:not([readonly])')){
+    gridRefreshPending=true;
+    setTimeout(flushGridRefresh,0);
+    return;
+  }
+  gridRefreshPending=false;
   const table=$('#table');
   const focused=typeof document.activeElement==='object'?document.activeElement:null;
   const attributes=focused&&table.contains?.(focused)
