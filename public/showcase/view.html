@@ -221,6 +221,9 @@ aside{overflow:auto;border-inline-start:1px solid var(--line);padding:24px;displ
 @media(max-width:860px){.tour{bottom:76px}}
 /* presentation layer: floor bar on top, space cards at the bottom (?present=0 for the old screen) */
 .pbar,.pcards,.pfade{display:none}
+.roomnow{position:absolute;top:16px;left:50%;transform:translateX(-50%);z-index:4;padding:6px 16px;border-radius:999px;background:rgba(16,23,37,.78);color:#fff;font-size:13.5px;font-weight:600;letter-spacing:.2px;pointer-events:none;white-space:nowrap;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);box-shadow:0 4px 14px rgba(16,23,37,.22)}
+.roomnow[hidden]{display:none}
+.present .roomnow{top:82px}
 .present .pbar{display:flex;position:absolute;top:16px;left:50%;transform:translateX(-50%);z-index:5;align-items:center;gap:10px;max-width:calc(100% - 32px)}
 .pseg{display:flex;gap:2px;padding:4px;border-radius:999px;background:rgba(16,23,37,.86);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:0 8px 28px rgba(16,23,37,.28);overflow-x:auto;scrollbar-width:none}
 .ptab{padding:8px 16px;border-radius:999px;font-size:13px;color:#C9CED8;white-space:nowrap;transition:background .25s,color .25s}
@@ -261,7 +264,8 @@ aside{overflow:auto;border-inline-start:1px solid var(--line);padding:24px;displ
 .touring .pcards{display:none}
 @media(max-width:860px){
   .present .pbar{top:10px;left:10px;right:10px;transform:none;max-width:none;justify-content:space-between}
-  .present .pact .pchip:not(#pTools){display:none}
+  .present .pact .pchip:not(#pTools):not(#pFurn){display:none}
+  .present .roomnow{top:60px;font-size:12.5px;padding:5px 13px}
   .pchip{padding:7px 11px;font-size:12px}
   .pseg{flex:1 1 auto;min-width:0}
   .pact{flex:none}
@@ -458,7 +462,7 @@ aside{overflow:auto;border-inline-start:1px solid var(--line);padding:24px;displ
   var p = (q.get('p') || 'sample-villa').toLowerCase();
   if (!/^[a-z0-9-]{1,60}$/.test(p)) p = 'sample-villa';
   // Change with showcase.js so released pages request the matching viewer.
-  var viewerSrc = 'showcase.js?v=cf64588feaec3497';
+  var viewerSrc = 'showcase.js?v=116fbadc44bbe843';
   function load(src, next) { var s = document.createElement('script'); s.src = src; s.onload = s.onerror = next; document.body.appendChild(s); }
   function fail(msg) {
     document.getElementById('app').classList.add('failed');

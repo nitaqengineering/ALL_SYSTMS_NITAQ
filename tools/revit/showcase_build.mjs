@@ -4,6 +4,7 @@
 // Then [brand|nobrand] (or config "brand": false): nobrand = the link shows nothing of NITAQ.
 // Then [curtains|nocurtains] (or config "curtains": false): nocurtains = the viewer adds no curtains.
 // Then [coveled|nocoveled] (or config "coveLed": true): coveled = hidden warm LED along every ceiling step.
+// Then [furn|nofurn] (or config "furnHidden": true): nofurn = the presentation opens with the furniture hidden.
 // outDir defaults to public/showcase/data (the Revit button on an engineer's PC passes its own folder).
 // mesh.json (from showcase_export_mesh.py) adds the real Revit geometry as
 // public/showcase/data/<slug>.bin; the viewer then draws that instead of rebuilding walls.
@@ -16,7 +17,7 @@ import {readFile, writeFile, copyFile, mkdir, rm} from 'node:fs/promises';
 import {extname} from 'node:path';
 import {bakeGI} from './showcase_gi.mjs';
 
-const [src, slug, cfgPath, meshPath, outArg, ceilArg, brandArg, curtainArg, coveArg] = process.argv.slice(2);
+const [src, slug, cfgPath, meshPath, outArg, ceilArg, brandArg, curtainArg, coveArg, furnArg] = process.argv.slice(2);
 const OUT = (outArg || 'public/showcase/data').replace(/[\\/]+$/, '');
 await mkdir(OUT, {recursive: true});
 if (!src || !/^[a-z0-9-]{1,60}$/.test(slug || '')) {
@@ -65,6 +66,7 @@ const out = {
 if (brandArg === 'nobrand' || (!brandArg && cfg.brand === false)) out.brand = false; // chosen at export: no NITAQ logo, name or contact in this link
 if (curtainArg === 'nocurtains' || (!curtainArg && cfg.curtains === false)) out.curtains = false; // chosen at export: no curtains at the windows
 if (coveArg === 'coveled' || (!coveArg && cfg.coveLed === true)) out.coveLed = true; // chosen at export: hidden LED glow along the ceiling steps
+if (furnArg === 'nofurn' || (!furnArg && cfg.furnHidden === true)) out.furnHidden = true; // chosen at export: the presentation opens without the furniture (the visitor's button still shows it)
 if ((ceilArg || cfg.ceiling) === 'revit') out.ceiling = 'revit'; // chosen at export (the Revit button): the viewer opens on the ceiling as modelled
 if (Array.isArray(cfg.tour) && cfg.tour.length) out.tour = cfg.tour.filter((t) => t && (Number.isInteger(t.view) || typeof t.room === 'string'))
   .map((t) => ({...(Number.isInteger(t.view) ? {view: t.view} : {room: t.room}), ...(t.ar ? {ar: String(t.ar)} : {}), ...(t.en ? {en: String(t.en)} : {})}));

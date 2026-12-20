@@ -126,7 +126,7 @@
   var firstRooms = D.levels.findIndex(function (l) { return l.rooms.length; });
   // AO on by default on a desktop (2026-12-05: 9 -> 14 ms a frame measured on 116; perfWatch turns it off past 30 ms); phones keep it off
   // S.ceil: ?ceil= wins, then the ceiling chosen at export (D.ceiling, the Revit button), then ours
-  var S = { lang: 'ar', night: false, level: Math.max(firstRooms, 0), full: false, furn: true, walk: false, finish: 'warm', ceil: (/[?&]ceil=(revit|cove)(?:&|$)/.exec(location.search) || [0, D && D.ceiling === 'revit' ? 'revit' : 'cove'])[1], realFurn: true, doorWood: 'oak', eye: 1.6, lens: 24, pace: 1.4, bob: true, steps: true, ao: !(window.matchMedia && matchMedia('(pointer: coarse)').matches), auto: false, sel: null, hover: null };
+  var S = { lang: 'ar', night: false, level: Math.max(firstRooms, 0), full: false, furn: !(D && D.furnHidden === true), walk: false, finish: 'warm', ceil: (/[?&]ceil=(revit|cove)(?:&|$)/.exec(location.search) || [0, D && D.ceiling === 'revit' ? 'revit' : 'cove'])[1], realFurn: true, doorWood: 'oak', eye: 1.6, lens: 24, pace: 1.4, bob: true, steps: true, ao: !(window.matchMedia && matchMedia('(pointer: coarse)').matches), auto: false, sel: null, hover: null };
   var MESH = D.mesh; // real Revit geometry (see tools/revit/showcase_export_mesh.py)
   var T = function (k) { return STR[S.lang][k]; };
   var nm = function (o) { return S.lang === 'ar' ? (o.nameAr || o.name) : (o.name || o.nameAr); };
@@ -454,6 +454,7 @@
     if (touch) coach(S.walk ? 'walk' : 'orbit');
     $('bExterior').hidden = !outsideGround;
     $('bFurn').classList.toggle('on', S.furn); $('bFurn').hidden = !MESH;
+    if (!S.walk && roomNowEl) { roomNowEl.hidden = true; roomNowKey = null; }
     if (pbarReady) syncPresent();
   }
   function applyLevel() {
@@ -1433,6 +1434,25 @@
     var el = $('toast'); el.textContent = msg; el.hidden = false; el.classList.add('on');
     clearTimeout(sayT); sayT = setTimeout(function () { el.classList.remove('on'); }, 1800);
   }
+  /* the name of the room the walker is in, over the view (user, 2026-12-20): Revit's room, or for an
+     open area its nearest text label within 4 m; a quarter-second check, hidden when not walking */
+  var roomNowEl = null, roomNowT = 0, roomNowKey = null;
+  function updateRoomNow(dt) {
+    if (!roomNowEl) {
+      var st = document.querySelector('.stage'); if (!st) return;
+      roomNowEl = document.createElement('div'); roomNowEl.className = 'roomnow'; roomNowEl.id = 'roomNow'; roomNowEl.setAttribute('aria-live', 'polite'); roomNowEl.hidden = true; st.appendChild(roomNowEl);
+    }
+    roomNowT -= dt; if (roomNowT > 0) return; roomNowT = 0.25;
+    var name = '';
+    if (S.walk && meshReady) {
+      var L = levelAt(W.floor + 0.1), x = W.eye.x + CX, y = -W.eye.z + CY;
+      var r = allRooms(L).filter(function (q) { return q.poly && inPoly(x, y, q.poly); })[0];
+      if (r) name = nm(r);
+      else { var bd = 16, bn = null; (L.notes || []).forEach(function (n) { var d = (n.x - x) * (n.x - x) + (n.y - y) * (n.y - y); if (d < bd) { bd = d; bn = n; } }); if (bn) name = nm(bn); }
+    }
+    var key = name + '|' + S.lang; if (key === roomNowKey) return; roomNowKey = key;
+    roomNowEl.textContent = name; roomNowEl.hidden = !name;
+  }
   function stepWalk(dt) {
     var fwd = (W.keys.w || W.keys.arrowup ? 1 : 0) - (W.keys.s || W.keys.arrowdown ? 1 : 0) + W.joy[1];
     var side = (W.keys.d ? 1 : 0) - (W.keys.a ? 1 : 0) + W.joy[0];
@@ -1536,6 +1556,7 @@
   function walkFrame(dt) {
     var n = Math.min(12, Math.ceil(dt / 0.034));
     for (var i = 0; i < n; i++) stepWalk(dt / n);
+    updateRoomNow(dt);
     if (levelChanged) { levelChanged = false; renderUI(); hudElapsed = 0.05; }
     // Keep canvas and DOM work off the physics cadence. The HUD only needs 20 updates/s.
     hudElapsed += dt;
@@ -2472,12 +2493,30 @@
         return g;
       }
       var preGeo = new Map(); // arches on their true circles (refineArcs), all buckets at once so they still meet
+      /* a light's small dark centre piece under its diffuser (a 9 cm sensor in a 40 cm ceiling light, diba FF)
+         reads as a gold blob in the lit disc (user, 2026-12-20): skipped, the diffuser stays */
+      var lightBlob = new Set(), eqBox = {};
+      MESH.buckets.forEach(function (b) {
+        if (b.grp !== 'furn' || b.sourceCategory !== 'equipment') return;
+        var p = new Int16Array(buf, b.pos, b.verts * 3), mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
+        for (var v = 0; v < p.length; v += 3) for (var ax = 0; ax < 3; ax++) { if (p[v + ax] < mn[ax]) mn[ax] = p[v + ax]; if (p[v + ax] > mx[ax]) mx[ax] = p[v + ax]; }
+        (eqBox[b.elem] || (eqBox[b.elem] = [])).push({ b: b, mn: mn, mx: mx, w: Math.max(mx[0] - mn[0], mx[2] - mn[2]) * MESH.step / 1000 });
+      });
+      Object.keys(eqBox).forEach(function (id) {
+        var L = eqBox[id], difs = L.filter(function (q) { return q.b.opacity < 1 && q.mx[1] - q.mn[1] <= 0.02 * 1000 / MESH.step; });
+        L.forEach(function (q) {
+          if (q.b.opacity < 1 || q.w > 0.12) return;
+          if (difs.some(function (d) { return d.w >= 3 * q.w && q.mx[1] <= d.mn[1] + 10 / MESH.step &&
+            q.mn[0] >= d.mn[0] && q.mx[0] <= d.mx[0] && q.mn[2] >= d.mn[2] && q.mx[2] <= d.mx[2]; })) lightBlob.add(q.b);
+        });
+      });
       if (ARC_REFINE) timed('refineArcs', function () {
         var al = bOrder.filter(function (b) { return ARC_GRP[b.grp]; }), ag = refineArcs(al.map(rawGeo));
         al.forEach(function (b, i) { preGeo.set(b, ag[i]); });
       });
       bOrder.forEach(function (b, bi) {
         if (bi === nArch) labelKitchens(root);
+        if (lightBlob.has(b)) return;
         var g = preGeo.get(b) || rawGeo(b);
         var grp = meshGroups[b.grp] || (meshGroups[b.grp] = new THREE.Group());
         if (!grp.parent) root.add(grp);
@@ -11333,19 +11372,34 @@
         stairZones.push(box); box.dbg = { H: H, cells: comp.length, by: comp.reduce(function (m, k) { var h = cells.get(k).toFixed(2); m[h] = (m[h] || 0) + 1; return m; }, {}) };
       });
       if (!stairZones.length) return;
+      /* the short flights outside the staircase (a platform's two steps, steps up to a window, the
+         entrance steps) in the same stone take the stair's darker marble too, as the flight by the
+         lift (user, 2026-12-20): a riser up to 50 cm, or a tread up to 60 cm deep off the floor
+         level, within a metre under and 1.3 m over a floor; floors and broad landings keep theirs */
+      function shortFlight(a, b, c, fn) {
+        var y0 = Math.min(a.y, b.y, c.y), y1 = Math.max(a.y, b.y, c.y);
+        if (!floors.some(function (e) { return y0 >= e - 1.0 && y1 <= e + 1.3; })) return false;
+        if (Math.abs(fn.y) > 0.9) {
+          if (floors.some(function (e) { return Math.abs(y0 - e) < 0.03; })) return false;
+          return Math.min(Math.max(a.x, b.x, c.x) - Math.min(a.x, b.x, c.x), Math.max(a.z, b.z, c.z) - Math.min(a.z, b.z, c.z)) <= 0.6;
+        }
+        return Math.abs(fn.y) < 0.3 && y1 - y0 <= 0.5;
+      }
       list.forEach(function (o) {
         var bk = o.userData.bk, l = lookOf(bk), name = (l && l.name) || '', kind = nameKind(l);
         if (bk.opacity < 1 || /glass|brick|masonry|plaster|paint|wall|concrete|beton/i.test(name)) return;
         var pa = o.geometry.attributes.position, ix = o.geometry.index; if (!ix) return;
-        var inI = [], outI = [], under = [], ctr = new THREE.Vector3(), fn = new THREE.Vector3();
+        var inI = [], outI = [], under = [], lowI = [], ctr = new THREE.Vector3(), fn = new THREE.Vector3();
+        var stony = kind === 'stone' || /marble|stone|granite/i.test(name);
         for (var t = 0; t < ix.count; t += 3) {
           a.fromBufferAttribute(pa, ix.getX(t)).applyMatrix4(o.matrixWorld); b.fromBufferAttribute(pa, ix.getX(t + 1)).applyMatrix4(o.matrixWorld); c.fromBufferAttribute(pa, ix.getX(t + 2)).applyMatrix4(o.matrixWorld);
           ctr.copy(a).add(b).add(c).divideScalar(3);
           var inZ = stairZones.some(function (z) { return z.containsPoint(ctr); });
           fn.subVectors(b, a).cross(c.clone().sub(a)).normalize();
-          (!inZ ? outI : fn.y < -0.5 ? under : inI).push(ix.getX(t), ix.getX(t + 1), ix.getX(t + 2)); // the soffit under a flight: plaster
+          (!inZ ? (stony && shortFlight(a, b, c, fn) ? lowI : outI) : fn.y < -0.5 ? under : inI).push(ix.getX(t), ix.getX(t + 1), ix.getX(t + 2)); // the soffit under a flight: plaster
         }
-        if (!inI.length && !under.length) return;
+        if (lowI.length) part(lowI, mat('marble'));
+        if (!inI.length && !under.length && !lowI.length) return;
         function part(I, m) {
           var g = new THREE.BufferGeometry(); g.setAttribute('position', pa); if (o.geometry.attributes.normal) g.setAttribute('normal', o.geometry.attributes.normal); g.setIndex(I);
           var pm = new THREE.Mesh(g, m); pm.castShadow = pm.receiveShadow = true; pm.visible = false; pm.userData.bk = bk; o.parent.add(pm); stairSwaps.push({ o: o, part: pm }); return pm;
@@ -12007,6 +12061,11 @@
     var tools = document.createElement('button'); tools.type = 'button'; tools.className = 'pchip'; tools.id = 'pTools'; tools.textContent = T('pTools');
     tools.onclick = function () { var on = $('app').classList.toggle('tools-open'); try { localStorage.setItem('nitaq.tools', on ? '1' : '0'); } catch (e) { /* private mode */ } tools.classList.toggle('on', on); resize(); };
     var book = document.createElement('a'); book.className = 'pchip pbook'; book.textContent = T('pBook'); book.href = $('cta').href; book.target = '_blank'; book.rel = 'noopener';
+    var furnB = null; if (MESH) { // the dock (and its furniture button) is hidden while presenting: show / hide the furniture from the bar (user, 2026-12-20)
+      furnB = document.createElement('button'); furnB.type = 'button'; furnB.className = 'pchip'; furnB.id = 'pFurn'; furnB.textContent = T('furn');
+      furnB.onclick = function () { $('bFurn').onclick(); };
+      act.appendChild(furnB);
+    }
     act.appendChild(info); act.appendChild(tools); act.appendChild(book); bar.appendChild(act);
     info.classList.toggle('on', $('app').classList.contains('side-open')); tools.classList.toggle('on', $('app').classList.contains('tools-open'));
 
@@ -12030,6 +12089,7 @@
     var key = !S.walk && pAt === 'ext' ? 'ext' : String(S.level);
     [].forEach.call(document.querySelectorAll('#pbar .ptab'), function (b) { var on = b.dataset.k === key; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
     var w = $('pWalk'); if (w) { w.textContent = S.walk ? T('pWalkOff') : T('pWalk'); w.classList.toggle('on', S.walk); }
+    var pf = $('pFurn'); if (pf) { pf.classList.toggle('on', S.furn); pf.setAttribute('aria-pressed', S.furn); }
     D.levels[S.level].rooms.forEach(function (r) { if (r._pc) r._pc.classList.toggle('on', r === S.sel); });
   }
   if (PRESENT) {

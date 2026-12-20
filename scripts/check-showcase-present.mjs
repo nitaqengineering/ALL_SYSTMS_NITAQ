@@ -20,7 +20,7 @@ assert.match(js, /perfSamples\.length === 120/, 'use 120 samples per camera view
 assert.match(html, /dataMark\('data-fetch-start'\)/, 'mark local and remote data startup');
 
 // 1. ids: $('x') in the viewer must exist in the page (ids the viewer creates itself are listed).
-const made = new Set([]);
+const made = new Set(['pFurn']); // the presentation bar's furniture button (renderPresent)
 const ids = [...new Set([...js.matchAll(/\$\('([A-Za-z][\w-]*)'\)/g)].map((m) => m[1]))];
 const missing = ids.filter((id) => !made.has(id) && !new RegExp(`id="${id}"`).test(html));
 assert.deepEqual(missing, [], 'viewer ids missing from index.html: ' + missing.join(', '));

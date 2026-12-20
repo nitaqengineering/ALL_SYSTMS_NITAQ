@@ -35,57 +35,47 @@ if not os.path.isdir(work):
     os.makedirs(work)
 export_path = os.path.join(work, 'export.json')
 
-# The ceiling the presentation opens with (the client can still switch): ours, or the one modelled
-# in Revit. The last choice for this project comes first.
-CEIL_OURS, CEIL_REVIT = u'السقف المحسّن (سقف مودرن بسيط)', u'السقف الأصلي (زي الريفيت)'
-ceil_file = os.path.join(work, 'ceiling.txt')
-last_ceil = io.open(ceil_file, encoding='utf-8').read().strip() if os.path.isfile(ceil_file) else ''
-pick = forms.CommandSwitchWindow.show(
-    [CEIL_REVIT, CEIL_OURS] if last_ceil == 'revit' else [CEIL_OURS, CEIL_REVIT],
-    message=u'السقف اللي يظهر أول ما العرض يفتح:')
-if not pick:
-    script.exit()
-ceiling = 'revit' if pick == CEIL_REVIT else 'cove'
-with io.open(ceil_file, 'w', encoding='utf-8') as f:
-    f.write(u'revit' if ceiling == 'revit' else u'cove')
+# Every export choice in one list of ticks (user, 2026-12-20): ticked shows, unticked does not.
+# Each project remembers its last ticks (one small file per choice in its work folder).
+def last(name, on_value, default):
+    f = os.path.join(work, name + '.txt')
+    if not os.path.isfile(f):
+        return default
+    return io.open(f, encoding='utf-8').read().strip() == on_value
 
-# With or without the NITAQ brand (logo, name, WhatsApp, link preview). Last choice first.
-BRAND_ON, BRAND_OFF = u'بشعار نطاق', u'من غير أي حاجة تخص نطاق'
-brand_file = os.path.join(work, 'brand.txt')
-last_brand = io.open(brand_file, encoding='utf-8').read().strip() if os.path.isfile(brand_file) else ''
-pick = forms.CommandSwitchWindow.show(
-    [BRAND_OFF, BRAND_ON] if last_brand == 'nobrand' else [BRAND_ON, BRAND_OFF],
-    message=u'العرض يظهر بشعار نطاق ولا من غيره؟')
-if not pick:
-    script.exit()
-brand = 'nobrand' if pick == BRAND_OFF else 'brand'
-with io.open(brand_file, 'w', encoding='utf-8') as f:
-    f.write(u'nobrand' if brand == 'nobrand' else u'brand')
 
-# Curtains at the windows or not. Last choice first.
-CURT_ON, CURT_OFF = u'بستائر على الشبابيك', u'من غير ستائر'
-curt_file = os.path.join(work, 'curtains.txt')
-last_curt = io.open(curt_file, encoding='utf-8').read().strip() if os.path.isfile(curt_file) else ''
-pick = forms.CommandSwitchWindow.show(
-    [CURT_OFF, CURT_ON] if last_curt == 'nocurtains' else [CURT_ON, CURT_OFF],
-    message=u'نحط ستائر على الشبابيك؟')
-if not pick:
+def keep(name, value):
+    with io.open(os.path.join(work, name + '.txt'), 'w', encoding='utf-8') as f:
+        f.write(value)
+
+
+OPT_CEIL = u'السقف الأصلي زي الريفيت (من غير علامة: السقف المحسّن المودرن)'
+OPT_COVE = u'إضاءة مخفية (LED) في حواف السقف'
+OPT_CURT = u'ستائر على الشبابيك'
+OPT_FURN = u'الفرش ظاهر أول ما العرض يفتح (العميل يقدر يظهره ويخفيه)'
+OPT_BRAND = u'شعار نطاق وبيانات التواصل'
+choices = [
+    forms.TemplateListItem(OPT_CEIL, checked=last('ceiling', u'revit', False)),
+    forms.TemplateListItem(OPT_COVE, checked=last('coveled', u'coveled', False)),
+    forms.TemplateListItem(OPT_CURT, checked=last('curtains', u'curtains', True)),
+    forms.TemplateListItem(OPT_FURN, checked=last('furniture', u'furn', True)),
+    forms.TemplateListItem(OPT_BRAND, checked=last('brand', u'brand', True)),
+]
+ticked = forms.SelectFromList.show(choices, multiselect=True, title=u'تحديث العرض: اللي يظهر في العرض',
+                                   button_name=u'تصدير ورفع', width=560, height=420, return_all=True)
+if ticked is None:  # closed without exporting
     script.exit()
-curtains = 'nocurtains' if pick == CURT_OFF else 'curtains'
-with io.open(curt_file, 'w', encoding='utf-8') as f:
-    f.write(u'nocurtains' if curtains == 'nocurtains' else u'curtains')
-# Hidden LED along the ceiling steps (a design choice, not in Revit). Last choice first.
-COVE_OFF, COVE_ON = u'من غير إضاءة مخفية', u'بإضاءة مخفية في حواف السقف'
-cove_file = os.path.join(work, 'coveled.txt')
-last_cove = io.open(cove_file, encoding='utf-8').read().strip() if os.path.isfile(cove_file) else ''
-pick = forms.CommandSwitchWindow.show(
-    [COVE_ON, COVE_OFF] if last_cove == 'coveled' else [COVE_OFF, COVE_ON],
-    message=u'نحط إضاءة مخفية (LED) في حواف السقف؟')
-if not pick:
-    script.exit()
-coveled = 'coveled' if pick == COVE_ON else 'nocoveled'
-with io.open(cove_file, 'w', encoding='utf-8') as f:
-    f.write(coveled)
+ticked = set(x.item for x in ticked if x.state)  # the ticks themselves (a highlighted row is not a tick)
+ceiling = 'revit' if OPT_CEIL in ticked else 'cove'
+coveled = 'coveled' if OPT_COVE in ticked else 'nocoveled'
+curtains = 'curtains' if OPT_CURT in ticked else 'nocurtains'
+furniture = 'furn' if OPT_FURN in ticked else 'nofurn'
+brand = 'brand' if OPT_BRAND in ticked else 'nobrand'
+keep('ceiling', u'revit' if ceiling == 'revit' else u'cove')
+keep('coveled', coveled)
+keep('curtains', curtains)
+keep('furniture', furniture)
+keep('brand', brand)
 mesh_path = os.path.join(work, 'mesh.json')
 
 
@@ -118,8 +108,8 @@ try:
         bar.title = u'تحديث العرض: تجهيز العرض…'
         bar.update_progress(3, 4)
         config = os.path.join(work, slug + '.config.json')
-        code, o, e = run_node(u'showcase_build.mjs "{}" {} "{}" "{}" "{}" {} {} {} {}'.format(
-            export_path, slug, config if os.path.isfile(config) else '-', mesh_path, work, ceiling, brand, curtains, coveled))
+        code, o, e = run_node(u'showcase_build.mjs "{}" {} "{}" "{}" "{}" {} {} {} {} {}'.format(
+            export_path, slug, config if os.path.isfile(config) else '-', mesh_path, work, ceiling, brand, curtains, coveled, furniture))
         if code != 0:
             raise Exception(u'تجهيز العرض:\n' + o + e)
         # Check before upload: errors stop it, warnings are the engineer's call.
