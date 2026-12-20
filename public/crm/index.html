@@ -683,6 +683,20 @@ body,.main{background:var(--paper)}
 .partnerBook form{display:grid;gap:14px;grid-template-columns:repeat(2,minmax(0,1fr))}
 .partnerBook form :is(h3,footer,p,label:last-of-type){grid-column:1/-1}
 .partnerBook form .in{width:100%;margin-top:5px;font-size:16px}
+.refCount{min-width:44px;min-height:40px;background:#e2f4f1;color:#075b55;font:inherit;font-weight:700;text-decoration:underline;text-underline-offset:4px;border:0;border-radius:7px;cursor:pointer}
+.refCount:hover,.refCount:focus-visible{background:#08635e;color:white}
+.partnerBook dialog.referralDetails{width:min(920px,96vw);padding:18px}
+.referralDetails header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}
+.referralDetails h3{margin:0;overflow-wrap:anywhere}
+.referralDetails small{color:#465d70;font-size:14px}
+.refTable{overflow:auto;max-height:54dvh;margin:14px 0}
+.refTable table{width:100%;border-collapse:separate;border-spacing:0;white-space:nowrap}
+.refTable th,.refTable td{text-align:right;padding:12px;border-bottom:1px solid #dae5ed}
+.refTable th{position:sticky;top:0;background:#edf3f7;z-index:1}
+.refTable td:first-child{white-space:normal;min-width:150px;overflow-wrap:anywhere}
+.refTable p{text-align:center}
+.refSketch,.refProject{display:inline-block;padding:3px 9px;border-radius:5px;background:#fff1cd;color:#814300}
+.refProject{background:#dcf2ee;color:#075b55}
 .partnerBook [role=alert]{color:#972d17}
 @media(max-width:550px){.partnerBook form{grid-template-columns:minmax(0,1fr)}}
 </style>
@@ -731,7 +745,7 @@ async function readAccountingCloudProjects(client,userId,number,accountingId){
 </script>
 <script src="safety.js?v=20261111-fix3"></script>
 <script src="journal.js?v=20261120-durable-pending"></script>
-<script src="app.js?v=20261220-r9" data-nitaq-manifest="../../src/crm/manifest.json"></script>
+<script src="app.js?v=20261220-r10" data-nitaq-manifest="../../src/crm/manifest.json"></script>
 <div style="text-align:center;padding:14px;font-size:12px;color:var(--ink-soft)" class="no-print">INFO@NITAQ.AE · +971 56 816 6402 · SHARJAH–UAE · نصنع الحيّز ليبقى الأثر</div>
 <script src="../office-responsive.js?v=20261118-ui3"></script>
 <script src="../office-dialogs.js?v=20261118-ui3"></script>

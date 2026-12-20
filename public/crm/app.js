@@ -244,7 +244,10 @@ const PERMS = [{
   l: 'التصدير والاسترجاع والمسح'
 }, {
   id: 'clients',
-  l: 'يفتح شاشة «العملاء» المستقلة'
+  l: 'يفتح شاشة «العملاء» وسجل المطورين والبروكر'
+}, {
+  id: 'partnerView',
+  l: 'عرض سجل المطورين والبروكر واختيار جهة الإحالة'
 }];
 const BASE_PERMS = {
   seeAll: false,
@@ -256,7 +259,8 @@ const BASE_PERMS = {
   groups: true,
   lookups: false,
   data: false,
-  clients: false
+  clients: false,
+  partnerView: false
 };
 const can = (u, p) => !!u && (u.role === 'owner' || !!(u.perms || {})[p]);
 /* سجلاتي = أنا المسؤول أو أنا المهندس */
@@ -5590,27 +5594,126 @@ function referralTotals(db, me) {
   for (const c of db.clients) {
     if (!c.partnerId || !referralKind(c.source)) continue;
     if (!totals.has(c.partnerId)) totals.set(c.partnerId, {
-      clients: new Set(),
-      projects: new Set()
+      clients: new Map(),
+      projects: new Set(),
+      entries: new Map()
     });
     const group = totals.get(c.partnerId);
-    byClient.set(c.id, group);
-    if (can(me, 'seeAll')) group.clients.add(c.id);
+    byClient.set(c.id, {
+      group,
+      client: c
+    });
+    if (can(me, 'seeAll')) group.clients.set(c.id, c);
   }
   for (const l of db.leads) {
-    const group = byClient.get(l.clientId);
-    if (!group || !isMine(me, l)) continue;
-    group.clients.add(l.clientId);
+    const link = byClient.get(l.clientId);
+    if (!link || !isMine(me, l)) continue;
+    const {
+      group,
+      client
+    } = link;
+    group.clients.set(l.clientId, client);
+    if (!group.entries.has(l.clientId)) group.entries.set(l.clientId, []);
+    group.entries.get(l.clientId).push(l);
     const number = String(l.projectNo ?? '').trim();
     if (number) group.projects.add(number);
   }
   return totals;
+}
+function ReferralDetails({
+  partner,
+  group,
+  mode,
+  close
+}) {
+  const dialog = useRef(null),
+    [query, search] = useState('');
+  useEffect(() => {
+    const el = dialog.current;
+    el.showModal();
+    return () => el.close();
+  }, []);
+  const projects = mode === 'projects',
+    title = projects ? 'المشاريع' : 'العملاء';
+  const records = [];
+  for (const [id, client] of group?.clients || []) {
+    const leads = group.entries.get(id) || [];
+    if (!projects && !leads.length) records.push({
+      client
+    });
+    for (const lead of leads) {
+      if (projects && !String(lead.projectNo ?? '').trim()) continue;
+      records.push({
+        client,
+        lead
+      });
+    }
+  }
+  const term = officeFind(query.trim());
+  const visible = records.filter(({
+    client,
+    lead
+  }) => !term || officeFind([client.name, lead?.sketchNo, lead?.projectNo].join(' ')).includes(term));
+  return /*#__PURE__*/React.createElement("dialog", {
+    className: "referralDetails",
+    ref: dialog,
+    "aria-labelledby": "refTitle",
+    onCancel: e => {
+      e.preventDefault();
+      close();
+    }
+  }, /*#__PURE__*/React.createElement("header", null, /*#__PURE__*/React.createElement("h3", {
+    id: "refTitle"
+  }, title, " \xB7 ", partner.name, " (", group?.[mode].size || 0, ")"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn ghost sm",
+    onClick: close
+  }, "\u0625\u063A\u0644\u0627\u0642")), /*#__PURE__*/React.createElement("input", {
+    type: "search",
+    className: "in",
+    "aria-label": "\u0628\u062D\u062B \u0641\u064A \u0627\u0644\u0625\u062D\u0627\u0644\u0627\u062A",
+    placeholder: "\u0627\u0633\u0645 \u0627\u0644\u0639\u0645\u064A\u0644 \u0623\u0648 \u0631\u0642\u0645 \u0627\u0644\u0627\u0633\u0643\u062A\u0634 \u0623\u0648 \u0627\u0644\u0645\u0634\u0631\u0648\u0639",
+    value: query,
+    onChange: e => search(e.target.value)
+  }), /*#__PURE__*/React.createElement("div", {
+    className: "refTable"
+  }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, ['العميل', 'الاسكتش', 'المشروع', 'الجدية', 'المطلوب', 'حالة العمل'].map(label => /*#__PURE__*/React.createElement("th", {
+    key: label
+  }, label)))), /*#__PURE__*/React.createElement("tbody", null, visible.map(({
+    client,
+    lead
+  }) => /*#__PURE__*/React.createElement("tr", {
+    key: client.id + ':' + (lead?.id || '')
+  }, /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("bdi", null, client.name || 'بدون اسم')), /*#__PURE__*/React.createElement("td", null, lead?.sketchNo ? /*#__PURE__*/React.createElement("b", {
+    className: "refSketch",
+    dir: "ltr"
+  }, lead.sketchNo) : '—'), /*#__PURE__*/React.createElement("td", null, lead?.projectNo ? /*#__PURE__*/React.createElement("b", {
+    className: "refProject",
+    dir: "ltr"
+  }, lead.projectNo) : '—'), /*#__PURE__*/React.createElement("td", null, lead?.grade ? /*#__PURE__*/React.createElement(Tag, {
+    c: gradeOf(lead.grade).c
+  }, gradeOf(lead.grade).l) : '—'), /*#__PURE__*/React.createElement("td", null, dsp(lead?.required || '—')), /*#__PURE__*/React.createElement("td", null, !lead ? 'بدون اسكتش' : lead.workst === 'Done' ? 'مكتمل · مؤرشف' : lead.workst || '—'))))), !visible.length && /*#__PURE__*/React.createElement("p", {
+    role: "status"
+  }, term ? 'لا توجد نتائج مطابقة' : 'لا توجد سجلات متاحة')), /*#__PURE__*/React.createElement("small", null, "\u0643\u0644 \u0627\u0633\u0643\u062A\u0634 \u0641\u064A \u0635\u0641 \u0645\u0633\u062A\u0642\u0644. \u0627\u0644\u0639\u062F\u062F \u0628\u0627\u0644\u0623\u0639\u0644\u0649 \u064A\u062D\u0633\u0628 ", projects ? 'أرقام المشاريع' : 'العملاء', " \u062F\u0648\u0646 \u062A\u0643\u0631\u0627\u0631."));
 }
 function PartnerDirectory({
   sb,
   db,
   me
 }) {
+  const [details, showDetails] = useState(null);
+  const countCell = (partner, mode) => {
+    const count = totals.get(partner.id)?.[mode].size || 0;
+    return /*#__PURE__*/React.createElement("td", null, count ? /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "refCount",
+      "aria-label": (mode === 'clients' ? 'عملاء ' : 'مشاريع ') + partner.name + ' · ' + count,
+      onClick: () => showDetails({
+        partner,
+        mode
+      })
+    }, count) : 0);
+  };
   const totals = useMemo(() => referralTotals(db, me), [db.clients, db.leads, me]);
   const [rows, setRows] = useState([]),
     [q, search] = useState(''),
@@ -5696,7 +5799,7 @@ function PartnerDirectory({
     className: "btn ghost",
     disabled: busy,
     onClick: () => sync()
-  }, "\u062A\u062D\u062F\u064A\u062B \u0627\u0644\u0633\u062C\u0644"), /*#__PURE__*/React.createElement("button", {
+  }, "\u062A\u062D\u062F\u064A\u062B \u0627\u0644\u0633\u062C\u0644"), can(me, 'clients') && /*#__PURE__*/React.createElement("button", {
     className: "btn gold",
     disabled: busy,
     onClick: () => open({
@@ -5722,19 +5825,22 @@ function PartnerDirectory({
     key: x.id
   }, /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("b", null, x.name)), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("span", {
     className: "svchip"
-  }, x.kind)), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("b", null, totals.get(x.id)?.clients.size || 0)), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("b", null, totals.get(x.id)?.projects.size || 0)), /*#__PURE__*/React.createElement("td", null, x.company || '—'), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("a", {
+  }, x.kind)), countCell(x, 'clients'), countCell(x, 'projects'), /*#__PURE__*/React.createElement("td", null, x.company || '—'), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("a", {
     dir: "ltr",
     href: 'tel:' + x.phone
   }, x.phone)), /*#__PURE__*/React.createElement("td", {
     dir: "ltr"
-  }, x.email || '—'), /*#__PURE__*/React.createElement("td", null, x.area || '—'), /*#__PURE__*/React.createElement("td", null, x.notes || '—'), /*#__PURE__*/React.createElement("td", null, x.editable ? /*#__PURE__*/React.createElement("button", {
+  }, x.email || '—'), /*#__PURE__*/React.createElement("td", null, x.area || '—'), /*#__PURE__*/React.createElement("td", null, x.notes || '—'), /*#__PURE__*/React.createElement("td", null, can(me, 'clients') && x.editable ? /*#__PURE__*/React.createElement("button", {
     className: "btn ghost sm",
     onClick: () => open({
       ...x
     })
   }, "\u062A\u0639\u062F\u064A\u0644") : 'عرض فقط'))))), !visible.length && !error && /*#__PURE__*/React.createElement("p", {
     role: "status"
-  }, busy ? 'جارٍ تحميل الجهات…' : rows.length ? 'لا توجد نتائج مطابقة' : 'سجّل أول مطوّر أو بروكر من «إضافة جهة».')), draft && /*#__PURE__*/React.createElement("dialog", {
+  }, busy ? 'جارٍ تحميل الجهات…' : rows.length ? 'لا توجد نتائج مطابقة' : can(me, 'clients') ? 'سجّل أول مطوّر أو بروكر من «إضافة جهة».' : 'لا توجد جهات متاحة حالياً')), details && /*#__PURE__*/React.createElement(ReferralDetails, _extends({}, details, {
+    group: totals.get(details.partner.id),
+    close: () => showDetails(null)
+  })), draft && /*#__PURE__*/React.createElement("dialog", {
     ref: dialog,
     "aria-label": "\u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u062C\u0647\u0629",
     onCancel: e => {
@@ -8150,7 +8256,7 @@ function App() {
   const myLeads = useMemo(() => me ? db.leads.filter(l => isMine(me, l)) : [], [db.leads, me]);
   const [refList, setRefList] = useState(null),
     [refTick, retryRefs] = useState(0);
-  const refScope = inCloud && can(me, 'clients') ? me.id : null;
+  const refScope = inCloud && (can(me, 'clients') || can(me, 'partnerView')) ? me.id : null;
   const needRefs = !!drawer || view === 'records' || view === 'archive';
   useEffect(() => {
     if (!refScope || !needRefs) {
@@ -8198,7 +8304,7 @@ function App() {
     };
   }, [refScope, needRefs, cloud.sb, refTick, !!drawer]);
   const directory = !refScope ? {
-    error: inCloud ? 'تحتاج صلاحية العملاء' : 'يتطلب اتصالاً بالسحابة'
+    error: inCloud ? 'تحتاج صلاحية عرض سجل المطورين والبروكر' : 'يتطلب اتصالاً بالسحابة'
   } : refList?.scope === refScope ? refList : null;
   const scoped = {
     ...db,
@@ -8741,7 +8847,7 @@ function App() {
     text: "\u062C\u0627\u0631\u064A \u062A\u062C\u0647\u064A\u0632 \u062D\u0633\u0627\u0628\u0643\u2026",
     hint: "\u0644\u0648 \u0627\u0644\u0634\u0627\u0634\u0629 \u062F\u064A \u0641\u0636\u0644\u062A \u0632\u064A \u0645\u0627 \u0647\u064A\u060C \u0627\u0637\u0644\u0628 \u0645\u0646 \u0627\u0644\u0645\u0627\u0644\u0643 \u064A\u0639\u0645\u0644 \u0644\u0643 \u062F\u0639\u0648\u0629 \u0628\u0646\u0641\u0633 \u0627\u0644\u0625\u064A\u0645\u064A\u0644 \u0645\u0646 \u0634\u0627\u0634\u0629 (\u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645\u0648\u0646)."
   });
-  const allow = n => n.id === 'partners' ? inCloud && can(me, 'clients') : n.owner ? me.role === 'owner' : n.cloud ? inCloud : n.p ? can(me, n.p) : true;
+  const allow = n => n.id === 'partners' ? inCloud && (can(me, 'clients') || can(me, 'partnerView')) : n.owner ? me.role === 'owner' : n.cloud ? inCloud : n.p ? can(me, n.p) : true;
   const nav = NAV.filter(n => n.g || allow(n));
   if (!nav.some(n => n.id === view)) {
     if (view !== 'today') setTimeout(() => setView('today'), 0);
@@ -8761,7 +8867,7 @@ function App() {
     className: "vchip",
     dir: "ltr",
     title: t2
-  }, "CRM 20.12 R9")), /*#__PURE__*/React.createElement("span", {
+  }, "CRM 20.12 R10")), /*#__PURE__*/React.createElement("span", {
     className: "grow"
   }), inCloud && /*#__PURE__*/React.createElement("span", {
     className: "svchip",
@@ -8904,7 +9010,7 @@ function App() {
     setRecF: setArchF,
     archived: true,
     done: done
-  }), view === 'partners' && inCloud && can(me, 'clients') && /*#__PURE__*/React.createElement(PartnerDirectory, {
+  }), view === 'partners' && inCloud && (can(me, 'clients') || can(me, 'partnerView')) && /*#__PURE__*/React.createElement(PartnerDirectory, {
     db: db,
     me: me,
     key: me.id,
