@@ -2490,6 +2490,10 @@
         }
         var water = outdoorKind(b, lookOf(b)) === 'water'; // drawn as water, not as window glass
         var glass = b.opacity < 1 && !water;
+        if (glass && b.sourceCategory === 'equipment') { // a big glass globe round a pendant (1.2 m, diba FF) reads as a bubble, not a lamp (user, 2026-12-20): the lamp stays, its shell goes; flat lenses and diffusers stay
+          g.computeBoundingBox(); var gs = g.boundingBox.getSize(new THREE.Vector3()).multiplyScalar(MESH.step / 1000);
+          if (Math.min(gs.x, gs.y, gs.z) > 0.4) return;
+        }
         if (b.grp === 'floor') addUV(g); // floor finishes are textures laid in plan
         if (!glass && SMOOTH_WALLS[b.grp]) g = smoothIndexed(g, g.userData.arcs ? COS_ARC : COS_WALL); // an arch split onto its circle turns 4 degrees a step: a tighter crease keeps a wall from blending into a hood beside it (streaks, 116) // curved walls read round, corners stay sharp
         if ((keepChair || keepDesk) && !glass) {
