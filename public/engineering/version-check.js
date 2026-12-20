@@ -22,7 +22,9 @@
   }
 
   const running = versionsFrom(document);
-  const dismissedKey = 'nitaq.engineering.dismissedVersion';
+  const shared = document.currentScript?.getAttribute('src')?.startsWith('../engineering/');
+  const scope = shared ? new URL('.', location.href).pathname : 'engineering';
+  const dismissedKey = 'nitaq.' + scope + '.dismissedVersion';
   let dismissed;
   try { dismissed = localStorage.getItem(dismissedKey); } catch (_) {}
   let notified = false;
@@ -78,7 +80,8 @@
       const res = await fetch('index.html?__freshness=' + Date.now(), { cache: 'no-store' });
       if (!res.ok) return;
       const page = new DOMParser().parseFromString(await res.text(),'text/html');
-      if (!page.querySelector('script[src^="version-check.js?v="]')) return;
+      const watcher = shared ? '../engineering/version-check.js' : 'version-check.js';
+      if (!page.querySelector('script[src^="' + watcher + '?v="]')) return;
       const latest = versionsFrom(page);
       if (latest !== running && latest !== dismissed) showUpdateBar(latest);
     } catch (_) { /* offline or blocked — try again later */ }

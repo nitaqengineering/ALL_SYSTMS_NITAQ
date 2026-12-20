@@ -17,6 +17,10 @@ assert.equal(ctx.versionsFrom(a),ctx.versionsFrom(b));
 // Execute the whole watcher: same HTML/offline gives no notification; a CSS change does.
 const html=await readFile('public/engineering/index.html','utf8');
 assert.match(html,/<script defer src="version-check[.]js[?]v=/,'read all script tags before comparing versions');
+for (const app of ['accounting','crm']) {
+ const page=await readFile('public/'+app+'/index.html','utf8');
+ assert.match(page,/<script defer src="[.][.]\/engineering\/version-check[.]js[?]v=complete-page-2"/);
+}
 let later,stored;
 let latest=doc(),offline=false,timer,announced=0;
 const live=doc();live.hidden=false;live.getElementById=()=>null;live.addEventListener=()=>{};
@@ -31,6 +35,19 @@ later();timer();
 vm.runInContext(source,runtime);await timer();assert.equal(announced,1,'dismissed release stays hidden after reload');
 latest={querySelector:()=>false};await timer();assert.equal(announced,1,'ignore unrelated HTML');
 latest=doc({scripts:['app.js?v=3']});await timer();assert.equal(announced,2,'new version can notify');
+runtime.URL=URL;
+const keys=new Set();
+for (const app of ['accounting','crm']) {
+ live.currentScript={getAttribute:()=> '../engineering/version-check.js?v=test'};
+ runtime.location.href='https://test.invalid/'+app+'/index.html';
+ runtime.localStorage.getItem=key=>{keys.add(key);return null;};
+ latest=doc({scripts:['app.js?v=4']});
+ latest.querySelector=s=>s.includes('../engineering/version-check.js?v=');
+ const before=announced;
+ vm.runInContext(source,runtime);await timer();
+ assert.equal(announced,before+1,'shared watcher detects '+app+' update');
+}
+assert.equal(keys.size,2,'dismissals must be independent');
 console.log('PASS version watcher: inline CSS, versioned stylesheet, script identity, stable order, offline and duplicate notification guards');
 // Status is announced by both the toolbar and footer without a blocking overlay.
 const shared=await readFile('public/engineering/shared-workspace.js','utf8');
