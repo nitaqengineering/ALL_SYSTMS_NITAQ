@@ -954,8 +954,8 @@ function Records({field,batch,db,me,open,add,logCall,patchLead,patchClient,cols,
       case 'type':   return <EdSel v={l.subType} on={P(l.id,'subType')} opts={withVal(db.lookups.subType,l.subType)} cls="wide2"/>;
       case 'main':   return <EdSel v={l.mainType} on={P(l.id,'mainType')} opts={withVal(db.lookups.mainType,l.mainType)} cls="wide2"/>;
       case 'desc':   return <EdArea k={l.id+'d'} v={l.desc} on={P(l.id,'desc')} cls="wide" ph="وصف المشروع"/>;
-      case 'owner':  return <EdSel v={l.ownerId} on={P(l.id,'ownerId')} opts={withVal(uOpts(db),l.ownerId)} cls="wide2"/>;
-      case 'eng':    return <EdSel v={l.engineerId} on={P(l.id,'engineerId')} opts={withVal(uOpts(db),l.engineerId)} cls="wide2"/>;
+      case 'owner':  return !can(me,'assign')?<span title="تغيير الإسناد يحتاج صلاحية توزيع المسؤول والمهندس">{uName(db,l.ownerId)||'—'}</span>:<EdSel v={l.ownerId} on={P(l.id,'ownerId')} opts={withVal(uOpts(db),l.ownerId)} cls="wide2"/>;
+      case 'eng':    return !can(me,'assign')?<span title="تغيير الإسناد يحتاج صلاحية توزيع المسؤول والمهندس">{uName(db,l.engineerId)||'—'}</span>:<EdSel v={l.engineerId} on={P(l.id,'engineerId')} opts={withVal(uOpts(db),l.engineerId)} cls="wide2"/>;
       case 'emirate':return <EdSel v={l.emirate} on={P(l.id,'emirate')} opts={withVal(db.lookups.emirate,l.emirate)} cls="wide2"/>;
       case 'area':   return <EdSel v={l.area} on={P(l.id,'area')} opts={withVal(db.lookups.area,l.area)} cls="wide2"/>;
       case 'source': return <><EdSel v={c.source} on={v=>patchClient(c.id,changeSource(c,v))} opts={referralSources(db.lookups.source,c.source)} cls="wide2"/>
@@ -1143,8 +1143,8 @@ function LeadDrawer({db,directory,me,lead,close,save,del,logCall,revert}){
               <Field label="المنطقة" hint="الإضافة والتعديل من شاشة «القوائم»"><Sel v={L.area} on={v=>set('area',v)} opts={withVal(db.lookups.area,L.area)}/></Field>
               <Field label="رقم الاسكتش"><input className="in num" value={L.sketchNo} onChange={e=>set('sketchNo',e.target.value)}/></Field>
               <Field label="رقم المشروع" hint="اكتبه يدوياً من الـERP — وأول ما تكتبه الجدية بتبقى «مشروع»"><input className="in num" value={L.projectNo||''} disabled={!!lead.projectNo&&me.role!=='owner'} onChange={e=>set('projectNo',e.target.value)} placeholder="اسكتش"/></Field>
-              <Field label="المسؤول"><Sel v={L.ownerId} on={v=>set('ownerId',v)} opts={withVal(uOpts(db),L.ownerId)}/></Field>
-              <Field label="المهندس"><Sel v={L.engineerId} on={v=>set('engineerId',v)} opts={withVal(uOpts(db),L.engineerId)}/></Field>
+              <Field label="المسؤول">{can(me,'assign')?<Sel v={L.ownerId} on={v=>set('ownerId',v)} opts={withVal(uOpts(db),L.ownerId)}/>:<span title="تغيير الإسناد يحتاج صلاحية توزيع المسؤول والمهندس">{uName(db,L.ownerId)||'—'}</span>}</Field>
+              <Field label="المهندس">{can(me,'assign')?<Sel v={L.engineerId} on={v=>set('engineerId',v)} opts={withVal(uOpts(db),L.engineerId)}/>:<span title="تغيير الإسناد يحتاج صلاحية توزيع المسؤول والمهندس">{uName(db,L.engineerId)||'—'}</span>}</Field>
             </div>
             <Field label="رابط جروب الواتساب — خاص بالاسكتش ده بس"
               hint="من داخل الجروب: معلومات المجموعة ← رابط الدعوة ← نسخ الرابط. الصقه هنا مرة واحدة.">

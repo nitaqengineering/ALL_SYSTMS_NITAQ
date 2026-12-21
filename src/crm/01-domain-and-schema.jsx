@@ -131,9 +131,10 @@ const PERMS=[
  {id:'data',    l:'التصدير والاسترجاع والمسح'},
  {id:'clients', l:'يفتح شاشة «العملاء» وسجل المطورين والبروكر والمقاولين'},
  {id:'partnerEdit', l:'إضافة وتعديل المطورين والبروكر والمقاولين ضمن نطاق الصلاحيات'},
+ {id:'partnerDelete', l:'حذف المطورين والبروكر غير المرتبطين بعملاء (يتطلب التعديل)'},
  {id:'partnerView', l:'عرض سجل المطورين والبروكر والمقاولين واختيار جهة الإحالة'}
 ];
-const BASE_PERMS={seeAll:false,editAll:false,assign:false,del:false,dash:false,reports:false,groups:true,lookups:false,data:false,clients:false,partnerView:false,partnerEdit:false};
+const BASE_PERMS={seeAll:false,editAll:false,assign:false,del:false,dash:false,reports:false,groups:true,lookups:false,data:false,clients:false,partnerView:false,partnerEdit:false,partnerDelete:false};
 const can=(u,p)=>!!u&&(u.role==='owner'||!!((u.perms||{})[p]));
 /* سجلاتي = أنا المسؤول أو أنا المهندس */
 const isMine=(u,l)=>!!u&&(u.role==='owner'||can(u,'seeAll')||l.ownerId===u.id||l.engineerId===u.id);

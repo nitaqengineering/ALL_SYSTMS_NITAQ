@@ -104,6 +104,18 @@ function PartnerDirectory({sb,db,me,contractors=false}){
  const dialog=useRef(null),lock=useRef(false);
  const digits=s=>String(s).replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)&15));
  const key=s=>digits(s).trim().toLowerCase().replace(/[أإآ]/g,'ا');
+ async function removePartner(x){
+   if(contractors||lock.current||!x.editable||!can(me,'partnerDelete')||!canWritePartners(me))return;
+   if(!confirm('حذف «'+x.name+'» من سجل المطورين والبروكر؟ سيتم حفظ نسخة للاسترجاع.'))return;
+   lock.current=true;wait(true);fail('');say('');
+   try{
+     const result=await sb.rpc('nitaq_crm_archive_partner_v1',{p_id:x.id,p_rev:x.rev});
+     if(result.error||result.data!==true)throw result.error||new Error();
+     setRows(old=>old.filter(row=>row.id!==x.id));say('تم حذف '+x.name+' من السجل');
+   }catch(e){
+     fail(e.code==='23503'?'الجهة مرتبطة بعميل أو مشروع. غيّر جهة الإحالة أولًا.':e.code==='40001'?'تغيّرت البيانات. حدّث السجل وراجع الاسم قبل الحذف.':e.code==='42501'?'الحذف غير متاح. حدّث السجل وراجع الصلاحيات.':'لم يتأكد الحذف. حدّث السجل.');
+   }finally{lock.current=false;wait(false)}
+ }
  async function sync(item=null){
    if(lock.current)return;
    lock.current=true; wait(true);fail('');say('');
@@ -139,7 +151,7 @@ function PartnerDirectory({sb,db,me,contractors=false}){
    </div>
    {notice&&<p role="status">{notice}</p>}{!draft&&error&&<p role="alert">{error}</p>}
    <p className="hint">كل عميل مرتبط يُحسب مرة واحدة، وكل رقم مشروع مرة واحدة، بما في ذلك الأرشيف ضمن صلاحياتك.</p><div className="partnerGrid"><table><thead><tr>{['الاسم','النوع','العملاء','المشاريع','الشركة','الهاتف','البريد الإلكتروني','المنطقة','ملاحظات','الإجراء'].map(t=><th key={t}>{t}</th>)}</tr></thead>
-   <tbody>{visible.map(x=><tr key={x.id}><td><b>{x.name}</b></td><td><span className="svchip">{x.kind}</span></td>{countCell(x,'clients')}{countCell(x,'projects')}<td>{x.company||'—'}</td><td><a dir="ltr" href={'tel:'+x.phone}>{x.phone}</a></td><td dir="ltr">{x.email||'—'}</td><td>{x.area||'—'}</td><td>{x.notes||'—'}</td><td>{canWritePartners(me)&&x.editable?<button className="btn ghost sm" onClick={()=>open({...x})}>تعديل</button>:'عرض فقط'}</td></tr>)}</tbody></table>
+   <tbody>{visible.map(x=><tr key={x.id}><td><b>{x.name}</b></td><td><span className="svchip">{x.kind}</span></td>{countCell(x,'clients')}{countCell(x,'projects')}<td>{x.company||'—'}</td><td><a dir="ltr" href={'tel:'+x.phone}>{x.phone}</a></td><td dir="ltr">{x.email||'—'}</td><td>{x.area||'—'}</td><td>{x.notes||'—'}</td><td>{canWritePartners(me)&&x.editable?<><button className="btn ghost sm" onClick={()=>open({...x})}>تعديل</button>{!contractors&&can(me,'partnerDelete')&&<button type="button" disabled={busy} className="btn sm danger" aria-label={'حذف '+x.name} onClick={()=>removePartner(x)}>حذف</button>}</>:'عرض فقط'}</td></tr>)}</tbody></table>
    {!visible.length&&!error&&<p role="status">{busy?'جارٍ تحميل الجهات…':rows.length?'لا توجد نتائج مطابقة':canWritePartners(me)?(contractors?'سجّل أول مقاول من «إضافة مقاول».':'سجّل أول مطوّر أو بروكر من «إضافة جهة».'):'لا توجد جهات متاحة حالياً'}</p>}</div>
    {details&&<ReferralDetails {...details} group={totals.get(details.partner.id)} close={()=>showDetails(null)}/>}
    {draft&&<dialog ref={dialog} aria-label="بيانات الجهة" onCancel={e=>{e.preventDefault();if(!busy)open(null)}}>
@@ -1113,6 +1125,10 @@ function App(){
     if(cloudRef.current.status!=='ready'&&cloudRef.current.status!=='local'){toast('انتظر اتصال الحساب قبل التعديل');return false;}
     try{
       const edits=NitaqCrmSafety.delta(current,next).filter(c=>c.entity!=='audit');
+      if(cloudRef.current.status==='ready'&&!can(me,'assign')&&edits.some(c=>c.entity==='lead'&&c.after&&
+        ['ownerId','engineerId'].some(k=>c.before?c.before[k]!==c.after[k]:c.after[k]&&c.after[k]!==me.id))){
+        toast('تغيير المسؤول أو المهندس يحتاج صلاحية الإسناد. لم تُحفظ هذه العملية.');return false;
+      }
       const changes=diffDb(current,next);
       const now=new Date().toISOString();
       const rows=changes.map(c=>({...c,aid:uid(),at:now,byId:me?.id||'',label:label||''}));
@@ -1480,7 +1496,7 @@ function App(){
   return <>
     <div className="main" data-screen={view}>
       <header className="top">
-        <div className="crmTitle"><strong dir="ltr">NITAQ</strong><h2>{t1}</h2><span className="vchip" dir="ltr" title={t2}>CRM 20.12 R12</span></div>
+        <div className="crmTitle"><strong dir="ltr">NITAQ</strong><h2>{t1}</h2><span className="vchip" dir="ltr" title={t2}>CRM 20.12 R13</span></div>
         <span className="grow"/>
         {inCloud&&<span className="svchip" style={{background:'var(--green-soft,#eafbea)',color:'var(--green,#1a7f37)'}}
             title="الجهاز متصل بالسحابة — التعديلات بتوصل لباقي المستخدمين لحظياً">☁ سحابي</span>}

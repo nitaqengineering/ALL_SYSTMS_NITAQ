@@ -249,6 +249,9 @@ const PERMS = [{
   id: 'partnerEdit',
   l: 'إضافة وتعديل المطورين والبروكر والمقاولين ضمن نطاق الصلاحيات'
 }, {
+  id: 'partnerDelete',
+  l: 'حذف المطورين والبروكر غير المرتبطين بعملاء (يتطلب التعديل)'
+}, {
   id: 'partnerView',
   l: 'عرض سجل المطورين والبروكر والمقاولين واختيار جهة الإحالة'
 }];
@@ -264,7 +267,8 @@ const BASE_PERMS = {
   data: false,
   clients: false,
   partnerView: false,
-  partnerEdit: false
+  partnerEdit: false,
+  partnerDelete: false
 };
 const can = (u, p) => !!u && (u.role === 'owner' || !!(u.perms || {})[p]);
 /* سجلاتي = أنا المسؤول أو أنا المهندس */
@@ -3133,14 +3137,18 @@ function Records({
           ph: "\u0648\u0635\u0641 \u0627\u0644\u0645\u0634\u0631\u0648\u0639"
         });
       case 'owner':
-        return /*#__PURE__*/React.createElement(EdSel, {
+        return !can(me, 'assign') ? /*#__PURE__*/React.createElement("span", {
+          title: "\u062A\u063A\u064A\u064A\u0631 \u0627\u0644\u0625\u0633\u0646\u0627\u062F \u064A\u062D\u062A\u0627\u062C \u0635\u0644\u0627\u062D\u064A\u0629 \u062A\u0648\u0632\u064A\u0639 \u0627\u0644\u0645\u0633\u0624\u0648\u0644 \u0648\u0627\u0644\u0645\u0647\u0646\u062F\u0633"
+        }, uName(db, l.ownerId) || '—') : /*#__PURE__*/React.createElement(EdSel, {
           v: l.ownerId,
           on: P(l.id, 'ownerId'),
           opts: withVal(uOpts(db), l.ownerId),
           cls: "wide2"
         });
       case 'eng':
-        return /*#__PURE__*/React.createElement(EdSel, {
+        return !can(me, 'assign') ? /*#__PURE__*/React.createElement("span", {
+          title: "\u062A\u063A\u064A\u064A\u0631 \u0627\u0644\u0625\u0633\u0646\u0627\u062F \u064A\u062D\u062A\u0627\u062C \u0635\u0644\u0627\u062D\u064A\u0629 \u062A\u0648\u0632\u064A\u0639 \u0627\u0644\u0645\u0633\u0624\u0648\u0644 \u0648\u0627\u0644\u0645\u0647\u0646\u062F\u0633"
+        }, uName(db, l.engineerId) || '—') : /*#__PURE__*/React.createElement(EdSel, {
           v: l.engineerId,
           on: P(l.id, 'engineerId'),
           opts: withVal(uOpts(db), l.engineerId),
@@ -3779,17 +3787,21 @@ function LeadDrawer({
     placeholder: "\u0627\u0633\u0643\u062A\u0634"
   })), /*#__PURE__*/React.createElement(Field, {
     label: "\u0627\u0644\u0645\u0633\u0624\u0648\u0644"
-  }, /*#__PURE__*/React.createElement(Sel, {
+  }, can(me, 'assign') ? /*#__PURE__*/React.createElement(Sel, {
     v: L.ownerId,
     on: v => set('ownerId', v),
     opts: withVal(uOpts(db), L.ownerId)
-  })), /*#__PURE__*/React.createElement(Field, {
+  }) : /*#__PURE__*/React.createElement("span", {
+    title: "\u062A\u063A\u064A\u064A\u0631 \u0627\u0644\u0625\u0633\u0646\u0627\u062F \u064A\u062D\u062A\u0627\u062C \u0635\u0644\u0627\u062D\u064A\u0629 \u062A\u0648\u0632\u064A\u0639 \u0627\u0644\u0645\u0633\u0624\u0648\u0644 \u0648\u0627\u0644\u0645\u0647\u0646\u062F\u0633"
+  }, uName(db, L.ownerId) || '—')), /*#__PURE__*/React.createElement(Field, {
     label: "\u0627\u0644\u0645\u0647\u0646\u062F\u0633"
-  }, /*#__PURE__*/React.createElement(Sel, {
+  }, can(me, 'assign') ? /*#__PURE__*/React.createElement(Sel, {
     v: L.engineerId,
     on: v => set('engineerId', v),
     opts: withVal(uOpts(db), L.engineerId)
-  }))), /*#__PURE__*/React.createElement(Field, {
+  }) : /*#__PURE__*/React.createElement("span", {
+    title: "\u062A\u063A\u064A\u064A\u0631 \u0627\u0644\u0625\u0633\u0646\u0627\u062F \u064A\u062D\u062A\u0627\u062C \u0635\u0644\u0627\u062D\u064A\u0629 \u062A\u0648\u0632\u064A\u0639 \u0627\u0644\u0645\u0633\u0624\u0648\u0644 \u0648\u0627\u0644\u0645\u0647\u0646\u062F\u0633"
+  }, uName(db, L.engineerId) || '—'))), /*#__PURE__*/React.createElement(Field, {
     label: "\u0631\u0627\u0628\u0637 \u062C\u0631\u0648\u0628 \u0627\u0644\u0648\u0627\u062A\u0633\u0627\u0628 \u2014 \u062E\u0627\u0635 \u0628\u0627\u0644\u0627\u0633\u0643\u062A\u0634 \u062F\u0647 \u0628\u0633",
     hint: "\u0645\u0646 \u062F\u0627\u062E\u0644 \u0627\u0644\u062C\u0631\u0648\u0628: \u0645\u0639\u0644\u0648\u0645\u0627\u062A \u0627\u0644\u0645\u062C\u0645\u0648\u0639\u0629 \u2190 \u0631\u0627\u0628\u0637 \u0627\u0644\u062F\u0639\u0648\u0629 \u2190 \u0646\u0633\u062E \u0627\u0644\u0631\u0627\u0628\u0637. \u0627\u0644\u0635\u0642\u0647 \u0647\u0646\u0627 \u0645\u0631\u0629 \u0648\u0627\u062D\u062F\u0629."
   }, /*#__PURE__*/React.createElement("div", {
@@ -5737,6 +5749,28 @@ function PartnerDirectory({
     lock = useRef(false);
   const digits = s => String(s).replace(/[٠-٩۰-۹]/g, c => String(c.charCodeAt(0) & 15));
   const key = s => digits(s).trim().toLowerCase().replace(/[أإآ]/g, 'ا');
+  async function removePartner(x) {
+    if (contractors || lock.current || !x.editable || !can(me, 'partnerDelete') || !canWritePartners(me)) return;
+    if (!confirm('حذف «' + x.name + '» من سجل المطورين والبروكر؟ سيتم حفظ نسخة للاسترجاع.')) return;
+    lock.current = true;
+    wait(true);
+    fail('');
+    say('');
+    try {
+      const result = await sb.rpc('nitaq_crm_archive_partner_v1', {
+        p_id: x.id,
+        p_rev: x.rev
+      });
+      if (result.error || result.data !== true) throw result.error || new Error();
+      setRows(old => old.filter(row => row.id !== x.id));
+      say('تم حذف ' + x.name + ' من السجل');
+    } catch (e) {
+      fail(e.code === '23503' ? 'الجهة مرتبطة بعميل أو مشروع. غيّر جهة الإحالة أولًا.' : e.code === '40001' ? 'تغيّرت البيانات. حدّث السجل وراجع الاسم قبل الحذف.' : e.code === '42501' ? 'الحذف غير متاح. حدّث السجل وراجع الصلاحيات.' : 'لم يتأكد الحذف. حدّث السجل.');
+    } finally {
+      lock.current = false;
+      wait(false);
+    }
+  }
   async function sync(item = null) {
     if (lock.current) return;
     lock.current = true;
@@ -5843,12 +5877,18 @@ function PartnerDirectory({
     href: 'tel:' + x.phone
   }, x.phone)), /*#__PURE__*/React.createElement("td", {
     dir: "ltr"
-  }, x.email || '—'), /*#__PURE__*/React.createElement("td", null, x.area || '—'), /*#__PURE__*/React.createElement("td", null, x.notes || '—'), /*#__PURE__*/React.createElement("td", null, canWritePartners(me) && x.editable ? /*#__PURE__*/React.createElement("button", {
+  }, x.email || '—'), /*#__PURE__*/React.createElement("td", null, x.area || '—'), /*#__PURE__*/React.createElement("td", null, x.notes || '—'), /*#__PURE__*/React.createElement("td", null, canWritePartners(me) && x.editable ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
     className: "btn ghost sm",
     onClick: () => open({
       ...x
     })
-  }, "\u062A\u0639\u062F\u064A\u0644") : 'عرض فقط'))))), !visible.length && !error && /*#__PURE__*/React.createElement("p", {
+  }, "\u062A\u0639\u062F\u064A\u0644"), !contractors && can(me, 'partnerDelete') && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    disabled: busy,
+    className: "btn sm danger",
+    "aria-label": 'حذف ' + x.name,
+    onClick: () => removePartner(x)
+  }, "\u062D\u0630\u0641")) : 'عرض فقط'))))), !visible.length && !error && /*#__PURE__*/React.createElement("p", {
     role: "status"
   }, busy ? 'جارٍ تحميل الجهات…' : rows.length ? 'لا توجد نتائج مطابقة' : canWritePartners(me) ? contractors ? 'سجّل أول مقاول من «إضافة مقاول».' : 'سجّل أول مطوّر أو بروكر من «إضافة جهة».' : 'لا توجد جهات متاحة حالياً')), details && /*#__PURE__*/React.createElement(ReferralDetails, _extends({}, details, {
     group: totals.get(details.partner.id),
@@ -8109,6 +8149,10 @@ function App() {
     }
     try {
       const edits = NitaqCrmSafety.delta(current, next).filter(c => c.entity !== 'audit');
+      if (cloudRef.current.status === 'ready' && !can(me, 'assign') && edits.some(c => c.entity === 'lead' && c.after && ['ownerId', 'engineerId'].some(k => c.before ? c.before[k] !== c.after[k] : c.after[k] && c.after[k] !== me.id))) {
+        toast('تغيير المسؤول أو المهندس يحتاج صلاحية الإسناد. لم تُحفظ هذه العملية.');
+        return false;
+      }
       const changes = diffDb(current, next);
       const now = new Date().toISOString();
       const rows = changes.map(c => ({
@@ -8894,7 +8938,7 @@ function App() {
     className: "vchip",
     dir: "ltr",
     title: t2
-  }, "CRM 20.12 R12")), /*#__PURE__*/React.createElement("span", {
+  }, "CRM 20.12 R13")), /*#__PURE__*/React.createElement("span", {
     className: "grow"
   }), inCloud && /*#__PURE__*/React.createElement("span", {
     className: "svchip",

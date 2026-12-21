@@ -235,6 +235,11 @@
           "migration": "database/crm/contractors.sql"
         },
         {
+          "name": "nitaq_crm_archive_partner_v1",
+          "params": ["p_id","p_rev"],
+          "migration": "database/crm/archive_partner.sql"
+        },
+        {
           "name": "nitaq_crm_partners_v1",
           "params": ["p_item"],
           "migration": "database/crm/partners_directory.sql"
