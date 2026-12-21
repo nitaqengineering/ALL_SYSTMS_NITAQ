@@ -225,6 +225,11 @@
           "migration": "database/crm/20261109_001_safe_mutations.sql"
         },
         {
+          "name": "nitaq_crm_contractors_v1",
+          "params": ["p_item"],
+          "migration": "database/crm/contractors.sql"
+        },
+        {
           "name": "nitaq_crm_partners_v1",
           "params": ["p_item"],
           "migration": "database/crm/partners_directory.sql"

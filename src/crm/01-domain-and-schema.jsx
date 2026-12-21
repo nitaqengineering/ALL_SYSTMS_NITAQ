@@ -129,9 +129,9 @@ const PERMS=[
  {id:'groups',  l:'ربط الجروبات'},
  {id:'lookups', l:'تعديل القوائم'},
  {id:'data',    l:'التصدير والاسترجاع والمسح'},
- {id:'clients', l:'يفتح شاشة «العملاء» وسجل المطورين والبروكر'},
- {id:'partnerEdit', l:'إضافة وتعديل المطورين والبروكر ضمن نطاق الصلاحيات'},
- {id:'partnerView', l:'عرض سجل المطورين والبروكر واختيار جهة الإحالة'}
+ {id:'clients', l:'يفتح شاشة «العملاء» وسجل المطورين والبروكر والمقاولين'},
+ {id:'partnerEdit', l:'إضافة وتعديل المطورين والبروكر والمقاولين ضمن نطاق الصلاحيات'},
+ {id:'partnerView', l:'عرض سجل المطورين والبروكر والمقاولين واختيار جهة الإحالة'}
 ];
 const BASE_PERMS={seeAll:false,editAll:false,assign:false,del:false,dash:false,reports:false,groups:true,lookups:false,data:false,clients:false,partnerView:false,partnerEdit:false};
 const can=(u,p)=>!!u&&(u.role==='owner'||!!((u.perms||{})[p]));

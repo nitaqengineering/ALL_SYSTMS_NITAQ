@@ -1,6 +1,7 @@
 function referralKind(source){
  const key=String(source||'').trim().toLowerCase();
  if(['broker','بروكر','وسيط','وسيط عقاري'].includes(key))return 'بروكر';
+ if(['contractor','مقاول','مقاول جديد'].includes(key))return 'مقاول';
  if(['developer','مطور','مطوّر','مطور عقاري'].includes(key))return 'مطور';
  return '';
 }
@@ -8,6 +9,7 @@ function referralSources(list,current){
  const opts=[...list];
  if(!opts.some(v=>referralKind(v)==='بروكر'))opts.push('Broker');
  if(!opts.some(v=>referralKind(v)==='مطور'))opts.push('Developer');
+ if(!opts.some(v=>referralKind(v)==='مقاول'))opts.push('Contractor');
  return withVal(opts,current).map(v=>typeof v==='string'&&referralKind(v)?{id:v,l:referralKind(v)}:v);
 }
 function changeSource(c,source){
@@ -16,6 +18,7 @@ function changeSource(c,source){
 }
 function ReferralPicker({c,directory,on,disabled}){
  const kind=referralKind(c.source);
+ if(directory?.byType)directory=kind==='مقاول'?directory.byType.contractors:directory.byType.partners;
  const choices=(directory?.rows||[]).filter(x=>x.kind===kind);
  const current=c.partnerId||'';
  const missing=current&&!choices.some(x=>x.id===current);
@@ -87,7 +90,9 @@ function ReferralDetails({partner,group,mode,close}){
  </dialog>
 }
 const canWritePartners=me=>can(me,'clients')||can(me,'partnerEdit');
-function PartnerDirectory({sb,db,me}){
+function PartnerDirectory({sb,db,me,contractors=false}){
+ const title=contractors?'سجل المقاولين':'سجل المطورين والبروكر';
+ const addLabel=contractors?'إضافة مقاول':'إضافة جهة';
  const [details,showDetails]=useState(null);
  const countCell=(partner,mode)=>{
    const count=totals.get(partner.id)?.[mode].size||0;
@@ -103,12 +108,12 @@ function PartnerDirectory({sb,db,me}){
    if(lock.current)return;
    lock.current=true; wait(true);fail('');say('');
    try{
-     const result=await sb.rpc('nitaq_crm_partners_v1',{p_item:item});
+     const result=contractors?await sb.rpc('nitaq_crm_contractors_v1',{p_item:item}):await sb.rpc('nitaq_crm_partners_v1',{p_item:item});
      if(result.error)throw result.error;
      if(item){
        const saved=result.data;
        setRows(old=>[saved,...old.filter(x=>x.id!==saved.id)]);
-       edit(null);search('');choose('');say('تم حفظ '+saved.name+' في سجل المطورين والبروكر');
+       edit(null);search('');choose('');say('تم حفظ '+saved.name+' في '+title);
      }else setRows(result.data);
    }catch(e){
      fail(e.code==='23505'?'رقم الهاتف مسجل بالفعل. ابحث عنه في السجل.':e.code==='40001'?'عدّل مستخدم آخر هذه الجهة. انسخ تعديلاتك ثم أغلق النافذة وحدّث السجل قبل المحاولة.':e.code==='42501'?'لا توجد صلاحية لهذا الإجراء.':item?'لم يتأكد الحفظ. راجع الاتصال وحدّث السجل.':'تعذّر تحميل السجل. حاول التحديث.');
@@ -126,20 +131,20 @@ function PartnerDirectory({sb,db,me}){
  };
  return <section className="partnerBook">
    <div className="partnerTools">
-    <input className="in" type="search" aria-label="بحث في المطورين والبروكر" value={q} placeholder="بحث بالاسم أو الشركة أو الهاتف أو المنطقة" onChange={e=>search(e.target.value)}/>
-    <select className="in" aria-label="نوع الجهة" value={filter} onChange={e=>choose(e.target.value)}><option value="">كل الجهات</option><option value="مطور">المطورون</option><option value="بروكر">البروكر</option></select>
+    <input className="in" type="search" aria-label={'بحث في '+title} value={q} placeholder="بحث بالاسم أو الشركة أو الهاتف أو المنطقة" onChange={e=>search(e.target.value)}/>
+    {!contractors&&<select className="in" aria-label="نوع الجهة" value={filter} onChange={e=>choose(e.target.value)}><option value="">كل الجهات</option><option value="مطور">المطورون</option><option value="بروكر">البروكر</option></select>}
     <b>{visible.length} جهة</b>
     <button className="btn ghost" disabled={busy} onClick={()=>sync()}>تحديث السجل</button>
-    {canWritePartners(me)&&<button className="btn gold" disabled={busy} onClick={()=>open({kind:filter||'مطور',name:'',company:'',phone:'',email:'',area:'',notes:''})}>+ إضافة جهة</button>}
+    {canWritePartners(me)&&<button className="btn gold" disabled={busy} onClick={()=>open({kind:contractors?'مقاول':filter||'مطور',name:'',company:'',phone:'',email:'',area:'',notes:''})}>+ {addLabel}</button>}
    </div>
    {notice&&<p role="status">{notice}</p>}{!draft&&error&&<p role="alert">{error}</p>}
    <p className="hint">كل عميل مرتبط يُحسب مرة واحدة، وكل رقم مشروع مرة واحدة، بما في ذلك الأرشيف ضمن صلاحياتك.</p><div className="partnerGrid"><table><thead><tr>{['الاسم','النوع','العملاء','المشاريع','الشركة','الهاتف','البريد الإلكتروني','المنطقة','ملاحظات','الإجراء'].map(t=><th key={t}>{t}</th>)}</tr></thead>
    <tbody>{visible.map(x=><tr key={x.id}><td><b>{x.name}</b></td><td><span className="svchip">{x.kind}</span></td>{countCell(x,'clients')}{countCell(x,'projects')}<td>{x.company||'—'}</td><td><a dir="ltr" href={'tel:'+x.phone}>{x.phone}</a></td><td dir="ltr">{x.email||'—'}</td><td>{x.area||'—'}</td><td>{x.notes||'—'}</td><td>{canWritePartners(me)&&x.editable?<button className="btn ghost sm" onClick={()=>open({...x})}>تعديل</button>:'عرض فقط'}</td></tr>)}</tbody></table>
-   {!visible.length&&!error&&<p role="status">{busy?'جارٍ تحميل الجهات…':rows.length?'لا توجد نتائج مطابقة':canWritePartners(me)?'سجّل أول مطوّر أو بروكر من «إضافة جهة».':'لا توجد جهات متاحة حالياً'}</p>}</div>
+   {!visible.length&&!error&&<p role="status">{busy?'جارٍ تحميل الجهات…':rows.length?'لا توجد نتائج مطابقة':canWritePartners(me)?(contractors?'سجّل أول مقاول من «إضافة مقاول».':'سجّل أول مطوّر أو بروكر من «إضافة جهة».'):'لا توجد جهات متاحة حالياً'}</p>}</div>
    {details&&<ReferralDetails {...details} group={totals.get(details.partner.id)} close={()=>showDetails(null)}/>}
    {draft&&<dialog ref={dialog} aria-label="بيانات الجهة" onCancel={e=>{e.preventDefault();if(!busy)open(null)}}>
-    <form onSubmit={submit}><h3>{draft.id?'تعديل الجهة':'إضافة جهة'}</h3>
-    <label>النوع<select className="in" value={draft.kind} onChange={e=>edit({...draft,kind:e.target.value})}><option>مطور</option><option>بروكر</option></select></label>
+    <form onSubmit={submit}><h3>{draft.id?(contractors?'تعديل المقاول':'تعديل الجهة'):addLabel}</h3>
+    {!contractors&&<label>النوع<select className="in" value={draft.kind} onChange={e=>edit({...draft,kind:e.target.value})}><option>مطور</option><option>بروكر</option></select></label>}
     {[['name','الاسم'],['company','الشركة'],['phone','الهاتف','tel'],['email','البريد الإلكتروني','email'],['area','المنطقة']].map(([k,l,t])=><label key={k}>{l}{['phone','name'].includes(k)&&' *'}<input className="in" type={t||'text'} dir={t?'ltr':'auto'} required={['phone','name'].includes(k)} maxLength={t==='email'?254:140} value={draft[k]} onChange={e=>edit({...draft,[k]:e.target.value})}/></label>)}
     <label>ملاحظات<textarea className="in" maxLength={2000} value={draft.notes} onChange={e=>edit({...draft,notes:e.target.value})}/></label>
     {error&&<p role="alert">{error}</p>}
@@ -527,12 +532,12 @@ function Data({db,setDb,toast,mode,badKeys,flush,inCloud,sbCfg,setSbCfg,cloudSb}
 
 /* ============ التطبيق ============ */
 const NAV=[{g:'التشغيل اليومي'},
- {id:'today',l:'يومي',ic:'◈'},{id:'records',l:'سجل العملاء',ic:'▤'},{id:'partners',l:'سجل المطورين والبروكر',ic:'◫',p:'clients'},{id:'archive',l:'الأرشيف',ic:'⛃'},{id:'clients',l:'العملاء',ic:'◎',p:'clients'},{id:'tasks',l:'المهام',ic:'✓'},{id:'agenda',l:'جدول المكتب',ic:'▦'},{id:'field',l:'المعاينات والمخططات',ic:'▥'},{id:'timer',l:'أوقات العمل',ic:'⏱',cloud:true},
+ {id:'today',l:'يومي',ic:'◈'},{id:'records',l:'سجل العملاء',ic:'▤'},{id:'partners',l:'سجل المطورين والبروكر',ic:'◫',p:'clients'},{id:'contractors',l:'سجل المقاولين',ic:'▧',p:'clients'},{id:'archive',l:'الأرشيف',ic:'⛃'},{id:'clients',l:'العملاء',ic:'◎',p:'clients'},{id:'tasks',l:'المهام',ic:'✓'},{id:'agenda',l:'جدول المكتب',ic:'▦'},{id:'field',l:'المعاينات والمخططات',ic:'▥'},{id:'timer',l:'أوقات العمل',ic:'⏱',cloud:true},
  {g:'القرار'},{id:'dash',l:'لوحة التحكم',ic:'◆',p:'dash'},{id:'reports',l:'التقارير',ic:'◇',p:'reports'},
  {g:'الإعداد'},{id:'groups',l:'ربط الجروبات',ic:'✆',p:'groups'},{id:'users',l:'المستخدمون',ic:'◍',owner:true},
  {id:'audit',l:'سجل التغييرات',ic:'⟲'},{id:'lookups',l:'القوائم',ic:'≡',p:'lookups'},{id:'data',l:'البيانات والنسخ',ic:'⇪',p:'data'}];
 const TITLES={agenda:['جدول المكتب','المواعيد والفرص وتوزيع العمل'],field:['المعاينات والمخططات','زيارات الموقع · 2D · 3D'],today:['يومي','المتأخر · اليوم · التسليمات · المتابعة'],
- partners:['سجل المطورين والبروكر','دليل مستقل لجهات التواصل'],records:['سجل العملاء','كل الاسكتشات والمشاريع في مكان واحد'],clients:['العملاء','عميل واحد وكل اسكتشاته'],
+ contractors:['سجل المقاولين','المقاولون وإحالات العملاء والمشاريع'],partners:['سجل المطورين والبروكر','دليل مستقل لجهات التواصل'],records:['سجل العملاء','كل الاسكتشات والمشاريع في مكان واحد'],clients:['العملاء','عميل واحد وكل اسكتشاته'],
  archive:['الأرشيف','السجلات اللي حالتها Done'],
  tasks:['المهام','مهام المهندسين ومواعيد تسليمها'],
  dash:['لوحة التحكم','صورة الشغل دلوقتي'],
@@ -1163,7 +1168,7 @@ function App(){
     const h=ev=>{if((ev.ctrlKey||ev.metaKey)&&(ev.key==='z'||ev.key==='Z')){
       const tag=(ev.target&&ev.target.tagName)||'';
       if(tag==='INPUT'||tag==='TEXTAREA') return;   /* سيب تراجع الكتابة للمتصفح */
-      if(document.querySelector('[data-screen="partners"]'))return;
+      if(document.querySelector('[data-screen="partners"],[data-screen="contractors"]'))return;
       ev.preventDefault(); undo();}};
     window.addEventListener('keydown',h);
     return ()=>window.removeEventListener('keydown',h);
@@ -1217,15 +1222,19 @@ function App(){
     let active=true;
     const load=async()=>{
       try{
-        const {data,error}=await cloud.sb.rpc('nitaq_crm_partners_v1',{p_item:null});
-        if(error||!Array.isArray(data))throw Error();
-        const rows=data.map(({id,name,kind,company,phone})=>({id,name,kind,company,phone})).sort((a,b)=>a.name.localeCompare(b.name,'ar'));
-        if(active)setRefList({scope:refScope,rows});
+        const [partners,contractors]=await Promise.allSettled([
+          cloud.sb.rpc('nitaq_crm_partners_v1',{p_item:null}),
+          cloud.sb.rpc('nitaq_crm_contractors_v1',{p_item:null})
+        ]);
+        const list=({value})=>!Array.isArray(value?.data)||value.error
+          ? {error:'تعذّر تحميل الأسماء',retry:()=>retryRefs(n=>n+1)}
+          : {rows:value.data.map(({id,name,kind,company,phone})=>({id,name,kind,company,phone})).sort((a,b)=>a.name.localeCompare(b.name,'ar'))};
+        if(active)setRefList({scope:refScope,byType:{partners:list(partners),contractors:list(contractors)}});
       }catch{if(active)setRefList({scope:refScope,error:'تعذّر تحميل الأسماء',retry:()=>retryRefs(n=>n+1)})}
     };
     load();return ()=>{active=false};
   },[refScope,needRefs,cloud.sb,refTick,!!drawer]);
-  const directory=!refScope?{error:inCloud?'تحتاج صلاحية عرض سجل المطورين والبروكر':'يتطلب اتصالاً بالسحابة'}:refList?.scope===refScope?refList:null;
+  const directory=!refScope?{error:inCloud?'تحتاج صلاحية عرض جهات الإحالة':'يتطلب اتصالاً بالسحابة'}:refList?.scope===refScope?refList:null;
   const scoped={...db,leads:myLeads,directory};
   const pick=u=>{setMeId(u.id);setDb({...db,ui:{...(db.ui||{}),me:u.id}});setView('today')};
   const logout=async()=>{
@@ -1462,7 +1471,7 @@ function App(){
   if(inCloud&&!me) return <CloudSplash text="جاري تجهيز حسابك…"
     hint="لو الشاشة دي فضلت زي ما هي، اطلب من المالك يعمل لك دعوة بنفس الإيميل من شاشة (المستخدمون)."/>;
 
-  const allow=n=>n.id==='partners'?inCloud&&(canWritePartners(me)||can(me,'partnerView')):n.owner?me.role==='owner':n.cloud?inCloud:(n.p?can(me,n.p):true);
+  const allow=n=>['partners','contractors'].includes(n.id)?inCloud&&(canWritePartners(me)||can(me,'partnerView')):n.owner?me.role==='owner':n.cloud?inCloud:(n.p?can(me,n.p):true);
   const nav=NAV.filter(n=>n.g||allow(n));
   if(!nav.some(n=>n.id===view)) { if(view!=='today') setTimeout(()=>setView('today'),0); }
 
@@ -1471,11 +1480,11 @@ function App(){
   return <>
     <div className="main" data-screen={view}>
       <header className="top">
-        <div className="crmTitle"><strong dir="ltr">NITAQ</strong><h2>{t1}</h2><span className="vchip" dir="ltr" title={t2}>CRM 20.12 R11</span></div>
+        <div className="crmTitle"><strong dir="ltr">NITAQ</strong><h2>{t1}</h2><span className="vchip" dir="ltr" title={t2}>CRM 20.12 R12</span></div>
         <span className="grow"/>
         {inCloud&&<span className="svchip" style={{background:'var(--green-soft,#eafbea)',color:'var(--green,#1a7f37)'}}
             title="الجهاز متصل بالسحابة — التعديلات بتوصل لباقي المستخدمين لحظياً">☁ سحابي</span>}
-        {view!=='partners'&&<><span className={'svchip '+sv.state} title={sv.state==='fail'
+        {!['partners','contractors'].includes(view)&&<><span className={'svchip '+sv.state} title={sv.state==='fail'
             ? 'فشل حفظ: '+(inCloud?'السحابة':sv.message||sv.fail.map(k=>SLICE_AR[k]||k).join(' · '))
             : sv.state==='saving' ? 'الحفظ بعد لحظة' : inCloud?'كل التعديلات محفوظة ومتشاركة':'كل التعديلات محفوظة على الجهاز'}>
           {sv.state==='saved'?'محفوظ':sv.state==='saving'?'جارٍ الحفظ…':'فشل الحفظ'}
@@ -1486,7 +1495,7 @@ function App(){
         <button className="btn ghost sm" onClick={()=>setView('audit')} title="سجل التغييرات">⟲</button>
         <button className="btn ghost sm" onClick={logout} title={inCloud?'تسجيل خروج':'تبديل المستخدم'}>
           {me.name} · {me.role==='owner'?'مالك':'مهندس'}{inCloud?' · خروج':''}</button>
-        {view!=='partners'&&<button className="btn gold" onClick={()=>setDrawer(blank())}>+ عميل جديد</button>}</header>
+        {!['partners','contractors'].includes(view)&&<button className="btn gold" onClick={()=>setDrawer(blank())}>+ عميل جديد</button>}</header>
       <aside className="side">
       <select className="crmJump" aria-label="انتقل لقسم" value={view} onChange={e=>{setFieldId('');setView(e.target.value)}}>
        {nav.filter(n=>n.id).map(n=><option key={n.id} value={n.id}>{n.l}</option>)}
@@ -1509,7 +1518,7 @@ function App(){
       {view==='today'&&<Daily db={db} me={me} open={setDrawer} logCall={setCall} done={done} snooze={snooze} go={setView} onPrint={()=>setPDlg(true)} taskDone={taskDone}/>}
       {view==='records'&&<Records field={field} batch={batch} key={"live"+me.id} db={scoped} me={me} open={setDrawer} add={()=>setDrawer(blank())} logCall={setCall} patchLead={patchLead} patchClient={patchClient} cols={cols} setCols={setCols} onPrint={p=>setPRec(p)} toast={toast} recF={recF} setRecF={setRecF} done={done}/>}
       {view==='archive'&&<Records field={field} batch={batch} key={"archive"+me.id} db={scoped} me={me} open={setDrawer} add={()=>setDrawer(blank())} logCall={setCall} patchLead={patchLead} patchClient={patchClient} cols={cols} setCols={setCols} onPrint={p=>setPRec(p)} toast={toast} recF={archF} setRecF={setArchF} archived done={done}/>}
-      {view==='partners'&&inCloud&&(canWritePartners(me)||can(me,'partnerView'))&&<PartnerDirectory db={db} me={me} key={me.id} sb={cloud.sb}/>}
+      {['partners','contractors'].includes(view)&&inCloud&&(canWritePartners(me)||can(me,'partnerView'))&&<PartnerDirectory contractors={view==='contractors'} db={db} me={me} key={view+me.id} sb={cloud.sb}/>}
       {view==='clients'&&<Clients db={scoped} open={setDrawer} addFor={c=>setDrawer(blank(c))} onPrint={p=>setPCli(p)}/>}
       {view==='tasks'&&<Tasks db={db} available={scoped.leads} me={me} addTask={addTask} patchTask={patchTask} delTask={delTask} taskDone={taskDone} taskReopen={taskReopen} toast={toast}/>}
       {view==='timer'&&inCloud&&<CrmTimerPanel timer={timer} me={me} db={db} toast={toast}/>}
