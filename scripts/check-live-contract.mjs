@@ -13,7 +13,7 @@ const live=process.argv.includes('--live'),allowFallback=process.argv.includes('
 const contract=JSON.parse(await readFile('database/frontend-contract.json','utf8'));
 
 // 1) Static: every rpc(), from() and functions.invoke() in the shipped sources is declared.
-const sources={accounting:['@accounting','public/crm/index.html',...(await readdir('public/engineering')).filter(f=>f.endsWith('.js')&&!f.startsWith('fflate')).map(f=>'public/engineering/'+f)],crm:['@crm','public/crm/safety.js']};
+const sources={accounting:['@accounting','public/crm/index.html',...(await readdir('public/engineering')).filter(f=>f.endsWith('.js')&&!f.startsWith('fflate')&&f!=='crm-contractors.js').map(f=>'public/engineering/'+f)],crm:['@crm','public/engineering/crm-contractors.js','public/crm/safety.js']};
 const used={};
 for(const [project,files] of Object.entries(sources)){
  used[project]={functions:new Set(),tables:new Set(),edgeFunctions:new Set()};

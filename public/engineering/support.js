@@ -182,12 +182,12 @@ function docStatus(d){return d.status!=='لا يلزم'&&d.expiry&&d.expiry<toda
 function docCounts(p){const docs=documentList(p);return {received:docs.filter(d=>docStatus(d)==='مستلم').length,required:docs.filter(d=>d.status!=='لا يلزم').length,total:docs.length}}
 function documentSummary(p){const d=docCounts(p),i=infoCounts(p);return `<button class="btn xs" data-docs="${esc(p.id)}">فتح ملف المستندات</button><div class="sub">بيانات ${i.complete}/${i.total} · مستندات ${d.received}/${d.required}</div><div class="sub">${requestSummary(p)}</div>`}
 
-function tenderFields(p){return field('المقاول المختار / المرشح','tendercontractor',p.tender?.contractor||'')+'<label for="tenderoffers">العروض والمقارنة / ملاحظات المناقصة</label><textarea id="tenderoffers">'+esc(p.tender?.offers||'')+'</textarea><p class="sub">توقيع عقد المقاول يُسجل مستقلًا في عمود عقد المقاول.</p>'}
+function tenderFields(p){return field('المقاول المختار / المرشح','tendercontractor',p.tender?.contractor||'')+'<button type="button" class="btn xs" data-crm-pick="one">اختيار من السجل</button><label for="tenderoffers">العروض والمقارنة / ملاحظات المناقصة</label><textarea id="tenderoffers">'+esc(p.tender?.offers||'')+'</textarea><button type="button" class="btn xs" data-crm-pick="many">إضافة مقاولين</button><p class="sub">توقيع عقد المقاول يُسجل مستقلًا في عمود عقد المقاول.</p>'}
 function tenderInput(project,key,label,value){
   const attrs=`class="document-grid-input" aria-label="${label} — مشروع ${esc(project.id)}" data-tender-project="${esc(project.id)}" data-tender-field="${key}" ${stopped(project)||(key==='engineer'?!canAssignStage():!canEditStage(project.stages.tender))?'disabled':''}`;
   if(key==='engineer')return `<select ${attrs}>${opts([...new Set(['',...people,...(value?[value]:[])])],value||'')}</select>`;
-  if(key==='offers'||key==='note')return `<textarea ${attrs} rows="2" placeholder="${label}">${esc(value)}</textarea>`;
-  return `<input ${attrs} type="${key==='date'?'date':'text'}" value="${esc(value)}">`;
+  if(key==='offers'||key==='note')return `<textarea ${attrs} rows="2" placeholder="${label}">${esc(value)}</textarea>`+(key==='offers'?'<button type="button" class="btn xs" data-crm-pick="many">إضافة مقاولين</button>':'');
+  return `<input ${attrs} type="${key==='date'?'date':'text'}" value="${esc(value)}">`+(key==='contractor'?'<button type="button" class="btn xs" data-crm-pick="one">اختيار من السجل</button>':'');
 }
 document.addEventListener('change',event=>{
   const {tenderProject,tenderField}=event.target.dataset;

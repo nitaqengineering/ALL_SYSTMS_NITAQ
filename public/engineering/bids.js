@@ -86,7 +86,7 @@
  })
  if(rev){
  $('#bidRevision').onchange=e=>show(p,+e.target.value)
- $('#addQuote').onclick=()=>form(input('name','المقاول')+input('duration','مدة التنفيذ')+input('payment','شروط الدفع')+input('exclusions','الاستثناءات أو اكتب لا يوجد')+'<p>سعر الوحدة لكل بند. اترك الخانة فارغة للبند غير المسعّر.</p>'+rev.lines.map((l,j)=>input('v'+j,esc(l.code+' · '+l.title+' / '+l.unit),false)).join(''),f=>{
+ $('#addQuote').onclick=()=>form(input('name','المقاول')+'<button type="button" class="btn xs" data-crm-pick="one">اختيار من السجل</button>'+input('duration','مدة التنفيذ')+input('payment','شروط الدفع')+input('exclusions','الاستثناءات أو اكتب لا يوجد')+'<p>سعر الوحدة لكل بند. اترك الخانة فارغة للبند غير المسعّر.</p>'+rev.lines.map((l,j)=>input('v'+j,esc(l.code+' · '+l.title+' / '+l.unit),false)).join(''),f=>{
  const offer={date:new Date(Date.now()+14400000).toISOString().slice(0,10)}
  for(const k of ['name','duration','payment','exclusions']){offer[k]=f.get(k).trim();if(!offer[k])throw Error('أكمل بيانات العرض')}
  if(offers.some(o=>o.name.toLowerCase()===offer.name.toLowerCase()))throw Error('اسم العرض مكرر. حدّد رقم المراجعة مع الاسم.')

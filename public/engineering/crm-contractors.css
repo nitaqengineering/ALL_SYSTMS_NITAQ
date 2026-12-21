@@ -1,0 +1,14 @@
+.crmTenderPicker{width:min(480px,94vw);max-height:90dvh;padding:18px;border:1px solid #ced8df;border-radius:12px;color:#132b45;background:white}
+.crmTenderPicker::backdrop{background:#10283e66}
+.crmTenderPicker header,.crmTenderPicker footer{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 0}
+.crmTenderPicker header{font-size:18px;margin-bottom:8px}
+.crmTenderPicker input{display:block;width:100%;font-size:16px;padding:10px;margin-top:5px}
+.crmTenderPicker p{font-size:14px;color:#415569}
+.crmTenderPicker [hidden]{display:none!important}
+.crmNames{max-height:42dvh;overflow:auto}
+.crmNames button{width:100%;min-height:46px;padding:10px;text-align:start;background:white;color:#132b45;border:0;border-bottom:1px solid #dae5ed;font:inherit;cursor:pointer;overflow-wrap:anywhere}
+.crmNames button:hover,.crmNames button:focus-visible{background:#edf5fc}
+.crmNames button[aria-pressed=true]{color:#07534e;background:#d9f1eb;font-weight:bold}
+.crmNames button[aria-pressed=true]::before{content:"✓  "}
+button[data-crm-pick]{margin-block:4px;color:#075b55;min-height:34px}
+:disabled+button[data-crm-pick],input[readonly]+button[data-crm-pick],textarea[readonly]+button[data-crm-pick]{display:none}
