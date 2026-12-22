@@ -2936,14 +2936,16 @@
      the mask also detects interior faces: where the point 15-30 cm in front of the face stands over a
      floor slab of that level, the face is indoors and takes the wall paint (and the wet-room or
      kitchen tiles); outward faces keep the facade material. */
-  var extDone = false;
+  var extDone = false, EXT_PAINT = /[?&]extPaint=1(&|$)/.test(location.search);
   function extInterior() {
     if (extDone || !meshGroups.ext) return; extDone = true;
     var mats = new Map();
     meshGroups.ext.traverse(function (o) {
       if (!o.isMesh || o.material === glassMat || o.material.side === THREE.BackSide || !o.userData.bk) return;
       var bucket = o.userData.bk;
-      mats.set(o.material, isPaleWallFinish(lookOf(bucket), bucket.color));
+      // the facade keeps its Revit colour, pale or not (the owner, 2026-12-22: "a colour I give a wall in
+      // Revit is meant to show"); ?extPaint=1 paints pale facades in the wall colour as before
+      mats.set(o.material, EXT_PAINT && isPaleWallFinish(lookOf(bucket), bucket.color));
     });
     mats.forEach(function (paintFacade, mat) {
       var prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey;
@@ -3035,6 +3037,7 @@
           // texture's range), so light along a wall picks out a hand-finished plaster instead of a flat
           // print; it fades with distance by itself (see triplanar). Ceilings stay smooth gypsum.
           if (wall) mat.userData.triBump = 0.0004;
+          if (f.kind === 'wall') mat.userData.srcColor = f.color; // its Revit colour, kept on the outside face (see triplanar)
           if (wall) mat.emissive.copy(mat.color).multiplyScalar(S.night ? 0 : WALL_LIFT); // the room's bounce on a painted wall (WALL_LIFT)
           triplanar(mat, procFor(wall ? 'plaster' : 'gypsum'), 1.6, 1.6, 0, f.kind === 'wall');
           mat.flatShading = !f.m.geometry.attributes.normal; mat.userData.surface = true; mat.needsUpdate = true;
@@ -6766,6 +6769,7 @@
     mat.userData.triTex = tex;
     mat.onBeforeCompile = function (sh) {
       if (zones || verticalPaint) { var Z = zoneUniforms(); Object.keys(Z).forEach(function (k) { sh.uniforms[k] = Z[k]; }); }
+      if (zones) sh.uniforms.zoneSrc = mat.userData.zoneSrcU || (mat.userData.zoneSrcU = { value: new THREE.Color(mat.userData.srcColor || '#ffffff') });
       sh.uniforms.triMap = mat.userData.triMapU || (mat.userData.triMapU = { value: tex }); mat.userData.triTex = tex; sh.uniforms.triScale = { value: new THREE.Vector2(1 / sx, 1 / sy) };
       if (variation) sh.uniforms.triRoughness = { value: variation };
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTriPos;')
@@ -6779,7 +6783,7 @@
         ].join('\n'));
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', ['#include <common>', 'varying vec3 vTriPos;', 'uniform sampler2D triMap;', 'uniform vec2 triScale;',
         variation ? 'uniform float triRoughness;' : '',
-        zones ? 'uniform sampler2D zoneMask; uniform sampler2D zoneTile; uniform vec4 zoneLv; uniform vec4 zoneB; uniform float zoneEnabled; float zoneW = 0.0;' : '', verticalPaint ? 'uniform vec3 zonePaint;' : ''].join('\n'))
+        zones ? 'uniform sampler2D zoneMask; uniform sampler2D zoneTile; uniform vec4 zoneLv; uniform vec4 zoneB; uniform float zoneEnabled; uniform vec3 zoneSrc; float zoneW = 0.0; float zoneOut = 0.0;' : '', verticalPaint ? 'uniform vec3 zonePaint;' : ''].join('\n'))
         .replace('#include <map_fragment>', [
           'vec3 triN = abs(normalize(cross(dFdx(vTriPos), dFdy(vTriPos))));',
           'vec3 triW = pow(triN, vec3(4.0)); triW /= (triW.x + triW.y + triW.z);',
@@ -6795,8 +6799,17 @@
             '  float hy = vTriPos.y - fy;',
             '  zoneW = (zoneEnabled > 0.5 && abs(zn.y) < 0.5) ? max(step(0.5, zm.r), step(0.5, zm.g)) : 0.0;',
             '  vec4 zt = texture2D(zoneTile, vTriPos.zy / 2.4) * triW.x + texture2D(zoneTile, vTriPos.xz / 2.4) * triW.y + texture2D(zoneTile, vTriPos.xy / 2.4) * triW.z;',
-            '  diffuseColor.rgb = mix(diffuseColor.rgb, sRGBToLinear(zt).rgb, zoneW); }'].join('\n') : ''].join('\n'));
+            '  diffuseColor.rgb = mix(diffuseColor.rgb, sRGBToLinear(zt).rgb, zoneW);',
+            // the outside face of a wall whose Revit type is not "Exterior" (villa 107, the owner 2026-12-22:
+            // the facade colours he gave in Revit came out as the interior paint): no room or slab in front
+            // of it, so it keeps its Revit colour; the paint is for the rooms
+            '  vec2 zo = vTriPos.xz + zn.xz * 0.3;',
+            '  vec4 zmo = texture2D(zoneMask, vec2(((zo.x - zoneB.x) / zoneB.z + li) * 0.25, (zo.y - zoneB.y) / zoneB.z));',
+            '  if (li > 0.5 && zmo.b < 0.5) zmo.b = texture2D(zoneMask, vec2(((zo.x - zoneB.x) / zoneB.z + li - 1.0) * 0.25, (zo.y - zoneB.y) / zoneB.z)).b; // a double-height void: the room below',
+            '  zoneOut = (zoneEnabled > 0.5 && abs(zn.y) < 0.5) ? 1.0 - step(0.5, zmo.b) : 0.0;',
+            '  diffuseColor.rgb = mix(diffuseColor.rgb, zoneSrc * sRGBToLinear(triT).rgb, zoneOut * (1.0 - zoneW)); }'].join('\n') : ''].join('\n'));
       if (zones) sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.20, zoneW);')
+          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= 1.0 - zoneOut; // no room bounce outside')
           .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectSpecular *= mix(1.0, 1.35, zoneW);');
       if (variation) sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>',
         '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + triRoughness * (1.0 - triT.g), 0.0, 1.0);');
