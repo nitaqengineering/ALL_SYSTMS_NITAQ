@@ -3,7 +3,7 @@
 from pyrevit import script
 
 out = script.get_output()
-out.set_title(u'خامات العرض: إضافة خامة من الريفت')
+out.set_title(u'دليل الخامات: إضافة خامة من الريفت')
 out.print_md(u'''
 # إضافة خامة من الريفت للعرض
 

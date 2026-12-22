@@ -1,4 +1,4 @@
-<!-- The same text is in Revit: the "خامات العرض" button (tools/revit/extension/.../Materials Guide.pushbutton/script.py). Keep both in step. -->
+<!-- The same text is in Revit: the "دليل الخامات" button (tools/revit/extension/.../Materials Guide.pushbutton/script.py). Keep both in step. -->
 # إضافة خامة من الريفت للعرض
 
 **القاعدة الأساسية:** الخامة اللي اسمها يبدأ بـ **NQ** هي بس اللي صورتها بتظهر في العرض.
