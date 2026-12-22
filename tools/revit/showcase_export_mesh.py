@@ -7,6 +7,7 @@ from pyrevit.api import DB
 from System.Collections.Generic import List
 from Autodesk.Revit.DB import Visual
 import io
+import math
 import os
 import re
 import json
@@ -168,6 +169,75 @@ def add_mesh(b, mesh):
         ii.append(base + int(tr.get_Index(0)))
         ii.append(base + int(tr.get_Index(1)))
         ii.append(base + int(tr.get_Index(2)))
+    return n
+
+
+# Heavy garden plants (villa 107, 2026-12-22: 91 "RD_Plant 2" at ~180k triangles each made a 557 MB
+# file the build could not read). A Planting family heavier than PLANT_CAP goes out as a low-poly bush
+# filling its own box, in its own leaf colour; light plants keep their real shape.
+PLANT_CAP = 20000
+heavy_types = {}
+
+
+def plant_cost(geo, limit):
+    n = 0
+    for g in geo:
+        if isinstance(g, DB.Mesh):
+            n += g.NumTriangles
+        elif isinstance(g, DB.Solid):
+            for f in g.Faces:  # a few curved faces can hide 100k+ triangles: count them as walk() makes them
+                try:
+                    n += f.Triangulate(0.8).NumTriangles
+                except Exception:
+                    pass
+                if n > limit:
+                    break
+        elif isinstance(g, DB.GeometryInstance):
+            n += plant_cost(g.GetInstanceGeometry(), limit)
+        if n > limit:
+            break
+    return n
+
+
+def plant_colour(geo, fb):
+    for g in geo:
+        if isinstance(g, DB.GeometryInstance):
+            c = plant_colour(g.GetInstanceGeometry(), None)
+            if c:
+                return c
+        elif isinstance(g, DB.Mesh) or isinstance(g, DB.Solid):
+            mid = g.MaterialElementId if isinstance(g, DB.Mesh) else (g.Faces.get_Item(0).MaterialElementId if g.Faces.Size else None)
+            if mid is not None and eid(mid) > 0:
+                m = material(mid, DEFAULT)
+                r, gr, b = m[0]
+                if gr >= r and gr >= b:  # a green: the leaves, not the trunk or the pot
+                    return m
+    return fb
+
+
+def add_bush(b, bb):
+    # an ellipsoid of 10 x 6 facets in the plant's box, its foot flattened on the ground
+    p, ii = b['p'], b['i']
+    base = len(p) // 3
+    cx, cy = (bb.Min.X + bb.Max.X) / 2, (bb.Min.Y + bb.Max.Y) / 2
+    rx, ry = (bb.Max.X - bb.Min.X) / 2 * 0.9, (bb.Max.Y - bb.Min.Y) / 2 * 0.9
+    z0, rz = bb.Min.Z, (bb.Max.Z - bb.Min.Z) / 2
+    seg, rings = 10, 6
+    for r in range(rings + 1):
+        a = math.pi * r / rings
+        z = z0 + rz - math.cos(a) * rz
+        k = math.sin(a) if r < rings else 0.0
+        k = max(k, 0.35) if 0 < r < rings else k
+        for s_ in range(seg):
+            t = 2 * math.pi * s_ / seg
+            x, y = cx + math.cos(t) * rx * k, cy + math.sin(t) * ry * k
+            p.append(int(round(x * FT_MM))); p.append(int(round(z * FT_MM))); p.append(int(round(-y * FT_MM)))
+    n = 0
+    for r in range(rings):
+        for s_ in range(seg):
+            a0, a1 = base + r * seg + s_, base + r * seg + (s_ + 1) % seg
+            b0, b1 = a0 + seg, a1 + seg
+            ii.extend([a0, b0, a1, a1, b0, b1]); n += 2
     return n
 
 
@@ -351,6 +421,18 @@ for e in DB.FilteredElementCollector(doc, view.Id).WhereElementIsNotElementType(
     geo = e.get_Geometry(opts)
     if geo is None:
         continue
+    if c.Name == 'Planting' and isinstance(e, DB.FamilyInstance) and e.Symbol:
+        tk = eid(e.Symbol.Id)
+        if tk not in heavy_types:
+            heavy_types[tk] = plant_cost(geo, PLANT_CAP) > PLANT_CAP
+        bb = e.get_BoundingBox(None) if heavy_types[tk] else None
+        if bb is not None:
+            n = add_bush(bucket('furn', plant_colour(geo, ((92, 118, 70), 0, ''))), bb)
+            stats['elements'] += 1
+            stats['tris'] += n
+            stats['byCategory'][c.Name] = stats['byCategory'].get(c.Name, 0) + n
+            stats['bushes'] = stats.get('bushes', 0) + 1
+            continue
     fb = DEFAULT
     if c.Material is not None:
         fb = material(c.Material.Id, DEFAULT)

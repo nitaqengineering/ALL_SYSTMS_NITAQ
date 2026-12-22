@@ -30,9 +30,9 @@ const cfg = cfgPath && cfgPath !== '-' ? JSON.parse(await readFile(cfgPath, 'utf
 // Common Revit level names → viewer names, used when the config does not name a level.
 const STOREY = [
   [/^(b|basement|bsmt)\b/i, 'Basement', 'القبو'],
-  [/^(gr|gf|g|ground)\b/i, 'Ground Floor', 'الطابق الأرضي'],
-  [/^(1st|ff|first)\b/i, 'First Floor', 'الطابق الأول'],
-  [/^(2nd|sf|second)\b/i, 'Second Floor', 'الطابق الثاني'],
+  [/^(gr|gf|gfl|g|ground|l0?0)\b/i, 'Ground Floor', 'الطابق الأرضي'],
+  [/^(1st|ff|ffl|first|l0?1)\b/i, 'First Floor', 'الطابق الأول'],
+  [/^(2nd|sf|sfl|second|l0?2)\b/i, 'Second Floor', 'الطابق الثاني'],
   [/^(rf|roof)\b/i, 'Roof', 'السطح']
 ];
 const storey = (name) => STOREY.find(([re]) => re.test(name.trim()));
