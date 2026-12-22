@@ -40,7 +40,7 @@ mats = {}
 
 
 def eid(i):
-    return i.IntegerValue if hasattr(i, 'IntegerValue') else i.Value
+    return int(i.IntegerValue if hasattr(i, 'IntegerValue') else i.Value)  # Revit 2026: Value is Int64, which json cannot write
 
 
 # Render appearance of each material (what Revit's realistic view and renderer use):

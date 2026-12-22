@@ -12,7 +12,7 @@ r3 = lambda v: round(v * FT, 3)
 
 def eid(e):
     i = e.Id
-    return i.IntegerValue if hasattr(i, 'IntegerValue') else i.Value
+    return int(i.IntegerValue if hasattr(i, 'IntegerValue') else i.Value)  # Revit 2026: Value is Int64, which json cannot write
 
 
 def bip(el, name):
