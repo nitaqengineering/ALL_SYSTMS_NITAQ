@@ -86,6 +86,10 @@ def run_node(args):
     info.CreateNoWindow = True
     info.RedirectStandardOutput = True
     info.RedirectStandardError = True
+    # node writes UTF-8; Revit 2026 (.NET 8) reads the console code page and garbled the Arabic
+    from System.Text import Encoding
+    info.StandardOutputEncoding = Encoding.UTF8
+    info.StandardErrorEncoding = Encoding.UTF8
     p = Process.Start(info)
     o = p.StandardOutput.ReadToEnd()
     e = p.StandardError.ReadToEnd()
@@ -160,6 +164,11 @@ try:
     copied = u' (اتنسخ، تقدر تلصقه مباشرة)'
 except Exception:
     copied = u''
-Process.Start(link)
+try:  # Revit 2026 (.NET 8) cannot start a URL as a process unless the shell opens it
+    web = ProcessStartInfo(link)
+    web.UseShellExecute = True
+    Process.Start(web)
+except Exception:
+    pass  # the link is printed below and on the clipboard
 out.print_md(u'**تم تحديث عرض {}** (نسخة {}) في {:.0f} ثانية: {} عنصر.\n\nالرابط{}:\n\n{}'.format(
     slug, res.get('version'), time.time() - started, (stats or {}).get('elements', '?'), copied, link))
