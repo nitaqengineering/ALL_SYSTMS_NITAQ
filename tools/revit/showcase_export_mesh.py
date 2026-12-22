@@ -438,6 +438,18 @@ for e in DB.FilteredElementCollector(doc, view.Id).WhereElementIsNotElementType(
         fb = material(c.Material.Id, DEFAULT)
     # doors are their own group: the walk mode lets the visitor pass through them
     grp = 'furn' if c.Name in FURN or eid(c.Id) in FURN_IDS else 'door' if c.Name == 'Doors' else 'arch'
+    # a Generic Model that is part of the building (villa 107, 2026-12-22: the entrance canopy, an in-place
+    # Generic Model, went out with the furniture and hid with it): in-place, or hung 2.2 m or more above its
+    # level, it is architecture, so it shows whatever the furniture button says
+    if grp == 'furn' and not kind and c.Name == 'Generic Models' and isinstance(e, DB.FamilyInstance) and e.Symbol:
+        try:
+            lv = doc.GetElement(e.LevelId) if e.LevelId is not None else None
+            bb = e.get_BoundingBox(None)
+            high = lv is not None and bb is not None and (bb.Min.Z - lv.Elevation) * 0.3048 >= 2.2
+            if e.Symbol.Family.IsInPlace or high:
+                grp = 'arch'
+        except Exception:
+            pass
     # pieces the viewer re-dresses keep their own group, so it can read each one's shape and hide it
     category_id = eid(c.Id)
     if category_id == int(DB.BuiltInCategory.OST_PlumbingFixtures):
