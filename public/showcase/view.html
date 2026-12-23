@@ -161,7 +161,7 @@ aside{overflow:auto;border-inline-start:1px solid var(--line);padding:24px;displ
   .dock.more{flex-wrap:wrap}
   .btn{padding:8px 12px;font-size:12.5px}
   #bMore{display:block;font-size:16px;line-height:1;padding:6px 12px}
-  .dock:not(.more) #bRotate,.dock:not(.more) #bWalls,.dock:not(.more) #bFurn,.dock:not(.more) #bReset,.dock:not(.more) #bExterior{display:none}
+  .dock:not(.more) #bRotate,.dock:not(.more) #bWalls,.dock:not(.more) #bFurn,.dock:not(.more) #bGarden,.dock:not(.more) #bPalms,.dock:not(.more) #bReset,.dock:not(.more) #bExterior{display:none}
   .levels{position:absolute;right:12px;bottom:calc(74px + env(safe-area-inset-bottom));flex-direction:column-reverse;gap:6px;padding:0;border:0;z-index:2}
   .levels .btn{background:rgba(16,23,37,.82);color:#C9CED8;border-radius:10px;padding:7px 10px;font-size:11.5px;box-shadow:0 4px 14px rgba(16,23,37,.25)}
   .levels .btn.on{background:var(--gold);color:var(--navy)}
@@ -223,34 +223,59 @@ aside{overflow:auto;border-inline-start:1px solid var(--line);padding:24px;displ
 .pbar,.pcards,.pfade{display:none}
 .roomnow{position:absolute;top:16px;left:50%;transform:translateX(-50%);z-index:4;padding:6px 16px;border-radius:999px;background:rgba(16,23,37,.78);color:#fff;font-size:13.5px;font-weight:600;letter-spacing:.2px;pointer-events:none;white-space:nowrap;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);box-shadow:0 4px 14px rgba(16,23,37,.22)}
 .roomnow[hidden]{display:none}
-.present .roomnow{top:82px}
+.present .roomnow{top:68px}
+.present .toast{top:108px} /* below the room's name */
 .present .pbar{display:flex;position:absolute;top:16px;left:50%;transform:translateX(-50%);z-index:5;align-items:center;gap:10px;max-width:calc(100% - 32px)}
 .pseg{display:flex;gap:2px;padding:4px;border-radius:999px;background:rgba(16,23,37,.86);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:0 8px 28px rgba(16,23,37,.28);overflow-x:auto;scrollbar-width:none}
 .ptab{padding:8px 16px;border-radius:999px;font-size:13px;color:#C9CED8;white-space:nowrap;transition:background .25s,color .25s}
 .ptab:hover{color:#fff}
 .ptab.on{background:var(--white);color:var(--navy);font-weight:500}
-.pact{display:flex;gap:6px}
 .pchip{padding:8px 14px;border-radius:999px;font-size:12.5px;white-space:nowrap;background:rgba(16,23,37,.86);color:#E4E7EC;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:0 6px 20px rgba(16,23,37,.22);text-decoration:none;transition:.2s}
 .pchip:hover{color:var(--gold)}
 .pchip.on{color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold),0 6px 20px rgba(16,23,37,.22)}
-.pchip.pbook{background:var(--gold);color:var(--navy);font-weight:600}
-.pchip.pbook:hover{background:#dbb772;color:var(--navy)}
+/* header while presenting: day/night, share, booking and one menu; a recording or a playing tour shows its stop button */
+.present .hd-actions #btnPhoto,.present .hd-actions #btnLang,.present .hd-actions #btnVideo:not([aria-pressed=true]),.present .hd-actions #btnCameraRoute:not(.live){display:none}
+.chip.pbook{background:var(--gold);border-color:var(--gold);color:var(--navy);font-weight:600;text-decoration:none}
+.chip.pbook:hover:not(:disabled){background:#dbb772;color:var(--navy)}
+#btnMenu{display:inline-flex;align-items:center;gap:7px}
+#btnMenu svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+#btnMenu.on{border-color:var(--gold);color:var(--gold)}
+.pmenu{position:fixed;z-index:35;width:min(300px,calc(100vw - 20px));overflow:auto;overscroll-behavior:contain;padding:14px;border-radius:16px;background:var(--navy);border:1px solid #333c4d;box-shadow:0 18px 48px rgba(8,14,25,.45);scrollbar-width:thin}
+.pm-sec+.pm-sec{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.pm-k{font-size:12px;color:#9AA3B2;margin-bottom:6px;padding-inline:8px}
+.pm-list{display:grid;grid-template-columns:1fr 1fr;gap:2px}
+.pm-i{min-height:40px;padding:8px;border-radius:8px;font-size:13.5px;text-align:start;color:#E4E7EC;transition:background .15s,color .15s}
+.pm-i:hover:not(:disabled){background:var(--navy2);color:#fff}
+.pm-i:disabled{opacity:.45;cursor:default}
+.pm-i.on:not(.sw-row){color:var(--gold)}
+.pm-i.sw-row{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.pm-i i{flex:none;position:relative;width:34px;height:20px;border-radius:999px;background:#4a5364;transition:background .2s}
+.pm-i i::after{content:'';position:absolute;top:3px;inset-inline-start:3px;width:14px;height:14px;border-radius:50%;background:#fff;transition:inset-inline-start .2s}
+.pm-i.on i{background:var(--gold)}
+.pm-i.on i::after{inset-inline-start:17px}
+.pm-i:focus-visible,#btnMenu:focus-visible,.ptab:focus-visible,.pcard:focus-visible,.pwalk:focus-visible{outline:2px solid #e8bd76;outline-offset:-2px}
+.wc-top{display:none}
+.present .wc-top{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:500}
+.wc-top button{width:28px;height:28px;font-size:18px;line-height:1;color:#C9CED8}
+.present.walking:not(.set-open) .walkctl{display:none}
+.present .hud #fInfo,.present .hud #fSet,.present .hud #fFull{display:none} /* in the menu */
 .present .pcards{display:flex;position:absolute;left:16px;right:16px;bottom:16px;z-index:4;gap:10px;align-items:stretch;pointer-events:none}
 .pcards>*{pointer-events:auto}
-.pwalk{flex:none;padding:0 18px;border-radius:14px;background:var(--gold);color:var(--navy);font-weight:600;font-size:13.5px;box-shadow:0 8px 24px rgba(16,23,37,.28)}
+.pwalk{flex:none;padding:0 20px;min-height:44px;border-radius:999px;background:var(--gold);color:var(--navy);font-weight:600;font-size:13.5px;box-shadow:0 8px 24px rgba(16,23,37,.28)}
 .pwalk.on{background:var(--navy);color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold),0 8px 24px rgba(16,23,37,.28)}
 .pstrip{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x proximity;padding:2px;min-width:0;-webkit-mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent);mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent);padding-inline:20px}
-.pcard{flex:none;scroll-snap-align:start;display:flex;align-items:center;gap:10px;min-width:150px;padding:10px 14px;border-radius:14px;background:rgba(16,23,37,.86);color:#fff;text-align:start;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:0 8px 24px rgba(16,23,37,.25);transition:transform .2s,box-shadow .2s}
+.pcard{flex:none;scroll-snap-align:start;display:flex;align-items:center;gap:8px;padding:0 14px;min-height:44px;border-radius:999px;background:rgba(16,23,37,.86);color:#fff;text-align:start;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:0 8px 24px rgba(16,23,37,.25);transition:transform .2s,box-shadow .2s}
 .pcard:hover{transform:translateY(-2px)}
 .pcard.on{box-shadow:inset 0 0 0 1px var(--gold),0 8px 24px rgba(16,23,37,.25)}
-.pcard svg{flex:none;width:22px;height:22px;fill:none;stroke:var(--gold);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.pcard span{display:flex;align-items:baseline;gap:7px}
+.pcard svg{flex:none;width:18px;height:18px;fill:none;stroke:var(--gold);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .pcard b{display:block;font-weight:500;font-size:13.5px;white-space:nowrap}
-.pcard small{display:block;color:#AEB5C1;font-size:11.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pcard:not(.on) small{display:none} /* one line: the area shows on the chosen room */
+.pcard small{color:#AEB5C1;font-size:11.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .pfade{position:absolute;inset:0;z-index:3;background:var(--navy);opacity:0;pointer-events:none;transition:opacity .2s}
 .present .pfade{display:block}
 .pfade.on{opacity:.55}
 .present .dock{display:none}
-.present.tools-open .dock{display:flex;bottom:92px}
 .present .dock .levels{display:none}
 .present .title{top:76px}
 .present main{grid-template-columns:1fr}
@@ -263,27 +288,25 @@ aside{overflow:auto;border-inline-start:1px solid var(--line);padding:24px;displ
 .present.p-ext .labels{display:none}
 .touring .pcards{display:none}
 @media(max-width:860px){
-  .present .pbar{top:10px;left:10px;right:10px;transform:none;max-width:none;justify-content:space-between}
-  .present .pact .pchip:not(#pTools):not(#pFurn){display:none}
+  .present .pbar{top:10px;left:10px;right:10px;transform:none;max-width:none;justify-content:center}
+  .present .hd-actions .pbook{padding-inline:10px}
   .present .roomnow{top:60px;font-size:12.5px;padding:5px 13px}
   .pchip{padding:7px 11px;font-size:12px}
-  .pseg{flex:1 1 auto;min-width:0}
-  .pact{flex:none}
+  .pseg{min-width:0}
   .ptab{padding:7px 12px;font-size:12px}
   .present .title{top:62px}
   .present .pcards{left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));gap:6px}
-  .pwalk{padding:0 12px;font-size:12px;border-radius:12px}
-  .pcard{min-width:0;padding:8px 11px;gap:8px;border-radius:12px}
-  .pcard svg{width:18px;height:18px}
+  .pwalk{padding:0 14px;font-size:12.5px}
+  .pcard{padding:0 12px;gap:6px}
   .pcard b{font-size:12.5px}
-  .pcard small{display:none}
   .pstrip{padding-inline:12px}
-  .present.tools-open .dock{bottom:calc(62px + env(safe-area-inset-bottom))}
   .present .levels{display:none}
   .present.walking .joy{bottom:calc(64px + env(safe-area-inset-bottom))}
   .present aside{display:flex}
   .present main{grid-template-columns:1fr}
   .present .hud{top:58px}
+  .present .toast{top:auto;bottom:calc(210px + env(safe-area-inset-bottom))}
+  .present .stage canvas.map,.present .walkctl{top:96px} /* under the floor tabs and the room's name */
 }
 .present #bRotate{display:none!important} /* no rotate button in the presentation (2026-12-18) */
 .nobrand header>img,.nobrand #cta,.nobrand .pbook,.nobrand #noteSend{display:none!important}
@@ -302,6 +325,8 @@ aside{overflow:auto;border-inline-start:1px solid var(--line);padding:24px;displ
       <button class="chip" id="btnShare"></button>
       <button class="chip" id="btnNight"></button>
       <button class="chip" id="btnLang"></button>
+      <a class="chip pbook" id="hdBook" target="_blank" rel="noopener" hidden></a>
+      <button type="button" class="chip" id="btnMenu" aria-expanded="false" aria-controls="pmenu" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span></span></button>
     </div>
   </header>
   <main>
@@ -345,6 +370,8 @@ aside{overflow:auto;border-inline-start:1px solid var(--line);padding:24px;displ
         <button class="btn" id="bPlan"></button>
         <button class="btn" id="bWalls"></button>
         <button class="btn" id="bFurn" hidden></button>
+        <button class="btn" id="bGarden" hidden></button>
+        <button class="btn" id="bPalms" hidden></button>
         <button class="btn" id="bReset"></button>
         <button class="btn" id="bExterior" hidden></button>
         <button class="btn" id="bTour"></button>
@@ -355,6 +382,7 @@ aside{overflow:auto;border-inline-start:1px solid var(--line);padding:24px;displ
       </div>
     </section>
     <div class="scrim" id="scrim"></div>
+    <div class="pmenu" id="pmenu" role="group" hidden></div>
     <aside id="aside">
       <button class="grab" id="grab" aria-label="close"><i></i></button>
       <div>
@@ -462,8 +490,8 @@ aside{overflow:auto;border-inline-start:1px solid var(--line);padding:24px;displ
   var p = (q.get('p') || 'sample-villa').toLowerCase();
   if (!/^[a-z0-9-]{1,60}$/.test(p)) p = 'sample-villa';
   // Change with showcase.js so released pages request the matching viewer.
-  var viewerSrc = 'showcase.js?v=d8dd305937cf9fd5';
-  function load(src, next) { var s = document.createElement('script'); s.src = src; s.onload = s.onerror = next; document.body.appendChild(s); }
+  var viewerSrc = 'showcase.js?v=16ab0847f539d0b6';
+  function load(src, next, bad) { var s = document.createElement('script'); s.src = src; s.onload = next || null; s.onerror = bad || function () { fail('تعذّر تحميل العرض. تأكد من الإنترنت وحدّث الصفحة.'); }; document.body.appendChild(s); }
   function fail(msg) {
     document.getElementById('app').classList.add('failed');
     document.getElementById('stage').innerHTML = '<div class="err"></div>';

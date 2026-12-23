@@ -20,7 +20,7 @@ assert.match(js, /perfSamples\.length === 120/, 'use 120 samples per camera view
 assert.match(html, /dataMark\('data-fetch-start'\)/, 'mark local and remote data startup');
 
 // 1. ids: $('x') in the viewer must exist in the page (ids the viewer creates itself are listed).
-const made = new Set(['pFurn']); // the presentation bar's furniture button (renderPresent)
+const made = new Set(['pTool']); // the tool in use, on the presentation bar (renderPresent)
 const ids = [...new Set([...js.matchAll(/\$\('([A-Za-z][\w-]*)'\)/g)].map((m) => m[1]))];
 const missing = ids.filter((id) => !made.has(id) && !new RegExp(`id="${id}"`).test(html));
 assert.deepEqual(missing, [], 'viewer ids missing from index.html: ' + missing.join(', '));
@@ -31,6 +31,16 @@ for (const id of ['bTour', 'bMeasure', 'bNote', 'tour', 'tourNext', 'tourPrev', 
 for (const fn of ['function viewState()', 'function applyView(str)', 'function tourStops()', 'function measureTap(p)', 'function noteTap(p)', 'function renderVersions()', 'function presentUI()'])
   assert.ok(js.includes(fn), 'viewer has ' + fn);
 assert.ok(/renderWalkCtl\(\); presentUI\(\);/.test(js), 'renderUI ends with presentUI');
+assert.equal((js.match(/function tourOpen\(/g) || []).length, 1, 'one tourOpen: a duplicate broke the guided tour');
+// glass from outside (2026-12-23): reflects the outdoors by day, and the sheer curtains stay behind it
+assert.ok(js.includes('mix(glassC, outC, glassOut)') && js.includes('function outsideGlass()') && /m\.renderOrder = \(camera\.position\.x - q\.x\)[^\n]*\? -1 : 3/.test(js), 'outside: mirror glass, curtains behind it');
+assert.ok(/KERB = 0\.8/.test(js) && js.includes('h - W.floor <= KERB && overKerb(x, z, h, dir)'), 'a low planter wall outdoors is stepped over');
+// one menu (2026-12-23): every button the presentation hides is still reachable from it
+{
+  const menu = js.slice(js.indexOf('function menuGroups()'), js.indexOf('function toggleInfo()'));
+  for (const id of ['bFurn', 'bGarden', 'bPalms', 'bWalls', 'bTour', 'bMeasure', 'bNote', 'bPlan', 'bReset', 'btnPhoto', 'btnVideo', 'btnCameraRoute', 'btnLang', 'fSet', 'fFull'])
+    assert.ok(menu.includes(`'${id}'`), 'the menu has ' + id);
+}
 assert.ok(js.includes("searchParams.set('at'"), 'the share link carries the view');
 assert.ok(!/location\.href\.replace\(\/\[\?&\]debug/.test(js), 'the old view-less share handler is gone');
 // the interior fixes the user asked for on 2026-12-05 stay in: no seat under a wall TV, wardrobes
@@ -66,7 +76,7 @@ assert.ok(js.includes('function enterVilla()') && js.includes('function droneFra
 }
 // softer shadows (user, 2026-12-08: "the shadows are too dark"): AO capped at 40 %, radius 0.5, lighter contact core
 assert.ok(js.includes('min(cap, oc * strength)') && js.includes("cap: { value: +(debugParams.get('aoCap') || 0.28) }") && js.includes("sa.maxDistance = +(debugParams.get('aoMax') || 0.005);") && js.includes("G.userData.kind !== 'table'") && js.includes('map: contactTexture(), transparent: true, opacity: 0.26'), 'contact shading stays local and does not paint the whole tabletop footprint on the floor');
-assert.ok(js.includes('x = max(x - lift, 0.0) / (1.0 - lift); x = mix(x, x * x * (3.0 - 2.0 * x), con);') && js.includes("lift: { value: +(debugParams.get('gL') || 0.015) }"), 'the walk grade sets a black level and a filmic contrast (effects pass 2026-12-12)');
+assert.ok(js.includes('x = max(x - lift, 0.0) / (1.0 - lift); x = mix(x, x * x * (3.0 - 2.0 * x), con);') && js.includes("lift: { value: +(debugParams.get('gL') || 0.03) }"), 'the walk grade sets a black level and a filmic contrast (effects pass 2026-12-12)');
 assert.ok(js.includes('targets = [vz + Math.PI + SUN_OFF, vz + Math.PI - SUN_OFF]') && js.includes("get('sunOff') || 40") && js.includes('MIN = 22 * Math.PI / 180'), 'the sun stands about 40 degrees off the back of the arrival view and never square on a facade, so outdoor shadows fall where the visitor looks (owner, 2026-12-12)');
 assert.ok(js.includes('sun.intensity = SUN_IN + (2.5 - SUN_IN) * o;') && js.includes("get('sunIn') || 3.2"), 'indoors the sun through the windows reads as real sun patches (owner, 2026-12-12)');
 // shortcomings after the realism pass (2026-12-05): brass shoes on the dining chair, metals stay bright, AO on by default on a desktop
@@ -79,7 +89,7 @@ assert.ok(js.includes("smp[i0][1] < y0 + 1.5) {") && js.includes("cy = smp[i0][1
 assert.ok(js.includes("pocket = true; cy = y0;") && js.includes('(pocket ? 0.08 : 0)'), 'a curtain pocket in the ceiling holds the curtain from the room ceiling height, never the slab above it (diba)');
 assert.ok(js.includes('if (D.curtains !== false) timed(\'buildCurtains\''), 'an export without curtains (Revit button) adds none');
 assert.ok(js.includes('canon[idx[i]]') && js.includes('var joint = edgeQueue.filter(') && js.includes('creaseEdges(jg, 30, true)') && js.includes('mvPosition.xyz *= 1.0 - min(0.003, 0.04 / max(length(mvPosition.xyz), 0.001))'), 'curves smooth across Revit strips; facade edges drawn across elements, dark and in front of their faces');
-assert.ok(js.includes("wall: '#F3F1EC'") && js.includes('if (wall) mat.userData.triBump = 0.0004;'), 'walls: light warm limewash with a faint plaster relief');
+assert.ok(js.includes("wall: '#F3F1EC'") && js.includes('if (wall) mat.userData.triBump = 0.0002;'), 'walls: light warm limewash with a faint plaster relief');
 assert.ok(js.includes('W.lift = 0; W.crouch = false; // a saved view') && js.includes('.concat(W.lift ? [r3(W.lift)] : [])') && js.includes('W.lift = Math.max(0.4 - EYE, Math.min(40, n[6] || 0))') && js.includes('else if (left.length === 1 && gone.length)'), 'GPT review: views reset or keep the Q/E height; back-to-back faces cancel in pairs');
 assert.ok(js.includes("function outdoorKind(b, look)") && js.includes("var glass = b.opacity < 1 && !water;") && js.includes('grass: lawn, interlock: interlock, ripple: ripple') && js.includes('flat shading stays: the paving has no normals'), 'outdoor: water is water (not window glass, never black), lawns and interlock textured');
 assert.ok(js.includes('Math.max(tb.topH + 1.2, Math.min(2.4, H - 0.7))') && js.includes('return !!wh && Math.abs(wh.distance - 0.12) < 0.04;') && js.includes('step = len / count;') && js.includes('!wallAtOffset(x, y - 0.05, z) && !wallAtOffset(x, y - 0.18, z)') && html.includes('<div hidden><!-- the list of spaces is not shown'), 'dining pendant over the eye; cove wash only on a wall at the room edge; spaces list hidden');
@@ -155,3 +165,19 @@ try {
 }
 
 console.log('PASS showcase presentation: every viewer id exists in the page; realism pass (relief and sheen, linen slub, grounded contact shadows, working AO, chairs clear at corners, softer bounce); 116 round two (walkable steps, stair by shape, pendant, court curtains, skirting at the floor, pantry cabinets, vanity basins, black TV, no wall stripes); no majlis seat under a TV, wardrobes to 2.80 m, the minimal ceiling; no double-click look, round curved walls, no rug in irregular rooms, facades in a grazing sun; tour, shared view, measuring, notes and versions wired in both languages; Revit room types win, the office roomTypes and tour pass through the build; the pre-publish check stops empty, oversized and too-heavy villas and warns on unnamed ones');
+
+// Speed (2026-12-23): rays through a tree, shaders built side by side, no drawing at rest.
+{
+  const v = (await import('node:fs')).readFileSync(new URL('../public/showcase/showcase.js', import.meta.url), 'utf8');
+  for (const [what, re] of [
+    ['a mesh asked often gets its tree, and three still finds the hits', /slowRaycast\.call\(this, rc, out\); h = k;/],
+    ['the tree follows a changed geometry', /c\.pv !== p\.version \|\| c\.ix !== ix \|\| c\.iv !==/],
+    ['shader programs are started together', /warmThen\(shoot, function/],
+    ['at rest the picture is still drawn four times a second', /now - lastDraw < 250/],
+    ['a mild look up or down shifts the lens, walls stay upright', /camera\.rotation\.set\(s - down, -yaw, roll, 'YXZ'\); setShift\(-Math\.tan\(s\)\)/],
+    ['the sun goes back to its place when the visitor moves', /if \(busy\) \{ restN = 0; sunBack\(\); \}/],
+    ['a room opens with nothing filling the foot of the picture', /function footCrowd\(/],
+    ['stepping over a low wall starts from outdoor ground', /!outdoorGround\(here\.object\)\) return false/],
+  ]) if (!re.test(v)) { console.error('FAIL speed: ' + what); process.exit(1); }
+  console.log('PASS showcase speed: rays, shaders, rest, lens');
+}

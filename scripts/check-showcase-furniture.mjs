@@ -347,4 +347,23 @@ assert.match(viewer, /sofas = sofas\.concat\(realSofaRuns\(book\[REAL_SOFA\], bo
 assert.ok((await readFile(new URL('../.gitignore', import.meta.url), 'utf8')).includes('public/showcase/data/*'), 'the private furniture folder stays out of the public repo');
 assert.match(viewer, /var BED_KING = libParam\('bed', \/\^NQ-BED-00\[12\]\$\/, 'NQ-BED-002'\)/, 'a king bed is the low oak frame by default (the owner, 2026-12-17)');
 assert.match(source('realSofaRuns', 'cutModel'), /bedroomChairs\(r, lo, hi, d0, d1, bedRoom/, 'a bedroom seating run takes armchairs, never a sofa');
+// an arm cut off a sofa leaves a straight closed end (the owner, 2026-12-24: torn, saw-toothed sofa ends)
+class Attr { constructor(array, itemSize) { this.array = array; this.itemSize = itemSize; this.count = array.length / itemSize; } getX(i) { return this.array[i * this.itemSize]; } getY(i) { return this.array[i * this.itemSize + 1]; } getZ(i) { return this.array[i * this.itemSize + 2]; } }
+const FakeTHREE = {Float32BufferAttribute: Attr, BufferGeometry: class { constructor() { this.attributes = {}; } setAttribute(k, v) { this.attributes[k] = v; } computeBoundingBox() {} }};
+const clipAtX = new Function('THREE', source('clipAtX', 'cutModel') + '\nreturn clipAtX;')(FakeTHREE);
+const box = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => [i & 1 ? 2 : 0, i & 2 ? 1 : 0, i & 4 ? 1 : 0]);
+const boxFaces = [0, 2, 1, 1, 2, 3, 4, 5, 6, 5, 7, 6, 0, 1, 4, 1, 5, 4, 2, 6, 3, 3, 6, 7, 0, 4, 2, 2, 4, 6, 1, 3, 5, 3, 7, 5];
+for (const side of [1, -1]) {
+  const cut = clipAtX({attributes: {position: new Attr(box.flat(), 3)}}, boxFaces, 1.3, side, true).attributes.position;
+  let vol = 0, area = 0;
+  for (let t = 0; t < cut.count; t += 3) {
+    const [p, q, r] = [t, t + 1, t + 2].map((i) => [cut.getX(i), cut.getY(i), cut.getZ(i)]);
+    assert.ok([p, q, r].every((v) => (1.3 - v[0]) * side > -1e-6), 'nothing is left past the cut');
+    const u = q.map((v, i) => v - p[i]), w = r.map((v, i) => v - p[i]), n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+    vol += (p[0] * n[0] + p[1] * n[1] + p[2] * n[2]) / 6;
+    if ([p, q, r].every((v) => Math.abs(v[0] - 1.3) < 1e-6)) area += n[0] * side / 2;
+  }
+  assert.ok(Math.abs(vol - (side > 0 ? 1.3 : 0.7)) < 0.01, `the cut piece is closed and whole (${vol})`);
+  assert.ok(Math.abs(area - 1) < 0.01, `the open end is covered, facing out (${area})`);
+}
 assert.match(source('bedroomChairs', 'realSofaRuns'), /\(len - 0\.4\) \/ \(2 \* cw\) >= 0\.9/, 'two bedroom chairs only with 30 cm between their arms; otherwise one chair and the side table');

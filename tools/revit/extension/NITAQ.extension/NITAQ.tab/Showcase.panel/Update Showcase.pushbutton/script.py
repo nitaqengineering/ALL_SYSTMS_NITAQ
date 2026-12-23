@@ -91,8 +91,10 @@ def run_node(args):
     info.StandardOutputEncoding = Encoding.UTF8
     info.StandardErrorEncoding = Encoding.UTF8
     p = Process.Start(info)
+    # both at once: reading one to its end first can hang when node fills the other
+    err = p.StandardError.ReadToEndAsync()
     o = p.StandardOutput.ReadToEnd()
-    e = p.StandardError.ReadToEnd()
+    e = err.Result
     p.WaitForExit()
     return p.ExitCode, o, e
 

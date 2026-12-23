@@ -110,3 +110,41 @@ What did it:
 Checked: `__walk.audit()` ok on 116, 4006 and 4067; triangles unchanged (116 1,013,402; 4006 1,294,627;
 4067 1,167,423); renders of every room view in 116 and 4067 against the previous code match except
 one-pixel edges (door leaves held closed while rendering, since a swinging door changes the picture).
+
+## 2026-12-23: load, walking and rest
+
+Measured on villa 4067 (development PC, local server, desktop pane about 930 px wide). Not measured on a real phone.
+
+| | before | after |
+|---|---|---|
+| first interactive frame | 30.6-35.1 s | 5.8-6.0 s |
+| furniture library in place | 59-68 s | 8.0 s |
+| `buildShelfDecor` (five desks) | 18-20 s | 0.45 s |
+| pause on entering the walk | about 3.2 s | about 0.5 s |
+| rays per walking frame | 9.4 ms | 0.5 ms |
+| draw calls per second, standing still indoors | about 21,500 | about 630 |
+
+- Fast rays: a box tree per mesh picks the triangles, three's own raycast tests them. The built scene was compared mesh by mesh with `?rays=old`: 1171 of 1171 the same.
+- Shaders side by side (`warmStart`): programs are started together, then drawn when ready.
+- At rest: drawn four times a second, after 16 sub-pixel shots averaged into one smoother picture.
+- Switches for comparing: `?rays=old`, `?warm=off`, `?idle=off`, `?rest=off`.
+- Still open: about 3 s of synchronous scene building, the 2x furniture (SK-MJ01 is 3.7 MB), a real phone.
+
+## 2026-12-24: the picture (realism pass, reviewed with GPT)
+
+Looked at on villa 4067 by day and night, desktop pane, and with the phone models; not on a real phone.
+
+- Less filter: no colour fringing, half the split toning, saturation 1.06, less sharpening, grain and day bloom.
+- Corner lines are a hint while walking (0.12-0.24, were 0.28-0.8); the model view keeps them firm. The shadow gap is a warm grey.
+- True verticals: up to about 11 degrees up or down the lens shifts instead of the camera tilting (`?shift=off`).
+- Standing still: each of the averaged shots takes the sun from another point of its disc (`?sunDisc=0` off) and new
+  contact-shade samples. About 4 ms more a shot on the development PC, nothing while moving, off on phones (sun only).
+- Room cards: the picture starts clear of a plant or table at the lens (`footCrowd`).
+- Calmer plaster and fabric relief, thinner curtains.
+- Villas with the hidden LED and the baked bounce (a private local copy of 4067 was baked to judge it): the bake now leads by
+  day (`giEnv` 0.5, `giKey` 0.35, `giK` 1.1, `giEx` 1.05, `giSat` 0.35), so cushions and curtains no longer melt into the wall. GPT's full
+  values (no diffuse from the room picture, paint light 0.08) turned the white walls dark beige and were not taken; nor was
+  shooting the room picture under a fixed sky, as swapping the environment twice a face costs program checks for little.
+  Villas without the bake and the night are unchanged. The bake takes about 5 minutes for a plot of 37 x 50 m at export.
+- Sofas made longer or turned into an L: the arm is cut on a straight line with a closed end (`clipAtX`), sections meet edge
+  to edge, and the return is placed by the body's depth, not the hanging throw's.

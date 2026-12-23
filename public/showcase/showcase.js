@@ -18,6 +18,103 @@
   }
 
   var debugParams = new URLSearchParams(location.search);
+  var warmRays = function () {}; // see fast rays below
+  var FRESH = debugParams.get('look') !== 'old'; // the 2026-12-23 exterior look (clear day, lit night, garden); ?look=old shows the one before
+  /* Fast rays. Three r128 tests a ray against every triangle of every mesh it may touch: dressing five desks
+     took 20 s of the 4067 load and each walking frame spent 9 ms on the floor and wall probes. Here a mesh
+     that is asked often gets a tree of boxes over its triangles, and three's own raycast then runs on the few
+     triangles whose box the ray crosses (through drawRange), so every hit is exactly the one it gave before.
+     The tree is rebuilt when the positions or the index change (their version). ?rays=old turns it off. */
+  if (debugParams.get('rays') !== 'old') (function () {
+    var slowRaycast = THREE.Mesh.prototype.raycast, LEAF = 6, MIN_TRIS = 300, WARM = 3;
+    var ball = new THREE.Sphere(), inv = new THREE.Matrix4(), lray = new THREE.Ray(), o = new Float64Array(3), d = new Float64Array(3), stack = [];
+    function build(g) {
+      var p = g.attributes.position, ix = g.index, n = Math.floor((ix ? ix.count : p.count) / 3);
+      var tb = new Float32Array(n * 6), order = new Uint32Array(n), box = [], kid = [], first = [], count = [];
+      for (var t = 0; t < n; t++) {
+        order[t] = t;
+        for (var a = 0; a < 3; a++) { tb[t * 6 + a] = Infinity; tb[t * 6 + 3 + a] = -Infinity; }
+        for (var k = 0; k < 3; k++) {
+          var v = ix ? ix.getX(t * 3 + k) : t * 3 + k, q = t * 6, x = p.getX(v), y = p.getY(v), z = p.getZ(v);
+          if (x < tb[q]) tb[q] = x; if (y < tb[q + 1]) tb[q + 1] = y; if (z < tb[q + 2]) tb[q + 2] = z;
+          if (x > tb[q + 3]) tb[q + 3] = x; if (y > tb[q + 4]) tb[q + 4] = y; if (z > tb[q + 5]) tb[q + 5] = z;
+        }
+      }
+      function node(s, e) {
+        var id = kid.length, b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity], i, a, j;
+        for (i = s; i < e; i++) { j = order[i] * 6; for (a = 0; a < 3; a++) { if (tb[j + a] < b[a]) b[a] = tb[j + a]; if (tb[j + 3 + a] > b[a + 3]) b[a + 3] = tb[j + 3 + a]; } }
+        for (a = 0; a < 6; a++) box.push(b[a]);
+        kid.push(0); first.push(s); count.push(e - s);
+        return id;
+      }
+      var todo = [node(0, n)];
+      while (todo.length) {
+        var id = todo.pop(), s = first[id], e = s + count[id];
+        if (e - s <= LEAF) continue;
+        var c = id * 6, ax = 0, w = box[c + 3] - box[c];
+        for (a = 1; a < 3; a++) if (box[c + 3 + a] - box[c + a] > w) { w = box[c + 3 + a] - box[c + a]; ax = a; }
+        var mid = box[c + ax] + box[c + 3 + ax], i = s, j = e - 1; // twice the middle, against twice the triangle's middle
+        while (i <= j) {
+          var ti = order[i] * 6;
+          if (tb[ti + ax] + tb[ti + 3 + ax] < mid) i++; else { var sw = order[i]; order[i] = order[j]; order[j] = sw; j--; }
+        }
+        if (i === s || i === e) i = (s + e) >> 1; // all on one side: halve the list
+        var l = node(s, i), r = node(i, e); // always one after the other
+        kid[id] = l; todo.push(l, r);
+      }
+      return { box: new Float32Array(box), kid: new Uint32Array(kid), first: new Uint32Array(first), count: new Uint32Array(count), order: order, eps: 1e-5 * Math.max(box[3] - box[0], box[4] - box[1], box[5] - box[2], 1e-6) };
+    }
+    function treeOf(g, now) {
+      var p = g.attributes.position, ix = g.index, c = g._rays;
+      if (!c || c.p !== p || c.pv !== p.version || c.ix !== ix || c.iv !== (ix ? ix.version : 0)) c = g._rays = { p: p, pv: p.version, ix: ix, iv: ix ? ix.version : 0, asked: 0, tree: null };
+      if (!c.tree && (now || ++c.asked > WARM)) c.tree = build(g);
+      return c.tree;
+    }
+    function crosses(T, id, near, far) {
+      var c = id * 6, t0 = near, t1 = far;
+      for (var a = 0; a < 3; a++) {
+        var lo = T.box[c + a] - T.eps, hi = T.box[c + 3 + a] + T.eps;
+        if (d[a] === 0) { if (o[a] < lo || o[a] > hi) return false; continue; }
+        var u = (lo - o[a]) / d[a], w = (hi - o[a]) / d[a]; if (u > w) { var sw = u; u = w; w = sw; }
+        if (u > t0) t0 = u; if (w < t1) t1 = w;
+        if (t0 > t1) return false;
+      }
+      return true;
+    }
+    function big(m) {
+      var g = m.geometry, p = g && g.attributes && g.attributes.position;
+      return !!p && !m.isSkinnedMesh && !(g.morphAttributes && g.morphAttributes.position) && (g.index ? g.index.count : p.count) >= MIN_TRIS * 3 && g.drawRange.start === 0 && g.drawRange.count === Infinity;
+    }
+    THREE.Mesh.prototype.raycast = function (rc, out) {
+      if (!big(this)) return slowRaycast.call(this, rc, out);
+      var g = this.geometry;
+      if (g.boundingSphere === null) g.computeBoundingSphere();
+      if (!rc.ray.intersectsSphere(ball.copy(g.boundingSphere).applyMatrix4(this.matrixWorld))) return;
+      var T = treeOf(g); if (!T) return slowRaycast.call(this, rc, out);
+      inv.copy(this.matrixWorld).invert(); lray.origin.copy(rc.ray.origin).applyMatrix4(inv);
+      // the direction is not made unit length: along it the distance stays in world metres, as near and far
+      var e = inv.elements, w = rc.ray.direction;
+      o[0] = lray.origin.x; o[1] = lray.origin.y; o[2] = lray.origin.z;
+      d[0] = e[0] * w.x + e[4] * w.y + e[8] * w.z; d[1] = e[1] * w.x + e[5] * w.y + e[9] * w.z; d[2] = e[2] * w.x + e[6] * w.y + e[10] * w.z;
+      var near = rc.near - 1e-3, far = rc.far + 1e-3, hits = [];
+      stack.length = 0; stack.push(0);
+      while (stack.length) {
+        var id = stack.pop(); if (!crosses(T, id, near, far)) continue;
+        if (T.kid[id]) stack.push(T.kid[id], T.kid[id] + 1);
+        else for (var i = T.first[id], n = i + T.count[id]; i < n; i++) hits.push(T.order[i]);
+      }
+      if (!hits.length) return;
+      hits.sort(function (a, b) { return a - b; }); // three's own order, so equal distances sort as before
+      var dr = g.drawRange;
+      try {
+        for (var h = 0; h < hits.length;) { var s = hits[h], k = h + 1; while (k < hits.length && hits[k] === hits[k - 1] + 1) k++; dr.start = s * 3; dr.count = (k - h) * 3; slowRaycast.call(this, rc, out); h = k; }
+      } finally { dr.start = 0; dr.count = Infinity; }
+    };
+    warmRays = function (meshes) { // the walker's meshes, a few milliseconds at a time, so the first steps never wait
+      var list = meshes.filter(big);
+      (function next() { var t0 = performance.now(); while (list.length && performance.now() - t0 < 6) treeOf(list.pop().geometry, true); if (list.length) setTimeout(next, 30); })();
+    };
+  })();
   // Photo materials (textures/, CC0 scans from ambientCG): see photoUpgrade. ?photos=off keeps the drawn patterns.
   var photoDir = new URL('textures/', document.currentScript.src), PHOTOS_ON = debugParams.get('photos') !== 'off';
   var perfEnabled = debugParams.has('debug');
@@ -81,8 +178,8 @@
   }
 
   var STR = {
-    ar: { k: 'عرض تفاعلي', sample: 'نموذج تجريبي', night: 'مغرب', day: 'نهار', enter: 'ادخل المبنى', explore: 'استكشف المجسم', lang: 'EN', pExt: 'الخارج', pTools: 'الأدوات', pInfo: 'التفاصيل', pBook: 'احجز معاينة', pWalk: 'تجوّل حر', pWalkOff: 'خروج من التجوّل', pRooms: 'الفراغات',
-      rotate: 'دوران', walk: 'تجوّل', doll: 'مجسّم', plan: 'مسقط', walls: 'جدران كاملة', reset: 'إعادة', furn: 'الفرش',
+    ar: { k: 'عرض تفاعلي', sample: 'نموذج تجريبي', night: 'مغرب', day: 'نهار', enter: 'ادخل المبنى', explore: 'استكشف المجسم', lang: 'EN', pExt: 'الخارج', pTools: 'الأدوات', pInfo: 'التفاصيل', pBook: 'احجز معاينة', pWalk: 'تجوّل حر', pWalkOff: 'خروج من التجوّل', pRooms: 'الفراغات', menu: 'القائمة', mShow: 'إظهار', mTools: 'أدوات', mSave: 'صور وفيديو', mMore: 'عام', walkSet: 'إعدادات المشي', fullS: 'ملء الشاشة', langName: 'English', tourG: 'جولة إرشادية', resetV: 'إعادة العرض',
+      rotate: 'دوران', walk: 'تجوّل', doll: 'مجسّم', plan: 'مسقط', walls: 'جدران كاملة', reset: 'إعادة', furn: 'الفرش', garden: 'زرع وإنارة مقترحة', palms: 'نخل',
       photo: 'تصدير صورة', photoSize: 'دقة الصورة · الضلع الأطول', photoRender: 'جهّز الصورة', photoSave: 'تنزيل PNG',
       photoClose: 'إغلاق', photoBusy: 'جاري تجهيز الرندر…', photoPreview: 'معاينة الصورة المصدّرة',
       photoError: 'تعذّر تجهيز الصورة. جرّب دقة HD لو كنت مختار 4K.',
@@ -99,8 +196,8 @@
       hint: 'اسحب للدوران · العجلة للتقريب · اضغط على فراغ للتركيز',
       walkHint: 'WASD للمشي · Q/E لفوق ولتحت · Shift للجري · C للانحناء · M للخريطة', steps: 'أصوات الخطوات', mapN: 'ش', lockOn: 'الماوس للنظر · Esc للخروج', inRoom: 'أنت في', share: 'مشاركة', hintT: 'اسحب للدوران · صباعين للتقريب والتحريك · اضغط مرتين للرجوع', walkHintT: 'الدائرة للمشي · اسحب للنظر حولك · صباعين للتقريب', blocked: 'الطريق مقفول من هنا', farTap: 'اقترب أكثر واضغط على الأرض', eyeH: 'ارتفاع النظر', lens: 'العدسة', pace: 'سرعة المشي', bob: 'حركة طبيعية للرأس', ao: 'ظلال واقعية (جودة عالية)', mUnit: 'م', mm: 'مم', ms: 'م/ث',
       foot: 'المجسّم للتوضيح فقط. المساحات والأبعاد المعتمدة هي الواردة في المخططات الموقّعة.' },
-    en: { k: 'Interactive viewing', sample: 'Sample model', night: 'Dusk', day: 'Day', enter: 'Enter the building', explore: 'Explore the model', lang: 'ع', pExt: 'Exterior', pTools: 'Tools', pInfo: 'Details', pBook: 'Book a viewing', pWalk: 'Free walk', pWalkOff: 'Leave walk', pRooms: 'Spaces',
-      rotate: 'Rotate', walk: 'Walk', doll: 'Dollhouse', plan: 'Floor plan', walls: 'Full walls', reset: 'Reset', furn: 'Furniture',
+    en: { k: 'Interactive viewing', sample: 'Sample model', night: 'Dusk', day: 'Day', enter: 'Enter the building', explore: 'Explore the model', lang: 'ع', pExt: 'Exterior', pTools: 'Tools', pInfo: 'Details', pBook: 'Book a viewing', pWalk: 'Free walk', pWalkOff: 'Leave walk', pRooms: 'Spaces', menu: 'Menu', mShow: 'Show', mTools: 'Tools', mSave: 'Photos and video', mMore: 'General', walkSet: 'Walk settings', fullS: 'Full screen', langName: 'العربية', tourG: 'Guided tour', resetV: 'Reset view',
+      rotate: 'Rotate', walk: 'Walk', doll: 'Dollhouse', plan: 'Floor plan', walls: 'Full walls', reset: 'Reset', furn: 'Furniture', garden: 'Proposed garden and lights', palms: 'Palms',
       photo: 'Export image', photoSize: 'Image resolution · longest side', photoRender: 'Render image', photoSave: 'Download PNG',
       photoClose: 'Close', photoBusy: 'Rendering image…', photoPreview: 'Exported image preview',
       photoError: 'Couldn’t render the image. Try HD if you selected 4K.',
@@ -126,7 +223,7 @@
   var firstRooms = D.levels.findIndex(function (l) { return l.rooms.length; });
   // AO on by default on a desktop (2026-12-05: 9 -> 14 ms a frame measured on 116; perfWatch turns it off past 30 ms); phones keep it off
   // S.ceil: ?ceil= wins, then the ceiling chosen at export (D.ceiling, the Revit button), then ours
-  var S = { lang: 'ar', night: false, level: Math.max(firstRooms, 0), full: false, furn: !(D && D.furnHidden === true), walk: false, finish: 'warm', ceil: (/[?&]ceil=(revit|cove)(?:&|$)/.exec(location.search) || [0, D && D.ceiling === 'revit' ? 'revit' : 'cove'])[1], realFurn: true, doorWood: 'oak', eye: 1.6, lens: 24, pace: 1.4, bob: true, steps: true, ao: !(window.matchMedia && matchMedia('(pointer: coarse)').matches), auto: false, sel: null, hover: null };
+  var S = { lang: 'ar', night: false, level: Math.max(firstRooms, 0), full: false, furn: !(D && D.furnHidden === true), garden: FRESH, palms: false, walk: false, finish: 'warm', ceil: (/[?&]ceil=(revit|cove)(?:&|$)/.exec(location.search) || [0, D && D.ceiling === 'revit' ? 'revit' : 'cove'])[1], realFurn: true, doorWood: 'oak', eye: 1.6, lens: 24, pace: 1.4, bob: true, steps: true, ao: !(window.matchMedia && matchMedia('(pointer: coarse)').matches), auto: false, sel: null, hover: null };
   var MESH = D.mesh; // real Revit geometry (see tools/revit/showcase_export_mesh.py)
   var T = function (k) { return STR[S.lang][k]; };
   var nm = function (o) { return S.lang === 'ar' ? (o.nameAr || o.name) : (o.name || o.nameAr); };
@@ -187,7 +284,7 @@
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false; // the sun and the building do not move: redraw on change only
   var shadowDirty = true;
-  function dirtyShadow() { shadowDirty = true; }
+  function dirtyShadow() { shadowDirty = true; if (outEnv) outEnv.at.x = 1e9; } // what changed shows in the glass too
   if (D.mesh) { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.82; }
   // Hidden warm LED along every ceiling step: a design choice made at export (Revit button), not in the model; ?debug&coveled=1 to try it
   var COVE_LED = D.coveLed === true || (perfEnabled && debugParams.get('coveled') === '1');
@@ -201,6 +298,21 @@
   var ARCH = ['arch', 'wall', 'ext', 'floor', 'pave', 'ceil']; // 'arch' and 'furn' groups once the Revit geometry has loaded
   var scene = new THREE.Scene();
   var camera = new THREE.PerspectiveCamera(32, 1, 0.1, 500);
+  /* True verticals: an architectural photographer keeps the camera level and shifts the lens instead of tilting
+     it. Up to about 11 degrees up or down the view is a lens shift (walls stay upright); past that it
+     turns into a real tilt, so looking at the ceiling or the floor works as before. ?shift=off */
+  var SHIFT_LENS = !/[?&]shift=off/.test(location.search);
+  camera.vShift = 0;
+  camera.updateProjectionMatrix = function () {
+    THREE.PerspectiveCamera.prototype.updateProjectionMatrix.call(this);
+    if (this.vShift) { this.projectionMatrix.elements[9] += this.vShift * this.projectionMatrix.elements[5]; this.projectionMatrixInverse.copy(this.projectionMatrix).invert(); }
+  };
+  function setShift(v) { if (Math.abs(v - camera.vShift) > 1e-5 || (!v && camera.vShift)) { camera.vShift = v; camera.updateProjectionMatrix(); } }
+  function shiftOf(down) { var a = Math.min(1, Math.max(0, (Math.abs(down) - 0.2) / 0.35)); return SHIFT_LENS ? down * (1 - a * a * (3 - 2 * a)) : 0; } // the part of the look the lens takes
+  function aimWalk(down, yaw, roll) { // down: W.vp, positive looks down
+    var s = shiftOf(down);
+    camera.rotation.set(s - down, -yaw, roll, 'YXZ'); setShift(-Math.tan(s));
+  }
   scene.fog = D.mesh ? new THREE.Fog(new THREE.Color(0xD6E1EA).convertSRGBToLinear(), 1e4, 2e4) : null;
 
   var hemi = new THREE.HemisphereLight(0xffffff, 0xcfc8bb, 0.85); scene.add(hemi);
@@ -454,6 +566,8 @@
     if (touch) coach(S.walk ? 'walk' : 'orbit');
     $('bExterior').hidden = !outsideGround;
     $('bFurn').classList.toggle('on', S.furn); $('bFurn').hidden = !MESH;
+    $('bGarden').classList.toggle('on', S.garden); $('bGarden').hidden = !gardenInfo;
+    $('bPalms').classList.toggle('on', S.palms); $('bPalms').hidden = !gardenInfo;
     if (!S.walk && roomNowEl) { roomNowEl.hidden = true; roomNowKey = null; }
     if (pbarReady) syncPresent();
   }
@@ -516,18 +630,19 @@
   }
   var HEMI_SKY = new THREE.Color(0xD9E5F2);
   // the warm look that goes with the hidden LED (the owner's AI renders, 2026-12-20): indoors brighter and creamier, whites never grey
-  var EX_IN = +(debugParams.get('ex') || (COVE_LED ? 0.8 : 0.7));
+  var EX_IN = +(debugParams.get('ex') || 0.86); // was 0.7 (0.8 with the hidden LED): the deeper contrast needs a more open eye, white walls stay white (2026-12-24)
   // window light (owner, 2026-12-12: "natural light from the windows"): indoors the sun was 1.1, its patches
   // through the glass faint against the room light; at 3.2 they read as real sun on the floor and walls,
   // and the room probe carries their bounce into the room (?sunIn to tune)
   var SUN_IN = +(debugParams.get('sunIn') || 3.2);
+  var EX_OUT = +(debugParams.get('exOut') || (FRESH ? 0.56 : 0.5)), SKY_FILL = FRESH ? 0.42 : 0.55; // a clear day: brighter, and a little less fill so the shadows keep their shape
   function dayLight(dt, snap) {
     if (S.night) { scene.fog.near = 25; scene.fog.far = 170; skyFill.intensity = 0; return; }
     outT -= dt;
     if (outT <= 0 || snap) { outT = 0.25; outGoal = meshReady && openSkyAbove() ? 1 : 0; }
     outAmt = snap ? outGoal : outAmt + (outGoal - outAmt) * (1 - Math.exp(-dt * 1.8));
     var o = outAmt;
-    renderer.toneMappingExposure = EX_IN + (0.5 - EX_IN) * o; // indoors a touch lower (was 0.72): whites stay white, not glare (realism pass, 2026-12-08)
+    var exIn = EX_IN * (giU.tex.value ? GI_EX : 1); renderer.toneMappingExposure = exIn + (EX_OUT - exIn) * o; // indoors a touch lower (was 0.72): whites stay white, not glare (realism pass, 2026-12-08)
     // the window light leads and the bounce from the far side is softer (0.62 of it, was 0.85): a
     // cushion's top, front and side now read apart, as in the board renders (user, 2026-12-05: more
     // realistic light), while two walls of a room stay close enough to read as one paint
@@ -539,9 +654,21 @@
     hemi.color.setRGB(1, 0.93, 0.84).lerp(HEMI_SKY, o); // warm bounce under a roof (was neutral: the shade read grey), sky blue only outdoors
     hemi.intensity = 0.11 + (0.24 - 0.11) * o; // less shadowless fill indoors (was 0.14)
     if (giU.tex.value) { hemi.intensity *= GI_HEMI + (1 - GI_HEMI) * o; fillLight.intensity *= GI_HEMI + (1 - GI_HEMI) * o; } // the baked bounce light carries the room's fill
-    skyFill.intensity = 0.55 * o;
-    if (roomPr && roomPr.on) { keyLight.intensity *= PROBE_K.key; fillLight.intensity *= PROBE_K.key; hemi.intensity *= PROBE_K.hemi; }
+    skyFill.intensity = SKY_FILL * o; edgeFade(o);
+    if (roomPr && roomPr.on) { var pk = giU.tex.value ? GI_KEY : PROBE_K.key; keyLight.intensity *= pk; fillLight.intensity *= pk; hemi.intensity *= PROBE_K.hemi; }
     scene.fog.near = 70 - 15 * o; scene.fog.far = 300 - 60 * o;
+  }
+  /* The facade's outline is firm indoors and faint outdoors: drawn dark at every corner it made the house
+     read as a line drawing (the owner, 2026-12-23, after the reference clip; the firm line was asked for on
+     2026-12-05, so it is softened, not removed). */
+  var edgeMatFacade = null;
+  var edgeMats = null; // { arch, ceil, faint }: in a room the light draws the corners (2026-12-24: at 0.6-0.8 every
+  // corner was inked, a drawing over a photograph); the lines stay as a hint. The model view keeps them firm.
+  function edgeFade(o) {
+    if (!edgeMatFacade) return;
+    if (!FRESH) { edgeMatFacade.opacity = 0.7; return; }
+    edgeMatFacade.opacity = S.walk ? 0.14 + (0.2 - 0.14) * o : 0.4;
+    if (edgeMats) { edgeMats.arch.opacity = S.walk ? 0.16 : 0.6; edgeMats.ceil.opacity = S.walk ? 0.24 : 0.8; edgeMats.faint.opacity = S.walk ? 0.12 : 0.28; }
   }
   var lastWalkL = null;
   function applyNight() {
@@ -550,7 +677,7 @@
     hemi.color.set(S.night ? (MESH && S.walk ? 0xB08A62 : 0x7f93c9) : 0xffffff); lamps.visible = S.night && !MESH; // walking at night: the warm dusk of a lit gallery, not moonlight
     if (MESH) {
       scene.environment = roomPr && roomPr.on && probeWanted() && roomPr.env ? roomPr.env.texture : S.night ? ENV.night : ENV.day; paintSky();
-      hemi.intensity = S.night ? (S.walk ? 0.15 : 0.08) : (S.walk ? 0.14 : 0.22);
+      hemi.intensity = S.night ? (S.walk ? 0.15 : FRESH ? 0.2 : 0.08) : (S.walk ? 0.14 : 0.22);
       // dusk while walking: the rooms are lit by their own warm lamps (a low 2700K glow from above), not grey moonlight
       keyLight.color.set(S.night ? 0xFFC78F : 0xFFEBD4); fillLight.color.set(S.night ? 0xFFD3A6 : 0xFFE4C8); // the bounce off warm floors and walls (was 0xFFF1E2: the shade read grey)
       keyLight.intensity = S.walk ? (S.night ? 0.2 : 0.75) : 0; skyFill.intensity = 0; fillLight.intensity = keyLight.intensity * (S.night ? 0.55 : 0.85); sun.intensity = S.night ? 0.03 : (S.walk ? 2.5 : 1.35);
@@ -559,7 +686,8 @@
       else hemi.groundColor.set(0xcfc8bb);
       renderer.toneMappingExposure = S.walk ? (S.night ? 1.12 : +(debugParams.get('ex') || 0.84)) : 0.82;
       if (scene.fog) { scene.fog.color.set(S.night ? 0x2A3654 : 0xD6E1EA).convertSRGBToLinear(); if (!S.walk) { scene.fog.near = 1e4; scene.fog.far = 2e4; } }
-      if (S.walk) dayLight(0, true);
+      if (S.walk) dayLight(0, true); else edgeFade(0.6);
+      gardenShow();
       if (sunGlow) sunGlow.visible = !S.night;
       envScale(roomPr && roomPr.on && probeWanted() ? PROBE_K.env : S.walk ? 0.5 : 1);
       wallLiftSet();
@@ -587,7 +715,7 @@
     $('photoSizeLabel').textContent = T('photoSize');
     $('photoRender').textContent = T('photoRender'); $('photoSave').textContent = T('photoSave');
     $('photoClose').textContent = T('photoClose'); $('photoPreview').alt = T('photoPreview');
-    ['Rotate', 'Walk', 'Doll', 'Plan', 'Walls', 'Furn', 'Reset', 'Exterior'].forEach(function (k) { $('b' + k).textContent = T(k.toLowerCase()); });
+    ['Rotate', 'Walk', 'Doll', 'Plan', 'Walls', 'Furn', 'Garden', 'Palms', 'Reset', 'Exterior'].forEach(function (k) { $('b' + k).textContent = T(k.toLowerCase()); });
     $('kFacts').textContent = T('facts'); $('kRooms').textContent = T('rooms');
     $('cta').textContent = T('cta'); $('foot').textContent = T('foot');
     if (!BRAND) document.title = nm(D.project) + (S.lang === 'ar' ? ' — عرض ثلاثي الأبعاد' : ' — 3D view'); $('totalK').textContent = T('total');
@@ -660,6 +788,8 @@
   $('bWalk').onclick = function () { fly = null; if (introOn) { hideIntro(); mode(false); return; } if (S.walk) mode(false); else setWalk(true); };
   $('bWalls').onclick = function () { S.full = !S.full; applyLevel(); syncDock(); };
   $('bFurn').onclick = function () { S.furn = !S.furn; applyLevel(); syncDock(); };
+  $('bGarden').onclick = function () { S.garden = !S.garden; gardenShow(); syncDock(); dirtyShadow(); };
+  $('bPalms').onclick = function () { S.palms = !S.palms; gardenShow(); syncDock(); dirtyShadow(); };
   // Share: see "presentation tools" below (the link opens on the same view).
   $('btnNight').onclick = function () { S.night = !S.night; applyNight(); renderUI(); };
   $('btnLang').onclick = function () { S.lang = S.lang === 'ar' ? 'en' : 'ar'; renderUI(); };
@@ -736,6 +866,24 @@
     var f = hit.intersectObjects(solids, false).filter(function (q) { return !isGlass(q.object) && q.face && q.face.normal.y > 0.3; })[0];
     return !!f && Math.abs(f.point.y - h) < 0.12; // level or a gentle roof fall
   }
+  /* A low planter wall round a terrace (4067: 65 cm over the paving, 10 cm thick; the owner, 2026-12-23: "can't
+     get onto the terrace") is stepped over outdoors, up and down, when outdoor ground to stand on follows
+     within 1.6 m. A railing, a parapet over a drop, a window (glass in the way) or anything indoors still blocks. */
+  var KERB = 0.8;
+  function outdoorGround(o) { for (; o; o = o.parent) if (o === meshGroups.pave || o === outsideGround) return true; return false; }
+  function overKerb(x, z, top, dir) {
+    if (!dir || !MESH || !meshGroups.pave) return false;
+    hit.set(org.set(W.pos.x, W.floor + CHEST, W.pos.z), dir); hit.near = 0; hit.far = 1.6;
+    if (hit.intersectObjects(solids, false).length) return false; // a wall or a pane ahead
+    hit.set(org.set(W.pos.x, W.floor + 0.5, W.pos.z), down); hit.near = 0; hit.far = 1;
+    var here = hit.intersectObjects(solids, false)[0]; if (!here || !outdoorGround(here.object)) return false; // standing indoors: a low wall stays a wall
+    for (var d = 0.1; d <= 1.6; d += 0.1) {
+      hit.set(org.set(x + dir.x * d, top + 0.3, z + dir.z * d), down); hit.near = 0; hit.far = 1.8;
+      var f = hit.intersectObjects(solids, false).filter(function (q) { return !isGlass(q.object) && q.face && q.face.normal.y > 0.3; })[0];
+      if (f && Math.abs(f.point.y - W.floor) <= MAX_DROP && f.point.y < top - 0.05 && outdoorGround(f.object)) return true;
+    }
+    return false;
+  }
   function probe(x, z, dir) {
     hit.set(org.set(x, W.floor + HEAD, z), down); hit.near = 0; hit.far = 7;
     var hs = hit.intersectObjects(solids, false);
@@ -744,8 +892,8 @@
       if (isGlass(f.object) || !f.face || f.face.normal.y <= 0.3) continue;
       var h = f.point.y;
       if (h - W.floor > KNEE) continue; // overhead
-      if (h - W.floor > MAX_STEP && !(h - W.floor <= BIG_STEP && wideAt(x, z, h, dir))) return { ok: false, high: true, h: h };
-      if (W.floor - h > MAX_DROP) return { ok: false, h: h };
+      if (h - W.floor > MAX_STEP && !(h - W.floor <= BIG_STEP && wideAt(x, z, h, dir)) && !(h - W.floor <= KERB && overKerb(x, z, h, dir))) return { ok: false, high: true, h: h };
+      if (W.floor - h > MAX_DROP && !(dir && W.floor - h <= KERB && outdoorGround(f.object))) return { ok: false, h: h };
       return { ok: true, f: h };
     }
     if (outsideLimits && (x < outsideLimits.min.x || x > outsideLimits.max.x ||
@@ -817,12 +965,13 @@
   // Final grade, like a film grade: richer colour, shade a touch cool and light a touch warm
   // (split toning), a filmic contrast curve and a soft vignette.
   var GRADE = {
-    uniforms: { tDiffuse: { value: null }, vig: { value: +(debugParams.get('vig') || 0.48) }, sat: { value: +(debugParams.get('gS') || 1.16) }, con: { value: +(debugParams.get('gC') || 0.4) }, lift: { value: +(debugParams.get('gL') || 0.015) }, warm: { value: COVE_LED ? 1 : 0 } }, // softer shade, the owner 2026-12-17 (was 0.6 / 0.035) // con was 0.42, lift new: deeper shade and real blacks, the milky haze gone (?gC ?gL ?gS ?vig to tune) // was 0.3: the frame's edges fall off like a real lens
+    uniforms: { tDiffuse: { value: null }, vig: { value: +(debugParams.get('vig') || (FRESH ? 0.2 : 0.48)) }, sat: { value: +(debugParams.get('gS') || 1.06) }, con: { value: +(debugParams.get('gC') || 0.55) }, lift: { value: +(debugParams.get('gL') || 0.03) }, warm: { value: COVE_LED ? 1 : 0 } }, // softer shade, the owner 2026-12-17 (was 0.6 / 0.035) // con was 0.42, lift new: deeper shade and real blacks, the milky haze gone (?gC ?gL ?gS ?vig to tune) // was 0.3: the frame's edges fall off like a real lens
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: ['uniform sampler2D tDiffuse; uniform float vig; uniform float sat; uniform float con; uniform float lift; uniform float warm; varying vec2 vUv;',
       'void main() { vec4 c = texture2D(tDiffuse, vUv); vec3 x = c.rgb;',
       'float l = dot(x, vec3(0.2126, 0.7152, 0.0722)); x = mix(vec3(l), x, sat);',
-      'x *= mix(vec3(0.965, 0.99, 1.04), vec3(1.045, 1.0, 0.94), smoothstep(0.08, 0.8, l));',
+      // the split is a hint only (2026-12-24: at 4-6% the whites went beige and the shade blue, a filter look)
+      'x *= mix(vec3(0.99, 0.997, 1.008), vec3(1.022, 1.0, 0.972), smoothstep(0.08, 0.8, l));',
       // warm: a 3000K white balance (cream whites, honey shade, no cool cast) and a gentle lift of the mid-tones
       'x = mix(x, x * vec3(1.015, 1.0, 0.955) * (1.0 + 0.07 * (1.0 - l)), warm);',
       'x = clamp(x, 0.0, 1.0); x = max(x - lift, 0.0) / (1.0 - lift); x = mix(x, x * x * (3.0 - 2.0 * x), con); vec2 d = vUv - 0.5; x *= 1.0 - vig * dot(d, d) * 1.6;',
@@ -830,20 +979,18 @@
   };
   // Last pass, after FXAA: a light unsharp mask gives back the crispness FXAA takes, and a
   // one-level dither keeps smooth skies and walls free of colour banding.
-  // While walking (live: 1, photo export: 0) it also behaves like a real camera lens: a trace of
-  // colour fringing towards the frame's edges and a fine moving film grain.
+  // While walking (live: 1, photo export: 0) a trace of film grain. The colour fringing is gone
+  // (2026-12-24): red and blue edges on every ceiling line read as a game filter, not as a lens.
   var FINISH = {
-    uniforms: { tDiffuse: { value: null }, texel: { value: new THREE.Vector2(1 / 1024, 1 / 1024) }, amt: { value: 0.35 }, live: { value: 0 }, time: { value: 0 } },
+    uniforms: { tDiffuse: { value: null }, texel: { value: new THREE.Vector2(1 / 1024, 1 / 1024) }, amt: { value: 0.2 }, live: { value: 0 }, time: { value: 0 } },
     vertexShader: GRADE.vertexShader,
     fragmentShader: ['uniform sampler2D tDiffuse; uniform vec2 texel; uniform float amt; uniform float live; uniform float time; varying vec2 vUv;',
       'float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }',
       'void main() { vec4 c = texture2D(tDiffuse, vUv);',
-      'vec2 dd = (vUv - 0.5) * dot(vUv - 0.5, vUv - 0.5) * 0.006 * live;',
-      'c.r = mix(c.r, texture2D(tDiffuse, vUv + dd).r, live); c.b = mix(c.b, texture2D(tDiffuse, vUv - dd).b, live);',
       'vec3 n = texture2D(tDiffuse, vUv + vec2(texel.x, 0.0)).rgb + texture2D(tDiffuse, vUv - vec2(texel.x, 0.0)).rgb +',
       '  texture2D(tDiffuse, vUv + vec2(0.0, texel.y)).rgb + texture2D(tDiffuse, vUv - vec2(0.0, texel.y)).rgb;',
       'float g = h(gl_FragCoord.xy + fract(time) * 97.0) - 0.5; float lum = dot(c.rgb, vec3(0.3, 0.59, 0.11));',
-      'vec3 x = c.rgb + (c.rgb - n * 0.25) * amt + (h(gl_FragCoord.xy) - 0.5) * (1.5 / 255.0) + g * live * (5.0 / 255.0) * (1.0 - lum * 0.6);',
+      'vec3 x = c.rgb + (c.rgb - n * 0.25) * amt + (h(gl_FragCoord.xy) - 0.5) * (1.5 / 255.0) + g * live * (2.0 / 255.0) * (1.0 - lum * 0.6);',
       'gl_FragColor = vec4(clamp(x, 0.0, 1.0), c.a); }'].join('\n')
   };
   // Bloom: at night the lamps; by day only what is truly bright (sun on glass and stone, windows
@@ -852,7 +999,7 @@
     if (!b) return;
     b.enabled = true;
     if (S.night) { b.strength = 0.32; b.threshold = 0.95; b.radius = 0.45; }
-    else { b.strength = 0.28; b.threshold = 0.93; b.radius = 0.6; b.enabled = S.ao; } // a slow device (AO turned off) keeps day bloom off too
+    else { b.strength = 0.14; b.threshold = 0.95; b.radius = 0.6; b.enabled = S.ao; } // a slow device (AO turned off) keeps day bloom off too
   }
   // Walk mode post-processing: full-resolution render, ambient occlusion computed at HALF
   // resolution from a normals+depth pass and multiplied over it (one extra scene draw, a quarter of
@@ -860,7 +1007,7 @@
   // (on by default, turned off automatically on slow devices) removes the AO step.
   var compLite = null, compAO = null, aoHalf = null, aoSkip = null, aoSkipT = 0;
   var AO_MIX = {
-    uniforms: { tDiffuse: { value: null }, tAO: { value: null }, strength: { value: +(debugParams.get('aoK') || 0.85) }, cap: { value: +(debugParams.get('aoCap') || 0.28) }, tNormal: { value: null }, downV: { value: new THREE.Vector3(0, -1, 0) } }, // softer shade, the owner 2026-12-17 "خفف الظل" (was 1.3 / 0.42); effects pass 2026-12-12 (was 0.65 / 0.24): furniture sits on the floor, sofas shade the wall behind
+    uniforms: { tDiffuse: { value: null }, tAO: { value: null }, strength: { value: +(debugParams.get('aoK') || 0.65) }, cap: { value: +(debugParams.get('aoCap') || 0.28) }, tNormal: { value: null }, downV: { value: new THREE.Vector3(0, -1, 0) } }, // softer shade, the owner 2026-12-17 "خفف الظل" (was 1.3 / 0.42); effects pass 2026-12-12 (was 0.65 / 0.24): furniture sits on the floor, sofas shade the wall behind
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: 'uniform sampler2D tDiffuse; uniform sampler2D tAO; uniform sampler2D tNormal; uniform vec3 downV; uniform float strength; uniform float cap; varying vec2 vUv;\nvoid main() { vec4 c = texture2D(tDiffuse, vUv); float ao = texture2D(tAO, vUv).r; float oc = max(0.0, (1.0 - ao) - 0.12) / 0.88; vec3 nv = texture2D(tNormal, vUv).xyz * 2.0 - 1.0; oc *= 1.0 - smoothstep(0.55, 0.85, dot(normalize(nv), downV)); gl_FragColor = vec4(c.rgb * (1.0 - min(cap, oc * strength)), c.a); }'
   };
@@ -886,7 +1033,7 @@
       var now = performance.now();
       if (!aoSkip || now - aoSkipT > 2000) {
         aoSkip = []; aoSkipT = now;
-        scene.traverse(function (o) { var m = o.material; if ((o.isMesh || o.isSprite) && m && !Array.isArray(m) && m.depthWrite === false && (m.blending === THREE.AdditiveBlending || m.opacity < 0.3)) aoSkip.push(o); });
+        scene.traverse(function (o) { var m = o.material; if ((o.isMesh || o.isSprite) && m && !Array.isArray(m) && m.depthWrite === false && (m.blending === THREE.AdditiveBlending || m.opacity < 0.3 || m === curtainMat)) aoSkip.push(o); });
       }
       var shown = aoSkip.filter(function (o) { return o.visible; });
       shown.forEach(function (o) { o.visible = false; });
@@ -967,6 +1114,7 @@
       failed = true;
       $('videoStatus').textContent = videoText('تعذّر حفظ الفيديو', 'Could not save video');
       $('btnVideo').textContent = videoText('أعد محاولة التسجيل', 'Retry recording');
+      say(videoText('تعذّر حفظ الفيديو', 'Could not save video'));
     }
     try {
       stream = renderer.domElement.captureStream(30);
@@ -1024,6 +1172,7 @@
   function updateCameraRoute() {
     var t = videoText, ready = !!meshReady && !!MESH;
     $('btnCameraRoute').textContent = routePlaying ? t('إيقاف الجولة', 'Stop tour') : t('مسار الكاميرا', 'Camera route');
+    $('btnCameraRoute').classList.toggle('live', !!routePlaying); // playing: its stop button comes out of the menu
     $('btnCameraRoute').disabled = !ready;
     $('cameraRouteHint').textContent = t('أضف نقطة من مكانك واتجاه نظرك في التجوّل. المسار بيتحفظ تلقائيًا في المتصفح.', 'Add your position and view direction in walk mode. The route is saved in this browser.');
     $('cameraRouteStatus').textContent = routePoints.length + t(' نقطة', ' points') + (routeSaveFailed ? t(' · تعذّر الحفظ', ' · Save unavailable') : '');
@@ -1095,7 +1244,7 @@
     W.eye.set(W.pos.x, mix(3), W.pos.z);
     W.lift = W.eye.y - W.floor - EYE; W.crouch = false;
     W.yaw = W.vy = a[4] + turn * t; W.pitch = W.vp = mix(5);
-    camera.position.copy(W.eye); camera.rotation.set(-W.vp, -W.vy, 0, 'YXZ');
+    camera.position.copy(W.eye); aimWalk(W.vp, W.vy, 0);
     camera.setFocalLength(mix(6));
     var li = D.levels.indexOf(levelAt(W.floor + 0.2));
     if (li >= 0 && li !== S.level) { S.level = li; applyLevel(); renderUI(); }
@@ -1202,6 +1351,9 @@
   // Walk controls: eye height, lens, pace and head motion.
   function renderWalkCtl() {
     var box = $('walkctl'); box.innerHTML = '';
+    var top = document.createElement('div'), x = document.createElement('button');
+    top.className = 'wc-top'; top.textContent = T('walkSet'); x.type = 'button'; x.textContent = '×'; x.setAttribute('aria-label', T('close'));
+    x.onclick = function () { $('fSet').onclick(); }; top.appendChild(x); box.appendChild(top);
     [['eye', T('eyeH'), 1.0, 1.9, 0.05, T('mUnit'), 2], ['lens', T('lens'), 14, 50, 1, T('mm'), 0], ['pace', T('pace'), 0.6, 2.4, 0.1, T('ms'), 1]].forEach(function (c) {
       var row = document.createElement('label'), name = document.createElement('span'), val = document.createElement('b'), inp = document.createElement('input');
       inp.type = 'range'; inp.min = c[2]; inp.max = c[3]; inp.step = c[4]; inp.value = S[c[0]];
@@ -1369,7 +1521,7 @@
     if (!S.walk || !isFinite(a.p.x) || !isFinite(a.p.z) || !placeWalker(a.p.x, a.p.z)) return; // setWalk's own start stands
     W.yaw = W.vy = Math.atan2(a.look.x - W.pos.x, -(a.look.z - W.pos.z)); W.pitch = W.vp = 0.02;
     W.vel.set(0, 0, 0); W.keys = {}; W.joy = [0, 0]; W.target = null; lastRoom = null;
-    var o = new THREE.Object3D(); o.rotation.set(-W.vp, -W.vy, 0, 'YXZ');
+    var o = new THREE.Object3D(); o.rotation.set(shiftOf(W.vp) - W.vp, -W.vy, 0, 'YXZ');
     var to = W.eye.clone(), mid = from.p.clone().lerp(to, 0.6); mid.y = Math.max(to.y + 3, (from.p.y + to.y) * 0.6);
     if (!calm) fly = { t: 0, dur: 3.6, from: from, to: { p: to, q: o.quaternion.clone() }, mid: mid }; // reduced motion: straight there
   }
@@ -1379,7 +1531,7 @@
     camera.position.set(u * u * fly.from.p.x + 2 * u * e * fly.mid.x + e * e * fly.to.p.x,
       u * u * fly.from.p.y + 2 * u * e * fly.mid.y + e * e * fly.to.p.y, u * u * fly.from.p.z + 2 * u * e * fly.mid.z + e * e * fly.to.p.z);
     var r = Math.min(1, Math.max(0, (k - 0.1) / 0.8)); r = r * r * (3 - 2 * r);
-    camera.quaternion.copy(fly.from.q).slerp(fly.to.q, r);
+    camera.quaternion.copy(fly.from.q).slerp(fly.to.q, r); if (fly.s0 === undefined) fly.s0 = camera.vShift; setShift(fly.s0 + (-Math.tan(shiftOf(W.vp)) - fly.s0) * r); // lands exactly on the walker's view
     if (k >= 1) { fly = null; W.keys = {}; W.vel.set(0, 0, 0); }
   }
   $('iGo').onclick = enterVilla;
@@ -1516,7 +1668,10 @@
     var sideV = W.vel.x * Math.cos(W.vy) + W.vel.z * Math.sin(W.vy);
     W.lean += ((S.bob ? -sideV * 0.012 : 0) - W.lean) * Math.min(1, dt * 6);
     W.bobY = 0.022 * W.amp * Math.sin(2 * W.phase); W.bobX = 0.012 * W.amp * Math.sin(W.phase);
-    if (S.bob) { W.breath = (W.breath || 0) + dt; W.bobY += 0.0035 * (1 - W.amp) * Math.sin(W.breath * 1.7); } // standing still: breathing
+    if (S.bob) { // standing still: breathing, which settles once nothing is touched for a while, so the picture can rest
+      W.breath = (W.breath || 0) + dt; W.calm = Math.max(0, Math.min(1, (W.calm === undefined ? 1 : W.calm) + (performance.now() - lastTouch < 1500 || W.amp > 0.01 ? dt : -dt)));
+      W.bobY += 0.0035 * (1 - W.amp) * W.calm * Math.sin(W.breath * 1.7);
+    }
     /* Q / E rise and sink, as in Lumion (user, 2026-12-05): 1 m/s, 3 m/s with Shift; from 40 cm
        over the floor up to 40 m for a look from above. C (crouch) brings the eye back down. */
     var rise = (W.keys.q ? 1 : 0) - (W.keys.e ? 1 : 0);
@@ -1997,13 +2152,17 @@
     out.ok = Object.keys(out).every(function (key) { return !out[key].bad || !out[key].bad.length; });
     return out;
   }
-  if (perfEnabled) window.__walk = { audit: audit, looks: function () { var out = {}; scene.traverse(function (o) { var b = o.isMesh && o.userData.bk; if (!b) return; var l = lookOf(b), k = b.grp + '|' + (l ? l.name + '|' + (l.cls || '') : '-') + '|' + b.color + '|' + (b.opacity < 1 ? 'glass' : ''); out[k] = (out[k] || 0) + (o.geometry.index ? o.geometry.index.count / 3 : 0); }); return out; }, planSkipped: function () { return planSkipped; }, idless: function () { return idlessLog; }, idlessMap: function (i) { var m = idlessLog[i].map; if (!m) return null; var rows = []; for (var j = 0; j < m.nv; j += 3) { var s = ""; for (var k = 0; k < m.nu; k += 3) { var h = m.H[k * m.nv + j]; s += h > 0.9 ? "#" : h > 0.6 ? "B" : h > 0.3 ? "s" : h > 0.02 ? "." : " "; } rows.push(s); } return rows.join("|"); }, rugs: function () { return rugLog; }, planTry: function (pid) { var e = planSkippedF.filter(function (x) { return x.pid === pid; })[0]; if (!e) return "none"; try { var p = planLiving(e.F); return p ? { s: p.s, c: p.c, Ls: p.Ls, dF: p.dF } : null; } catch (err) { return String(err) + " " + err.stack; } }, planSkippedF: function () { return planSkippedF.map(function (e) { return { pid: e.pid, R: e.F.R, blocked: e.F.blocked.filter(function (b) { return !b.keep; }), kept: e.F.blocked.filter(function (b) { return b.keep; }).length, sides: e.F.sides.map(function (sd) { return { a0: sd.a0, a1: sd.a1, k: sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join("") }; }) }; }); }, planGeo: function () { return { under: underCut.size, fixed: planCuts && planCuts.fixed.length, geo: planLooseGeo.map(function (e) { return [e.g.attributes.position.count, e.removed, e.g.index === e.cut, !!e.orig]; }) }; }, plan: function () { return planRooms.map(function (p) { return { name: p.name, level: p.level, R: p.F.R, O: [p.F.O.x + CX, -p.F.O.z + CY], A: [p.F.A.x, -p.F.A.z], y: p.F.y, sides: p.F.sides.map(function (sd) { return sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join(""); }), loose: p.loose, blocked: p.F.blocked, bed: p.plan.s != null ? { s: p.plan.s, c: p.plan.c, W: p.plan.W, stands: p.plan.stands } : null, hidden: p.hidden.length }; }); }, dining: function () { return diningDbg; }, chairs: function () { return chairLog.map(function (c) { var e = c.G.matrix.elements, p = new THREE.Vector3(c.u, 0, c.v).applyMatrix4(c.G.matrix), d = new THREE.Vector3(c.fu, 0, c.fv).transformDirection(c.G.matrix); return { elem: c.G.userData.elem, kind: c.G.userData.kind, x: +p.x.toFixed(2), z: +p.z.toFixed(2), fx: +d.x.toFixed(2), fz: +d.z.toFixed(2) }; }); }, W: W, mask: function (x, z, li) { var Z = zoneUniforms(), cv = Z.zoneMask.value.image, N = cv.height, px = Math.floor((x - Z.zoneB.value.x) / Z.zoneB.value.z * N + li * N), pz = Math.floor((z - Z.zoneB.value.y) / Z.zoneB.value.z * N); var d = cv.getContext('2d').getImageData(px, pz, 1, 1).data; return [d[0], d[1], d[2]]; }, wash: function () { return washSpots; }, vanities: function () { return vanityLog; }, sanitary: function () { return sanitaryLog; }, sanitarySkip: function () { return sanitarySkip; }, kitchenFromLabel: function () { return kitchenFromLabel; }, kitchenSkipped: function () { return kitchenSkipped; }, kitchenFromEmpty: function () { return kitchenFromEmpty; }, aoPass: function () { return aoHalf; }, arrival: function () { var a = arrival(); return { dbg: arrDbg, p: [a.p.x, a.p.z], look: [a.look.x, a.look.z], gates: exteriorGates.map(function (g) { return { axis: g.side.axis, at: g.side.at, sign: g.side.sign, center: g.center, w: g.max - g.min }; }) }; }, contactMoved: function () { return contactMoved; }, washers: function () { return washCount; }, curtains: function () { return curtainLog; }, curtainProbe: function (px, py, lvl, ax, az) { return curtainProbe && curtainProbe(px, py, lvl, ax, az); }, roomInfo: function (px, py, lvl) { var L = D.levels.filter(function (l) { return l.id === lvl; })[0], rm = allRooms(L).filter(function (r) { return inPoly(px, py, r.poly); })[0], best = null, bd = 1e9; (L.notes || []).forEach(function (n) { var d = (n.x - px) * (n.x - px) + (n.y - py) * (n.y - py); if (d < bd) { bd = d; best = n; } }); return { room: rm ? rm.type + '/' + rm.name : null, label: best ? best.name + '/' + (best.nameAr || '') + ' @' + Math.sqrt(bd).toFixed(1) : null }; }, me: function (yaw) { if (yaw != null) { W.yaw = W.vy = yaw; } return { x: W.pos.x, z: W.pos.z, y: W.floor, yaw: W.yaw, eye: W.eye.y }; }, probeAt: function (eye, at, nx, ny) { camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); hit.setFromCamera(new THREE.Vector2(nx, ny), camera); hit.near = 0; hit.far = 80; var h = hit.intersectObjects(scene.children, true).filter(function (x) { return x.object.isMesh && x.object.visible; })[0]; if (!h) return null; var b = h.object.userData.bk, lk = b && lookOf(b), o = h.object, g = ''; while (o) { for (var k in meshGroups) if (meshGroups[k] === o) g = k; o = o.parent; } return { grp: g, look: lk ? lk.name : null, li: b ? b.look : null, rev: b ? b.color : null, col: h.object.material.color ? '#' + h.object.material.color.getHexString() : null, kind: h.object.material.userData && h.object.material.userData.kind, n: [h.face.normal.x, h.face.normal.y, h.face.normal.z].map(function (v) { return +v.toFixed(2); }), y: +h.point.y.toFixed(2), d: +h.distance.toFixed(2) }; }, stepAt: function (x, z, d) { return stepAt(x, z, d); }, wideAt: function (x, z, h, d) { return wideAt(x, z, h, d); }, unpack: function (b) { return unpackModel(b); }, blockedAt: blockedAt, floorAt: floorAt, solids: function () { return solids; }, doors: function () { return leafPivots; }, place: function (x, z) { return placeWalker(x, z); }, scene: scene, groups: meshGroups, cx: CX, cy: CY, orbit: function (x, y, h, r, th, ph) { goal.t.copy(P(x, y, h)); goal.r = r; goal.th = th; goal.ph = ph; }, frame: function (eye, at) { if (S.walk !== lastWalkL && meshReady) { lastWalkL = S.walk; applyNight(); } if (sky) sky.visible = S.walk; mirrorGroup.visible = S.walk; renderer.setSize(1200, 800, false); camera.aspect = 1.5; applyLens(); sizeAO(); renderer.shadowMap.needsUpdate = true; camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); if (sky) skyFollow(); if (S.walk && MESH) dayLight(0, true); updateFloorRefl(); updateGI(9); if (useAO()) composer.render(); else renderer.render(scene, camera); var url = renderer.domElement.toDataURL('image/jpeg', 0.85); resize(); return url; }, loadSeconds: function () { return loadSeconds; }, present: function () { return { view: viewState(), apply: applyView, tour: tourStops, notes: notes, measure: mPts }; }, stairZoneDbg: function () { return stairZones.map(function (z) { return z.dbg; }); }, stairZones: function () { return stairZones.map(function (z) { return [z.min.x, z.min.y, z.min.z, z.max.x, z.max.y, z.max.z].map(function (v) { return +v.toFixed(2); }); }); }, stairSwaps: function () { return stairSwaps.length; }, dressZones: function () { return dressZoneList && dressZoneList.map(function (l) { return l.map(function (z) { return { name: z.name, poly: z.poly }; }); }); }, wardrobes: function () { return raisedWardrobes.map(function (w) { return { room: w.room, level: w.level, from: w.from, to: w.to, area: w.area }; }); }, photos: function () { return photoLog; }, roomLight: function () { return { on: !!(roomPr && roomPr.on), shots: probeLog.shots, last: probeLog.last, face: roomPr && roomPr.face, k: PROBE_K }; }, mirrorFrames: function () { return mirrorFrames; }, revitSpots: function () { return { n: revitSpotList.length, elems: revitSpotElems.length, on: revitSpotGroup.visible, list: revitSpotList }; }, interior: function () { return { suspended: suspendedCeilings, spots: spots, cove: coveGroup.children.map(function (c) { return c.count; }), finish: finishMeshes.map(function (f) { return f.kind; }) }; }, floorRefl: function () { return { u: floorReflU, mesh: floorRefl, r: renderer, gi: giU }; } };
+  if (perfEnabled) window.__walk = { audit: audit,
+    gi: function (o) { // try the bake's shares without a reload: { env, lift, key, k, ex }
+      if (o.env != null) GI_ENV = o.env; if (o.lift != null) GI_LIFT = o.lift; if (o.key != null) GI_KEY = o.key; if (o.k != null) GI_K = o.k; if (o.ex != null) GI_EX = o.ex / EX_IN;
+      applyNight(); if (roomPr) roomPr.at.set(1e9, 0, 0); return { env: GI_ENV, lift: GI_LIFT, key: GI_KEY, k: GI_K, ex: EX_IN * GI_EX, on: !!giU.tex.value };
+    }, looks: function () { var out = {}; scene.traverse(function (o) { var b = o.isMesh && o.userData.bk; if (!b) return; var l = lookOf(b), k = b.grp + '|' + (l ? l.name + '|' + (l.cls || '') : '-') + '|' + b.color + '|' + (b.opacity < 1 ? 'glass' : ''); out[k] = (out[k] || 0) + (o.geometry.index ? o.geometry.index.count / 3 : 0); }); return out; }, planSkipped: function () { return planSkipped; }, idless: function () { return idlessLog; }, idlessMap: function (i) { var m = idlessLog[i].map; if (!m) return null; var rows = []; for (var j = 0; j < m.nv; j += 3) { var s = ""; for (var k = 0; k < m.nu; k += 3) { var h = m.H[k * m.nv + j]; s += h > 0.9 ? "#" : h > 0.6 ? "B" : h > 0.3 ? "s" : h > 0.02 ? "." : " "; } rows.push(s); } return rows.join("|"); }, rugs: function () { return rugLog; }, planTry: function (pid) { var e = planSkippedF.filter(function (x) { return x.pid === pid; })[0]; if (!e) return "none"; try { var p = planLiving(e.F); return p ? { s: p.s, c: p.c, Ls: p.Ls, dF: p.dF } : null; } catch (err) { return String(err) + " " + err.stack; } }, planSkippedF: function () { return planSkippedF.map(function (e) { return { pid: e.pid, R: e.F.R, blocked: e.F.blocked.filter(function (b) { return !b.keep; }), kept: e.F.blocked.filter(function (b) { return b.keep; }).length, sides: e.F.sides.map(function (sd) { return { a0: sd.a0, a1: sd.a1, k: sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join("") }; }) }; }); }, planGeo: function () { return { under: underCut.size, fixed: planCuts && planCuts.fixed.length, geo: planLooseGeo.map(function (e) { return [e.g.attributes.position.count, e.removed, e.g.index === e.cut, !!e.orig]; }) }; }, plan: function () { return planRooms.map(function (p) { return { name: p.name, level: p.level, R: p.F.R, O: [p.F.O.x + CX, -p.F.O.z + CY], A: [p.F.A.x, -p.F.A.z], y: p.F.y, sides: p.F.sides.map(function (sd) { return sd.samples.map(function (x) { return x.k === 'window' ? 'n' : x.k[0]; }).join(""); }), loose: p.loose, blocked: p.F.blocked, bed: p.plan.s != null ? { s: p.plan.s, c: p.plan.c, W: p.plan.W, stands: p.plan.stands } : null, hidden: p.hidden.length }; }); }, dining: function () { return diningDbg; }, chairs: function () { return chairLog.map(function (c) { var e = c.G.matrix.elements, p = new THREE.Vector3(c.u, 0, c.v).applyMatrix4(c.G.matrix), d = new THREE.Vector3(c.fu, 0, c.fv).transformDirection(c.G.matrix); return { elem: c.G.userData.elem, kind: c.G.userData.kind, x: +p.x.toFixed(2), z: +p.z.toFixed(2), fx: +d.x.toFixed(2), fz: +d.z.toFixed(2) }; }); }, W: W, mask: function (x, z, li) { var Z = zoneUniforms(), cv = Z.zoneMask.value.image, N = cv.height, px = Math.floor((x - Z.zoneB.value.x) / Z.zoneB.value.z * N + li * N), pz = Math.floor((z - Z.zoneB.value.y) / Z.zoneB.value.z * N); var d = cv.getContext('2d').getImageData(px, pz, 1, 1).data; return [d[0], d[1], d[2]]; }, wash: function () { return washSpots; }, vanities: function () { return vanityLog; }, sanitary: function () { return sanitaryLog; }, sanitarySkip: function () { return sanitarySkip; }, kitchenFromLabel: function () { return kitchenFromLabel; }, kitchenSkipped: function () { return kitchenSkipped; }, kitchenFromEmpty: function () { return kitchenFromEmpty; }, aoPass: function () { return aoHalf; }, arrival: function () { var a = arrival(); return { dbg: arrDbg, p: [a.p.x, a.p.z], look: [a.look.x, a.look.z], gates: exteriorGates.map(function (g) { return { axis: g.side.axis, at: g.side.at, sign: g.side.sign, center: g.center, w: g.max - g.min }; }) }; }, contactMoved: function () { return contactMoved; }, washers: function () { return washCount; }, curtains: function () { return curtainLog; }, curtainProbe: function (px, py, lvl, ax, az) { return curtainProbe && curtainProbe(px, py, lvl, ax, az); }, roomInfo: function (px, py, lvl) { var L = D.levels.filter(function (l) { return l.id === lvl; })[0], rm = allRooms(L).filter(function (r) { return inPoly(px, py, r.poly); })[0], best = null, bd = 1e9; (L.notes || []).forEach(function (n) { var d = (n.x - px) * (n.x - px) + (n.y - py) * (n.y - py); if (d < bd) { bd = d; best = n; } }); return { room: rm ? rm.type + '/' + rm.name : null, label: best ? best.name + '/' + (best.nameAr || '') + ' @' + Math.sqrt(bd).toFixed(1) : null }; }, me: function (yaw) { if (yaw != null) { W.yaw = W.vy = yaw; } return { x: W.pos.x, z: W.pos.z, y: W.floor, yaw: W.yaw, eye: W.eye.y }; }, probeAt: function (eye, at, nx, ny) { camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); hit.setFromCamera(new THREE.Vector2(nx, ny), camera); hit.near = 0; hit.far = 80; var h = hit.intersectObjects(scene.children, true).filter(function (x) { return x.object.isMesh && x.object.visible; })[0]; if (!h) return null; var b = h.object.userData.bk, lk = b && lookOf(b), o = h.object, g = ''; while (o) { for (var k in meshGroups) if (meshGroups[k] === o) g = k; o = o.parent; } return { grp: g, look: lk ? lk.name : null, li: b ? b.look : null, rev: b ? b.color : null, col: h.object.material.color ? '#' + h.object.material.color.getHexString() : null, kind: h.object.material.userData && h.object.material.userData.kind, n: [h.face.normal.x, h.face.normal.y, h.face.normal.z].map(function (v) { return +v.toFixed(2); }), y: +h.point.y.toFixed(2), d: +h.distance.toFixed(2) }; }, stepAt: function (x, z, d) { return stepAt(x, z, d); }, wideAt: function (x, z, h, d) { return wideAt(x, z, h, d); }, unpack: function (b) { return unpackModel(b); }, blockedAt: blockedAt, floorAt: floorAt, solids: function () { return solids; }, doors: function () { return leafPivots; }, place: function (x, z) { return placeWalker(x, z); }, scene: scene, groups: meshGroups, cx: CX, cy: CY, orbit: function (x, y, h, r, th, ph) { goal.t.copy(P(x, y, h)); goal.r = r; goal.th = th; goal.ph = ph; }, frame: function (eye, at) { if (S.walk !== lastWalkL && meshReady) { lastWalkL = S.walk; applyNight(); } if (sky) sky.visible = S.walk; mirrorGroup.visible = S.walk; renderer.setSize(1200, 800, false); camera.aspect = 1.5; applyLens(); sizeAO(); renderer.shadowMap.needsUpdate = true; camera.position.copy(eye); camera.lookAt(at); camera.updateMatrixWorld(); if (sky) skyFollow(); if (S.walk && MESH) dayLight(0, true); updateFloorRefl(); updateGI(9); if (useAO()) composer.render(); else renderer.render(scene, camera); var url = renderer.domElement.toDataURL('image/jpeg', 0.85); resize(); return url; }, loadSeconds: function () { return loadSeconds; }, present: function () { return { view: viewState(), apply: applyView, tour: tourStops, notes: notes, measure: mPts }; }, stairZoneDbg: function () { return stairZones.map(function (z) { return z.dbg; }); }, stairZones: function () { return stairZones.map(function (z) { return [z.min.x, z.min.y, z.min.z, z.max.x, z.max.y, z.max.z].map(function (v) { return +v.toFixed(2); }); }); }, stairSwaps: function () { return stairSwaps.length; }, dressZones: function () { return dressZoneList && dressZoneList.map(function (l) { return l.map(function (z) { return { name: z.name, poly: z.poly }; }); }); }, wardrobes: function () { return raisedWardrobes.map(function (w) { return { room: w.room, level: w.level, from: w.from, to: w.to, area: w.area }; }); }, photos: function () { return photoLog; }, roomLight: function () { return { on: !!(roomPr && roomPr.on), shots: probeLog.shots, last: probeLog.last, face: roomPr && roomPr.face, k: PROBE_K }; }, mirrorFrames: function () { return mirrorFrames; }, revitSpots: function () { return { n: revitSpotList.length, elems: revitSpotElems.length, on: revitSpotGroup.visible, list: revitSpotList }; }, interior: function () { return { suspended: suspendedCeilings, spots: spots, cove: coveGroup.children.map(function (c) { return c.count; }), finish: finishMeshes.map(function (f) { return f.kind; }) }; }, floorRefl: function () { return { u: floorReflU, mesh: floorRefl, r: renderer, gi: giU }; } };
   // Keys by their place on the keyboard (e.code), so WASD works on an Arabic layout too.
   var KEYCODE = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd', KeyQ: 'q', KeyE: 'e', ArrowUp: 'arrowup', ArrowDown: 'arrowdown', ArrowLeft: 'arrowleft', ArrowRight: 'arrowright' };
   function keyOf(e) { return KEYCODE[e.code] || (e.key || '').toLowerCase(); }
   var lockEnded = 0;
   window.addEventListener('keydown', function (e) {
-    if (!S.walk || photoDialog.open || /input|textarea/i.test(e.target.tagName)) return;
+    if (!S.walk || photoDialog.open || !$('pmenu').hidden || /input|textarea/i.test(e.target.tagName)) return;
     var k = keyOf(e);
     if (k === 'escape') {
       if (routePlaying) { stopCameraRoute(); return; }
@@ -2142,21 +2301,149 @@
       stage.appendChild(perfPanel);
     }
   }
+  /* Shaders side by side. Three r128 makes a program and at once asks the driver for its result, so each one is
+     waited for before the next begins: 29 programs took 5.5 s of the first 4067 frame, one after another. Here
+     the frame is first walked without drawing: every program it needs is only started, the driver builds them
+     together, and the picture is drawn when they are ready (the loading note, or the last picture, stays).
+     Done again when the light or the view changes the set (walking, night, the library's arrival). ?warm=off. */
+  var warmOn = debugParams.get('warm') !== 'off', warmDone = {}, warmWait = null, warmGL = renderer.getContext(), warmExt = warmGL.getExtension('KHR_parallel_shader_compile');
+  function warmStart(draw) {
+    var gl = warmGL, fresh = new Set(), used = new Set(), empty = new THREE.BufferGeometry(), had = new Set(renderer.info.programs);
+    var direct = renderer.renderBufferDirect, check = renderer.debug.checkShaderErrors, create = gl.createProgram, ask = gl.getProgramParameter, use = gl.useProgram;
+    try {
+      renderer.debug.checkShaderErrors = false;
+      gl.createProgram = function () { var p = create.call(gl); fresh.add(p); return p; };
+      gl.getProgramParameter = function (p, what) { return fresh.has(p) && (what === gl.ACTIVE_UNIFORMS || what === gl.ACTIVE_ATTRIBUTES) ? 0 : ask.call(gl, p, what); };
+      gl.useProgram = function (p) { if (!fresh.has(p)) use.call(gl, p); };
+      gl.clear = function () {}; // the picture on screen stays
+      renderer.renderBufferDirect = function (cam, sc, geo, mat, obj, group) { // no vertices: the program is made and set, nothing is drawn
+        direct.call(renderer, cam, sc, empty, mat, obj, group);
+        var cur = renderer.properties.get(mat).currentProgram; if (cur && fresh.has(cur.program)) used.add(mat);
+      };
+      draw();
+    } finally {
+      delete gl.createProgram; delete gl.getProgramParameter; delete gl.useProgram; delete gl.clear;
+      renderer.renderBufferDirect = direct; renderer.debug.checkShaderErrors = check;
+      // the new programs were read while empty: read them again when first used, and set their materials up anew
+      renderer.info.programs.forEach(function (p) {
+        if (had.has(p)) return;
+        var Uniforms = p.getUniforms().constructor, real = null;
+        p.getUniforms = function () { return real || (real = new Uniforms(gl, p.program)); };
+      });
+      used.forEach(function (m) { renderer.properties.remove(m); });
+      renderer.state.useProgram(null);
+      shadowDirty = true;
+    }
+    return { list: Array.from(fresh), t: performance.now() };
+  }
+  function warmReady(w) { return !warmExt || performance.now() - w.t > 8000 || w.list.every(function (p) { return warmGL.getProgramParameter(p, warmExt.COMPLETION_STATUS_KHR); }); }
+  function warmThen(draw, done) { // the same for a picture taken beside the frames (the glass): the view goes on meanwhile
+    if (!warmOn) { done(); return; }
+    if (warmWait) { setTimeout(function () { warmThen(draw, done); }, 100); return; }
+    var w; try { w = warmStart(draw); } catch (e) { warmOn = false; console.warn('showcase warm:', e); done(); return; }
+    if (warmLog) warmLog.push(['glass', w.list.length, 0]);
+    (function wait() { if (warmReady(w)) done(); else setTimeout(wait, 50); })();
+  }
+  function warmFrame(draw) { // true: this frame is not drawn, its programs are still being built
+    if (!warmOn || !meshReady) return false;
+    if (warmWait) {
+      if (!warmReady(warmWait)) return true;
+      warmWait.list.forEach(function (p) { if (!warmGL.getProgramParameter(p, warmGL.LINK_STATUS)) console.error('showcase shader:', warmGL.getProgramInfoLog(p)); });
+      if (warmLog) warmLog.push([warmWait.key, warmWait.list.length, Math.round(performance.now() - warmWait.t)]);
+      warmWait = null; $('loading').hidden = true; return false;
+    }
+    var key = (S.walk ? 'walk' : 'orbit') + (S.night ? '-night' : '') + (S.ao ? '-ao' : '') + (furniturePilot.status === 'ready' ? '-lib' : '-' + furniturePilot.loaded.length);
+    if (warmDone[key]) return false;
+    var first = !Object.keys(warmDone).length; warmDone[key] = true;
+    try { warmWait = warmStart(draw); warmWait.key = key; } catch (e) { warmOn = false; warmWait = null; console.warn('showcase warm:', e); return false; }
+    if (!warmWait.list.length) { warmWait = null; return false; }
+    if (first) $('loading').hidden = false;
+    return true;
+  }
+  var warmLog = perfEnabled ? (window.__warm = []) : null;
+  /* Nothing moves, nothing to draw. The whole picture (shade, bloom, reflections) was drawn again every frame
+     while the visitor only looked at it: a phone in the hand got hot for the same image. It is drawn while the
+     view moves, for a moment after any touch or key, and while something runs by itself; at rest four times a
+     second, so a change nobody announced still shows. ?idle=off draws always. */
+  var idleOn = debugParams.get('idle') !== 'off', awakeTill = 0, lastTouch = 0, lastDraw = 0, restBusy = true, seenCam = new THREE.Matrix4(), seenLens = 0;
+  ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'touchstart', 'touchmove', 'keydown', 'keyup', 'click', 'input', 'change', 'resize'].forEach(function (n) {
+    window.addEventListener(n, function () { lastTouch = performance.now(); awakeTill = Math.max(awakeTill, lastTouch + 1500); }, { capture: true, passive: true });
+  });
+  function atRest(now) {
+    var m = camera.matrixWorld.elements, q = seenCam.elements, moved = Math.abs(camera.projectionMatrix.elements[0] + 7 * camera.projectionMatrix.elements[9] - seenLens) > 1e-6;
+    for (var i = 0; i < 16 && !moved; i++) moved = Math.abs(m[i] - q[i]) > 1e-5;
+    if (moved) { seenCam.copy(camera.matrixWorld); seenLens = camera.projectionMatrix.elements[0] + 7 * camera.projectionMatrix.elements[9]; awakeTill = Math.max(awakeTill, now + 2500); } // the light settles a little after a step
+    var busy = !idleOn || now < awakeTill || !meshReady || perfPending || videoRecorder || routePlaying || introOn || fly || S.auto || renderer.shadowMap.needsUpdate ||
+      furniturePilot.status === 'loading' || (roomPr && roomPr.face >= 0) || (glassOn && outEnv && outEnv.face >= 0);
+    restBusy = !!busy;
+    if (busy) { restN = 0; sunBack(); } else if (restN >= REST_SHOTS && now - lastDraw < 250) return true;
+    lastDraw = now; return false;
+  }
+  /* At rest the picture gets better instead: the same view is drawn 16 times, each shifted by less than a pixel,
+     and averaged, so window frames, railings, planting and shade lose their steps, as in a render. It costs
+     nothing while moving, and the first shot is the unshifted one, so nothing jumps. ?rest=off. */
+  var REST_SHOTS = debugParams.get('rest') === 'off' || !THREE.Pass || !THREE.Pass.FullScreenQuad ? 0 : 16, restN = 0, rest = null;
+  function halton(i, b) { var f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; }
+  function drawView() { if (useAO()) composer.render(); else renderer.render(scene, camera); }
+  /* The still picture also gets the sun's real edge: the sun is a disc, so a shadow is sharp at the foot of a
+     thing and soft further off. Each shot takes the sun from another point of the disc (SUN_DISC, a slightly
+     hazy sky), and the contact shade other sample directions, so their grain averages out. Desktops only. */
+  var SUN_DISC = +(debugParams.get('sunDisc') || 0.009), sunHome = new THREE.Vector3(), sunShot = new THREE.Vector3(), sunOff = false;
+  function sunBack() { if (!sunOff) return; sunOff = false; if (sun.position.equals(sunShot)) { sun.position.copy(sunHome); renderer.shadowMap.needsUpdate = true; } }
+  function sunDisc(n) {
+    if (PILOT_LOD1 || S.night || !S.walk || !(SUN_DISC > 0)) return;
+    if (!sunOff) { sunHome.copy(sun.position); sunOff = true; }
+    var u = new THREE.Vector3(0, 1, 0).cross(sunHome).normalize(), v = new THREE.Vector3().copy(sunHome).cross(u).normalize();
+    var r = SUN_DISC * sunHome.length() * Math.sqrt(halton(n, 5)), t = halton(n, 7) * 2 * Math.PI;
+    sun.position.copy(sunHome).addScaledVector(u, r * Math.cos(t)).addScaledVector(v, r * Math.sin(t)); sunShot.copy(sun.position);
+    renderer.shadowMap.needsUpdate = true;
+  }
+  function aoTurn() {
+    var sa = aoHalf && aoHalf.sa, tx = sa && sa.noiseTexture, d = tx && tx.image && tx.image.data; if (!d || d.length < 64 || !(d instanceof Float32Array)) return;
+    for (var i = 0; i < d.length; i += 4) { var a = 2 * Math.PI * Math.random(); d[i] = Math.cos(a); d[i + 1] = Math.sin(a); d[i + 2] = Math.random() - 0.5; }
+    sa.kernel.forEach(function (k) { var a = 2 * Math.PI * Math.random(), x = k.x, y = k.y; k.x = x * Math.cos(a) - y * Math.sin(a); k.y = x * Math.sin(a) + y * Math.cos(a); }); // lengths kept
+    tx.needsUpdate = true;
+  }
+  function restDraw() {
+    var c = renderer.domElement, w = c.width, h = c.height;
+    if (!rest || rest.w !== w || rest.h !== h) {
+      if (rest) { rest.a.dispose(); rest.b.dispose(); rest.shot.dispose(); }
+      var mk = function () { return new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false, stencilBuffer: false }); };
+      var shot = new THREE.DataTexture(null, w, h, THREE.RGBAFormat); shot.minFilter = shot.magFilter = THREE.NearestFilter; shot.generateMipmaps = false;
+      rest = { w: w, h: h, a: mk(), b: mk(), shot: shot, quad: rest ? rest.quad : new THREE.Pass.FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { was: { value: null }, now: { value: null }, k: { value: 1 } }, depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false,
+        vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+        fragmentShader: 'uniform sampler2D was; uniform sampler2D now; uniform float k; varying vec2 vUv; void main() { gl_FragColor = k >= 1.0 ? texture2D(now, vUv) : mix(texture2D(was, vUv), texture2D(now, vUv), k); }' })) };
+      restN = 0;
+    }
+    var n = restN % 64;
+    if (n) { camera.setViewOffset(w, h, halton(n, 2) - 0.5, halton(n, 3) - 0.5, w, h); sunDisc(n); aoTurn(); }
+    try { drawView(); } finally { if (n) camera.clearViewOffset(); }
+    var u = rest.quad.material.uniforms, cur = renderer.getRenderTarget();
+    renderer.setRenderTarget(null); renderer.copyFramebufferToTexture(new THREE.Vector2(0, 0), rest.shot);
+    u.now.value = rest.shot; u.was.value = rest.a.texture; u.k.value = restN ? Math.max(1 / (restN + 1), 1 / REST_SHOTS) : 1; // a late change still comes through
+    renderer.setRenderTarget(rest.b); rest.quad.render(renderer);
+    var t = rest.a; rest.a = rest.b; rest.b = t;
+    u.now.value = rest.a.texture; u.was.value = null; u.k.value = 1;
+    renderer.setRenderTarget(null); rest.quad.render(renderer);
+    renderer.setRenderTarget(cur); restN++;
+  }
   function frame() {
     if (contextLost) { finishPerfFrame(null); return; }
     var perfStart = perfPending && S.walk && !document.hidden ? performance.now() : null;
+    if (perfEnabled) renderer.info.reset(); // before the reflections and the room light: they draw too
     if (photoDialog.open || routeDialog.open) { finishPerfFrame(null); clock.getDelta(); requestAnimationFrame(frame); return; }
     var real = Math.min(clock.getDelta(), 0.4), dt = Math.min(real, 0.1);
     swingDoors(dt); updateExteriorGates(); nightLights(performance.now());
-    [compLite, compAO].forEach(function (cmp) { if (cmp && cmp._fin) { var fu = cmp._fin.material.uniforms; fu.live.value = S.walk ? 1 : 0; fu.time.value = performance.now() / 1000; } });
+    [compLite, compAO].forEach(function (cmp) { if (cmp && cmp._fin) { var fu = cmp._fin.material.uniforms; fu.live.value = S.walk ? 1 : 0; if (performance.now() < awakeTill) fu.time.value = performance.now() / 1000; } });
     if (routePlaying && !S.walk) stopCameraRoute();
+    if (camera.vShift && (!S.walk || routePlaying || introOn)) setShift(0); // these aim the camera themselves
     if (S.walk && routePlaying) routeFrame(real);
     else if (S.walk && introOn) droneFrame(real);
     else if (S.walk && fly) flyFrame(real);
     else if (S.walk) {
       walkFrame(real);
       camera.position.set(W.eye.x + Math.cos(W.vy) * W.bobX, W.eye.y + W.bobY, W.eye.z + Math.sin(W.vy) * W.bobX);
-      camera.rotation.set(-W.vp, -W.vy, W.lean, 'YXZ');
+      aimWalk(W.vp, W.vy, W.lean);
       var fl = S.lens / (1 + 0.12 * W.run); if (Math.abs(camera.getFocalLength() - fl) > 0.05) camera.setFocalLength(fl);
     } else {
       if (S.auto) goal.th += 0.0035;
@@ -2186,12 +2473,22 @@
     }
     floorCull();
     perfWatch(dt);
+    if (warmOn && !roomPr && probeWanted()) { probeInit(); roomPr.flipCam.update(renderer, roomPr.flip); roomPr.env = roomPr.pm.fromCubemap(roomPr.rt2.texture); } // an empty room light, for its kind
+    if (warmFrame(function () {
+      var env = scene.environment, room = probeWanted() && roomPr && roomPr.env;
+      function faces() { roomPr.cam.position.copy(camera.position); roomPr.cam.updateMatrixWorld(true); for (var i = 0; i < 6; i++) probeFace(i); }
+      if (room) { faces(); scene.environment = roomPr.env.texture; faces(); } // the first room light is taken under the sky's, the next ones and the view under the room's: two sets
+      drawView();
+      scene.environment = env;
+    })) { finishPerfFrame(null); requestAnimationFrame(frame); return; }
     if (S.walk && MESH) dayLight(dt);
     if (MESH) roomProbe(dt);
-    if (perfEnabled) renderer.info.reset();
+    if (MESH) glassSide(dt);
     if (perfEnabled && meshReady && !firstInteractiveMarked) perfMark('first-frame-start');
+    camera.updateMatrixWorld();
+    if (atRest(performance.now())) { requestAnimationFrame(frame); return; }
     updateFloorRefl(); updateGI(dt);
-    if (useAO()) composer.render(); else renderer.render(scene, camera);
+    if (REST_SHOTS && performance.now() >= awakeTill && restBusy === false) restDraw(); else drawView();
     $('labels').style.visibility = S.walk ? 'hidden' : '';
     if (!S.walk) placeLabels();
     if (perfEnabled && meshReady && !firstInteractiveMarked) {
@@ -2628,6 +2925,7 @@
       meshReady = true; mapLevel = -1; loadSeconds = +(performance.now() / 1000).toFixed(1); renderUI(); timed('applyFinish', applyFinish); dirtyShadow(); loadFurniturePilot();
       if (firstSpin && !S.walk && /[?&]present=0(&|$)/.test(location.search)) { S.auto = true; syncDock(); } // a slow turn on first open
       showIntro();
+      if (FRESH) setTimeout(function () { try { timed('buildGarden', buildGarden); } catch (e) { console.warn('showcase garden:', e); } }, 400); // after the first frame
       [meshGroups.leaf, doorDetail].forEach(function (g) { if (g) g.traverse(function (o) { if (o.isMesh) o.castShadow = false; }); }); // doors swing: no shadows to redraw
       /* (the owner, 2026-12-18: "why does the door look a different colour from its frame from afar") a leaf
          arrives as positions only: flat shading finds its faces, but the shadow lookup offsets along the vertex
@@ -2658,6 +2956,9 @@
       // ceilings: from across a room a dropped band or a bulkhead melted into the slab with the faint
       // line (diba, 2026-12-19: "the ceiling all runs together"); their own firmer, warm grey line
       var edgeMatCeil = new THREE.LineBasicMaterial({ color: new THREE.Color(0x5e564d).convertSRGBToLinear(), transparent: true, opacity: 0.8, clippingPlanes: [cutPlane] });
+      // drawn before the glass: a room's lines seen from outside stay behind the pane's reflection
+      function edgeLines(g, m) { var l = new THREE.LineSegments(g, m); l.renderOrder = -2; return l; }
+      edgeMatFacade = edgeMatExt; edgeMats = { arch: edgeMatArch, ceil: edgeMatCeil, faint: edgeMat }; edgeFade(S.walk ? outAmt : 0.6);
       [edgeMat, edgeMatExt, edgeMatArch, edgeMatCeil].forEach(function (m) {
         m.onBeforeCompile = function (sh) { sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nmvPosition.xyz *= 1.0 - min(0.003, 0.04 / max(length(mvPosition.xyz), 0.001)); gl_Position = projectionMatrix * mvPosition;'); };
       });
@@ -2677,13 +2978,13 @@
           var jg = new THREE.BufferGeometry(); jg.setAttribute('position', new THREE.BufferAttribute(JP, 3)); jg.setIndex(new THREE.BufferAttribute(JI, 1));
           var jeg = creaseEdges(jg, 30, true); jg.dispose();
           var host = (joint.filter(function (e) { return e.k === 'arch'; })[0] || joint[0]).grp;
-          if (jeg) host.add(new THREE.LineSegments(jeg, edgeMatExt));
+          if (jeg) host.add(edgeLines(jeg, edgeMatExt));
         }
         var ceilQ = edgeQueue.filter(function (e) { return e.k === 'ceil' && e.g.index; });
         if (ceilQ.length) {
           var ceg = ceilOutline(ceilQ.map(function (e) { return e.g; }));
           if (ceg) {
-            ceilLines = new THREE.LineSegments(ceg, edgeMatCeil); ceilQ[0].grp.add(ceilLines); pruneSpotLines();
+            ceilLines = edgeLines(ceg, edgeMatCeil); ceilQ[0].grp.add(ceilLines); pruneSpotLines();
             var srcOf = function (i) { var m = null; ceilQ[i].grp.children.forEach(function (c) { if (c.isMesh && c.geometry === ceilQ[i].g) m = c; }); return m; };
             if (ceg.userData.soft.some(Boolean)) {
               var gc = document.createElement('canvas'); gc.width = 4; gc.height = 64; var gx = gc.getContext('2d'), gr = gx.createLinearGradient(0, 0, 0, 64);
@@ -2720,7 +3021,7 @@
             });
           }
         }
-        edgeQueue.forEach(function (e) { if (joint.indexOf(e) >= 0) return; var eg = creaseEdges(e.g, 30); if (eg) e.grp.add(new THREE.LineSegments(eg, e.k === 'ext' ? edgeMatExt : e.k === 'arch' ? edgeMatArch : e.k === 'ceil' ? edgeMatCeil : edgeMat)); });
+        edgeQueue.forEach(function (e) { if (joint.indexOf(e) >= 0) return; var eg = creaseEdges(e.g, 30); if (eg) e.grp.add(edgeLines(eg, e.k === 'ext' ? edgeMatExt : e.k === 'arch' ? edgeMatArch : e.k === 'ceil' ? edgeMatCeil : edgeMat)); });
         edgeQueue = [];
       }, 50);
     }, 2).catch(function (err) { // never swallow the cause
@@ -2774,7 +3075,7 @@
       // Neutral fill offsets warm bounced light on white gypsum during the day.
       // Leave room for the fixtures and their shadows to read at night.
       m.emissive.set(0xffffff);
-      m.emissiveIntensity = m.userData.revitCeiling && S.finish === 'revit' ? 0 : (S.night ? 0.05 : 0.36); // was 0.58: read as a lit panel (material review with Codex and Gemini references, 2026-12-06)
+      m.emissiveIntensity = m.userData.revitCeiling && S.finish === 'revit' ? 0 : (S.night ? 0.05 : CEIL_LIFT * (giU.tex.value ? GI_LIFT : 1)); // was 0.58: read as a lit panel (material review with Codex and Gemini references, 2026-12-06)
     });
   }
   function addUV(g) {
@@ -3006,9 +3307,9 @@
   /* The light a lit room bounces onto its painted walls (the owner, 2026-12-17: "غير شكل الحوائط البيج الغامق دى"):
      indoors the walls only saw the weak room light and read as a mid beige-grey beside the sunlit floor.
      Each painted wall face takes WALL_LIFT of its own colour on top (?wallLift to tune; 0: as before). */
-  var WALL_LIFT = +(debugParams.get('wallLift') || 0.2); // 0.12, then a bit lighter (the owner, 2026-12-17)
+  var WALL_LIFT = +(debugParams.get('wallLift') || 0.2), CEIL_LIFT = +(debugParams.get('ceilLift') || 0.36); // 0.12, then a bit lighter (the owner, 2026-12-17)
   function wallLiftSet() { // by day only: at night the rooms are lit by their own lamps
-    var k = S.night ? 0 : WALL_LIFT;
+    var k = S.night ? 0 : WALL_LIFT * (giU.tex.value ? GI_LIFT : 1);
     if (zoneU) zoneU.wallLift.value = k;
     (finishMeshes || []).forEach(function (f) { if ((f.kind === 'wall' || f.kind === 'wallReturn') && f.m.material.userData.surface) f.m.material.emissive.copy(f.m.material.color).multiplyScalar(k); });
   }
@@ -3036,9 +3337,9 @@
           // walls: the limewash's own clouds and brush marks read as a faint relief (0.4 mm over the
           // texture's range), so light along a wall picks out a hand-finished plaster instead of a flat
           // print; it fades with distance by itself (see triplanar). Ceilings stay smooth gypsum.
-          if (wall) mat.userData.triBump = 0.0004;
+          if (wall) mat.userData.triBump = 0.0002;
           if (f.kind === 'wall') mat.userData.srcColor = f.color; // its Revit colour, kept on the outside face (see triplanar)
-          if (wall) mat.emissive.copy(mat.color).multiplyScalar(S.night ? 0 : WALL_LIFT); // the room's bounce on a painted wall (WALL_LIFT)
+          if (wall) mat.emissive.copy(mat.color).multiplyScalar(S.night ? 0 : WALL_LIFT * (giU.tex.value ? GI_LIFT : 1)); // the room's bounce on a painted wall (WALL_LIFT)
           triplanar(mat, procFor(wall ? 'plaster' : 'gypsum'), 1.6, 1.6, 0, f.kind === 'wall');
           mat.flatShading = !f.m.geometry.attributes.normal; mat.userData.surface = true; mat.needsUpdate = true;
           if (f.kind === 'ceil') { mat.userData.revitCeiling = true; ceilMats.push(mat); }
@@ -3129,13 +3430,20 @@
   var glassMat = MESH ? new THREE.MeshStandardMaterial({
     color: 0x14201D, metalness: 0.0, roughness: 0.02, transparent: true, opacity: 1, envMapIntensity: 1.5, flatShading: true,
     depthWrite: false, side: THREE.DoubleSide, clippingPlanes: [cutPlane] }) : null;
+  var glassU = { value: 0 }, GLASS_REFL = +(debugParams.get('glR') || 0.46), GLASS_BODY = +(debugParams.get('glA') || 0.6); // glassU: 0 seen from inside, 1 from outside by day
   if (glassMat) {
     glassMat.onBeforeCompile = function (sh) {
+      sh.uniforms.glassOut = glassU;
+      sh.fragmentShader = 'uniform float glassOut;\n' + sh.fragmentShader;
       sh.fragmentShader = sh.fragmentShader.replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );', [
         'float glassF = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 3.0);',
         // what passes through is dimmed and tinted a little; what is reflected is added on top
         'float glassA = mix(0.12, 0.85, glassF);',
-        'gl_FragColor = vec4( min(outgoingLight / glassA, vec3(4.0)), glassA );'].join('\n'));
+        // from outside by day a pane is a mirror of the sky and garden over a darker room (the owner, 2026-12-23)
+        'vec3 glassC = min(outgoingLight / glassA, vec3(4.0));',
+        'float outA = mix(' + GLASS_BODY.toFixed(3) + ', 0.97, glassF);',
+        'vec3 outC = radiance * vec3(0.93, 0.98, 1.0) * mix(' + GLASS_REFL.toFixed(3) + ', 1.0, glassF) / outA + min(reflectedLight.directSpecular, vec3(1.0));',
+        'gl_FragColor = vec4( mix(glassC, outC, glassOut), mix(glassA, outA, glassOut) );'].join('\n'));
     };
     glassMat.customProgramCacheKey = function () { return 'fresnel-glass'; };
   }
@@ -3150,11 +3458,60 @@
     if (n) at = P(n.x, n.y); else { var big = L.rooms.slice().sort(function (a, b) { return b.area - a.area; })[0]; if (big) at = P(big._c[0], big._c[1]); }
     if (!at) return;
     glassCam.position.set(at.x, fy + 1.5, at.z);
-    var gv = glassMat.visible, mv = mirrorGroup.visible, sv = sky ? sky.visible : false;
-    glassMat.visible = false; mirrorGroup.visible = false; if (sky) sky.visible = true;
-    glassCam.update(renderer, scene);
-    glassMat.visible = gv; mirrorGroup.visible = mv; if (sky) sky.visible = sv;
-    glassMat.envMap = glassCube.texture; glassMat.needsUpdate = true;
+    function shoot() {
+      var gv = glassMat.visible, mv = mirrorGroup.visible, sv = sky ? sky.visible : false;
+      glassMat.visible = false; mirrorGroup.visible = false; if (sky) sky.visible = true;
+      glassCam.update(renderer, scene);
+      glassMat.visible = gv; mirrorGroup.visible = mv; if (sky) sky.visible = sv;
+    }
+    warmThen(shoot, function () { shoot(); if (!glassOn) glassMat.envMap = glassCube.texture; glassMat.needsUpdate = true; });
+  }
+  /* From outside, the panes reflect what stands in front of the house: a second picture, taken where the
+     visitor is (or in front of the house for the outside view), one face a frame, and swapped in whole.
+     Outside means open sky above, or outdoor paving underfoot (a covered terrace). */
+  var glassOn = false, outEnv = null, glassT = 0;
+  function outsideGlass() {
+    if (!S.walk) return introOn || S.full;
+    if (outGoal && openSkyAbove()) return true;
+    if (!underList) { underList = []; ['floor', 'pave', 'arch'].forEach(function (k) { if (meshGroups[k]) meshGroups[k].traverse(function (o) { if (o.isMesh && o.material.side !== THREE.BackSide && !isGlass(o)) underList.push({ o: o, pave: k === 'pave' }); }); }); underObjs = underList.map(function (u) { return u.o; }); }
+    upRay.set(camera.position, DOWNV); upRay.near = 0; upRay.far = 4;
+    var h = upRay.intersectObjects(underObjs, false)[0];
+    return !!h && underList[underObjs.indexOf(h.object)].pave;
+  }
+  var underList = null, underObjs = null, DOWNV = new THREE.Vector3(0, -1, 0);
+  function outEnvStep() {
+    var e = outEnv, p = tmpG;
+    if (S.walk) p.copy(camera.position); else { var q = exteriorStart(); p.set(q.x, 1.7, q.z); }
+    if (!e) {
+      var n = PILOT_LOD1 ? 256 : 768, mk = function () { return new THREE.WebGLCubeRenderTarget(n, { generateMipmaps: false, minFilter: THREE.LinearFilter }); };
+      e = outEnv = { a: mk(), b: mk(), cam: null, face: -1, at: new THREE.Vector3(1e9, 0, 0), night: null, ready: false };
+      e.cam = new THREE.CubeCamera(0.1, 200, e.a); scene.add(e.cam);
+    }
+    if (e.face < 0) {
+      if (e.night === S.night && p.distanceTo(e.at) < 4) return;
+      e.at.copy(p); e.night = S.night; e.cam.position.copy(p); e.cam.updateMatrixWorld(true); e.face = 0;
+    }
+    var cur = renderer.getRenderTarget(), gv = glassMat.visible, mv = mirrorGroup.visible, sv = sky ? sky.visible : false, xr = renderer.xr.enabled;
+    glassMat.visible = false; mirrorGroup.visible = false; if (sky) sky.visible = true; renderer.xr.enabled = false;
+    var last = e.ready ? e.face : 5; // the first picture at once, later ones a face a frame
+    for (; e.face <= last; e.face++) { renderer.setRenderTarget(e.b, e.face); renderer.render(scene, e.cam.children[e.face]); }
+    renderer.setRenderTarget(cur); glassMat.visible = gv; mirrorGroup.visible = mv; if (sky) sky.visible = sv; renderer.xr.enabled = xr;
+    if (e.face === 6) { var t = e.a; e.a = e.b; e.b = t; e.face = -1; e.ready = true; if (glassOn) glassMat.envMap = e.a.texture; }
+  }
+  var tmpG = new THREE.Vector3();
+  function glassSide(dt) {
+    if (!glassMat || !meshReady || !glassCube) return;
+    glassT -= dt;
+    if (glassT <= 0) {
+      glassT = 0.2;
+      var on = outsideGlass();
+      if (on !== glassOn) { glassOn = on; if (!on) glassMat.envMap = glassCube.texture; else if (outEnv && outEnv.ready) glassMat.envMap = outEnv.a.texture; }
+      // sheer curtains hang behind the glass seen from outside: they are drawn before it there, after it from the room
+      curtainGroup.children.forEach(function (m) { var q = m.userData.win; if (q) m.renderOrder = (camera.position.x - q.x) * q.nx + (camera.position.z - q.z) * q.nz < 0 ? -1 : 3; });
+    }
+    if (glassOn) outEnvStep();
+    var goal = glassOn ? (S.night ? 0.2 : 1) : 0;
+    glassU.value += (goal - glassU.value) * (1 - Math.exp(-dt * 5));
   }
   function queueGlassEnv() { clearTimeout(glassTimer); glassTimer = setTimeout(captureGlassEnv, 700); }
   /* Room light (the owner, 2026-12-12: "work on the lighting"). Walking by day, the light a surface
@@ -3476,14 +3833,15 @@
     if (sunGlow) sunGlow.position.copy(sun.position).normalize().multiplyScalar(130).add(camera.position);
   }
   function skyPanorama(night) {
-    var W = 2048, H = 1024, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-    var c = cv.getContext('2d'), r = rng(night ? 5 : 3), hz = H * 0.5;
+    var W = 2048, H = 1024, K = FRESH && !MOB.matches && renderer.capabilities.maxTextureSize >= 4096 ? 2 : 1, cv = document.createElement('canvas'); cv.width = W * K; cv.height = H * K; // twice as sharp where there is room
+    var c = cv.getContext('2d'); c.scale(K, K); var r = rng(night ? 5 : 3), hz = H * 0.5;
     var g = c.createLinearGradient(0, 0, 0, hz);
     if (night) { g.addColorStop(0, '#0C1A36'); g.addColorStop(0.55, '#26406E'); g.addColorStop(0.86, '#6D6F8A'); g.addColorStop(1, '#D59A6A'); } // blue hour, the last glow on the horizon (was a black night)
+    else if (FRESH) { g.addColorStop(0, '#1F5CAA'); g.addColorStop(0.45, '#4F92D6'); g.addColorStop(0.8, '#9CC6E9'); g.addColorStop(1, '#D3E4EF'); }
     else { g.addColorStop(0, '#2459A0'); g.addColorStop(0.5, '#6FA3D6'); g.addColorStop(0.86, '#B9D2E8'); g.addColorStop(1, '#E2E9EE'); }
     c.fillStyle = g; c.fillRect(0, 0, W, hz);
     if (night) { for (var i = 0; i < 120; i++) { c.fillStyle = 'rgba(255,255,255,' + (0.15 + r() * 0.35) + ')'; c.fillRect(r() * W, r() * hz * 0.45, 1.2, 1.2); } } // only the first stars
-    else for (var k = 0; k < 70; k++) { // soft cumulus banks, flatter toward the horizon
+    else for (var k = 0; k < (FRESH ? 24 : 70); k++) { // soft cumulus banks, flatter toward the horizon
       var y = hz * (0.15 + r() * 0.7), sx = 60 + r() * 220, sy = sx * (0.18 + 0.25 * (1 - y / hz)), x = r() * W;
       for (var j = 0; j < 6; j++) {
         var px = x + (r() - 0.5) * sx * 1.6, py = y + (r() - 0.5) * sy, gr = c.createRadialGradient(px, py, 0, px, py, sx * 0.6);
@@ -3492,21 +3850,25 @@
       }
     }
     // distant skyline: low rooftops and palm / tree canopies, hazier with distance
-    [[0.55, night ? '#2A3350' : '#B7C0C4', 18], [0.8, night ? '#1C2238' : '#98A49A', 26]].forEach(function (L) {
+    [[0.55, night ? '#2A3350' : FRESH ? '#B4C6D2' : '#B7C0C4', 18], [0.8, night ? '#1C2238' : FRESH ? '#93A8AE' : '#98A49A', 26]].forEach(function (L) {
       c.fillStyle = L[1]; c.beginPath(); c.moveTo(0, hz);
       var blk = 0, bh = 0;
       for (var x = 0; x <= W; x += 6) {
-        var h = L[2] * (0.4 + 0.6 * Math.abs(Math.sin(x / 37 + L[0] * 9) * Math.sin(x / 113 + L[0] * 3)));
-        if (x >= blk) { blk = x + 40 + r() * 140; bh = r() < 0.45 ? L[2] * (0.5 + r() * 0.6) : 0; } // flat-roofed buildings
+        var h = L[2] * (FRESH ? 0.45 : 1) * (0.4 + 0.6 * Math.abs(Math.sin(x / 37 + L[0] * 9) * Math.sin(x / 113 + L[0] * 3)));
+        if (x >= blk) { blk = x + 40 + r() * 140; bh = !FRESH && r() < 0.45 ? L[2] * (0.5 + r() * 0.6) : 0; } // flat-roofed buildings
         c.lineTo(x, hz - Math.max(h, bh) * L[0] * 1.1);
       }
       c.lineTo(W, hz); c.closePath(); c.fill();
     });
+    if (FRESH) for (i = 0; i < 900; i++) { // a low, broken line of trees along the horizon
+      var tx = r() * W, th = 2 + r() * r() * 5.5, tv = r(); c.fillStyle = night ? 'rgba(20,26,38,.8)' : 'rgba(' + (96 + tv * 34 | 0) + ',' + (116 + tv * 30 | 0) + ',' + (92 + tv * 26 | 0) + ',.75)';
+      c.beginPath(); c.ellipse(tx, hz, th * (0.8 + r()), th, 0, Math.PI, 0); c.fill();
+    }
     if (night) for (i = 0; i < 260; i++) { c.fillStyle = 'rgba(255,' + (190 + r() * 50 | 0) + ',120,' + (0.4 + r() * 0.5) + ')'; c.fillRect(r() * W, hz - r() * 26, 1.6, 1.6); }
     var gg = c.createLinearGradient(0, hz, 0, H); // ground beyond the site
     gg.addColorStop(0, night ? '#2A2C36' : '#B3AE9F'); gg.addColorStop(1, night ? '#101218' : '#8A8576');
     c.fillStyle = gg; c.fillRect(0, hz, W, H - hz);
-    var hzG = c.createLinearGradient(0, hz - 40, 0, hz + 10); hzG.addColorStop(0, 'rgba(255,255,255,0)'); hzG.addColorStop(1, night ? 'rgba(60,60,80,.35)' : 'rgba(240,240,236,.55)');
+    var hzG = c.createLinearGradient(0, hz - 40, 0, hz + 10); hzG.addColorStop(0, 'rgba(255,255,255,0)'); hzG.addColorStop(1, night ? 'rgba(60,60,80,.35)' : FRESH ? 'rgba(240,240,236,.2)' : 'rgba(240,240,236,.55)');
     c.fillStyle = hzG; c.fillRect(0, hz - 40, W, 50); // aerial haze on the horizon
     var t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; return t;
   }
@@ -3660,8 +4022,13 @@
      ceilings, from six directions. Every lit surface adds what its probes see along its normal: a room
      beside a window is filled with soft light, a corridor stays dimmer, a crema floor warms the wall above it.
      By day while walking; at night the lamps light the rooms. */
-  var giU = { tex: { value: null }, o: { value: new THREE.Vector3() }, s: { value: 0.5 }, n: { value: new THREE.Vector3(1, 1, 1) }, a: { value: new THREE.Vector3(1, 1, 1) }, k: { value: 0 } }, giDone = new WeakSet(), giT = 0;
-  var GI_K = +(debugParams.get('giK') || 0.9), GI_HEMI = +(debugParams.get('giHemi') || 0.55);
+  var giU = { tex: { value: null }, o: { value: new THREE.Vector3() }, s: { value: 0.5 }, n: { value: new THREE.Vector3(1, 1, 1) }, a: { value: new THREE.Vector3(1, 1, 1) }, k: { value: 0 }, e: { value: 1 } }, giDone = new WeakSet(), giT = 0;
+  var GI_K = +(debugParams.get('giK') || 1.1), GI_HEMI = +(debugParams.get('giHemi') || 0.55);
+  /* Where the bounce is baked it leads (GPT's review, tried on 4067 with the hidden LED and its bake, 2026-12-24):
+     half of the room picture's even diffuse (GI_ENV), less of the fixed window fill (GI_KEY), a slightly more open eye
+     (GI_EX). Cushions and curtains read apart again. None of the picture's diffuse, or less of the paint's own light
+     (GI_LIFT), turned the white walls dark beige, which the owner refused on 2026-12-17: the walls keep theirs. */
+  var GI_ENV = +(debugParams.get('giEnv') || 0.5), GI_LIFT = +(debugParams.get('giLift') || 1), GI_KEY = +(debugParams.get('giKey') || 0.35), GI_EX = +(debugParams.get('giEx') || 1.05), GI_SAT = +(debugParams.get('giSat') || 0.35);
   function giSetup(buf) {
     var g = MESH.gi, nx = g.n[0], ny = g.n[1], nz = g.n[2], src = new Uint8Array(buf, g.off, nx * ny * nz * 18);
     // an atlas of x-z slices, one tile per direction and height, laid out in a square (phones cap a texture
@@ -3682,7 +4049,7 @@
   }
   var GI_VERT = ['vec4 giW4 = vec4(transformed, 1.0);', '#ifdef USE_INSTANCING', 'giW4 = instanceMatrix * giW4;', '#endif', 'vGiW = (modelMatrix * giW4).xyz;'].join('\n');
   var GI_FRAG = [
-    'uniform sampler2D giTex; uniform vec3 giO; uniform float giS; uniform vec3 giN; uniform vec3 giA; uniform float giK; varying vec3 vGiW;',
+    'uniform sampler2D giTex; uniform vec3 giO; uniform float giS; uniform vec3 giN; uniform vec3 giA; uniform float giK; uniform float giE; varying vec3 vGiW;',
     'vec2 giUV(float t, vec2 xz) { float tw = giN.x + 2.0, th = giN.z + 2.0, col = mod(t, giA.x), row = floor(t / giA.x);',
     '  return vec2((col * tw + 1.5 + xz.x) / giA.y, (row * th + 1.5 + xz.y) / giA.z); }',
     'vec3 giAt(float d, vec3 g) {', // one direction, trilinear: the texture blends x and z, the heights are mixed here
@@ -3693,7 +4060,8 @@
     '}',
     'vec3 giLight(vec3 p, vec3 n) {',
     '  vec3 g = (p + n * 0.2 - giO) / giS, w = n * n;',
-    '  return w.x * giAt(n.x > 0.0 ? 0.0 : 1.0, g) + w.y * giAt(n.y > 0.0 ? 2.0 : 3.0, g) + w.z * giAt(n.z > 0.0 ? 4.0 : 5.0, g);',
+    '  vec3 c = w.x * giAt(n.x > 0.0 ? 0.0 : 1.0, g) + w.y * giAt(n.y > 0.0 ? 2.0 : 3.0, g) + w.z * giAt(n.z > 0.0 ? 4.0 : 5.0, g);',
+    '  return mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, ' + GI_SAT.toFixed(2) + ');', // part of the bounce's colour, as in the room picture (PROBE_SAT): in full it yellowed white walls
     '}'].join('\n');
   function giPatch() { // every lit material in the scene, once; materials made later are picked up on the next round
     scene.traverse(function (o) {
@@ -3703,10 +4071,10 @@
       m.onBeforeCompile = function (sh, r) {
         if (prev) prev.call(this, sh, r);
         if (sh.vertexShader.indexOf('#include <project_vertex>') < 0 || sh.fragmentShader.indexOf('#include <lights_fragment_maps>') < 0) return; // a shader of its own: left as it is
-        sh.uniforms.giTex = giU.tex; sh.uniforms.giO = giU.o; sh.uniforms.giS = giU.s; sh.uniforms.giN = giU.n; sh.uniforms.giA = giU.a; sh.uniforms.giK = giU.k;
+        sh.uniforms.giTex = giU.tex; sh.uniforms.giO = giU.o; sh.uniforms.giS = giU.s; sh.uniforms.giN = giU.n; sh.uniforms.giA = giU.a; sh.uniforms.giK = giU.k; sh.uniforms.giE = giU.e;
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGiW;').replace('#include <project_vertex>', '#include <project_vertex>\n' + GI_VERT);
         sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + GI_FRAG)
-          .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\nif (giK > 0.0) irradiance += PI * giK * giLight(vGiW, inverseTransformDirection(normal, viewMatrix));');
+          .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\nif (giK > 0.0) irradiance += PI * giK * giLight(vGiW, inverseTransformDirection(normal, viewMatrix));\n#if defined(RE_IndirectDiffuse) && defined(USE_ENVMAP)\niblIrradiance *= giE;\n#endif');
       };
       m.customProgramCacheKey = function () { return (prevKey ? prevKey.call(this) : '') + '|gi'; };
       m.needsUpdate = true;
@@ -3714,7 +4082,7 @@
   }
   function updateGI(dt) {
     var on = !!giU.tex.value && S.walk && !S.night;
-    giU.k.value = on ? GI_K : 0;
+    giU.k.value = on ? GI_K : 0; giU.e.value = on ? GI_ENV + (1 - GI_ENV) * outAmt : 1;
     if (on && ((giT -= dt || 0) <= 0)) { giT = 2; giPatch(); }
   }
   function auditFloorZones() {
@@ -3826,7 +4194,7 @@
      - contemporary schemes: a 15 mm shadow-gap reveal at the top of the walls instead;
      - 'as modelled': none. Trim is painted in the wall colour, a little glossier. */
   var trimGroup = new THREE.Group(), trimMat = new THREE.MeshStandardMaterial({ color: 0xEFE9DF, roughness: 0.5, clippingPlanes: [cutPlane] });
-  var gapMat = new THREE.MeshStandardMaterial({ color: 0x2E2B28, roughness: 0.9, clippingPlanes: [cutPlane] }), trimParts = {};
+  var gapMat = new THREE.MeshStandardMaterial({ color: 0x8C8379, roughness: 0.9, clippingPlanes: [cutPlane] }), trimParts = {};
   scene.add(trimGroup);
   function applyTrim(sc) {
     if (typeof sc.wall === 'string') trimMat.color.set(sc.wall).offsetHSL(0, 0, 0.02);
@@ -4539,14 +4907,14 @@
         if (!curtainMat) {
           // sheer ivory voile (user: a little see-through, a colour away from the walls): lets the daylight
           // through, slightly brighter than the limewash, casts no hard shadow
-          curtainMat = new THREE.MeshStandardMaterial({ color: 0xFBF9F4, emissive: 0x1a1916, roughness: 0.9, transparent: true, opacity: 0.64, depthWrite: false, side: THREE.DoubleSide, clippingPlanes: [cutPlane] });
+          curtainMat = new THREE.MeshStandardMaterial({ color: 0xFBF9F4, emissive: 0x0b0b0a, roughness: 0.9, transparent: true, opacity: 0.58, depthWrite: false, side: THREE.DoubleSide, clippingPlanes: [cutPlane] });
           curtainTrackMat = new THREE.MeshStandardMaterial({ color: 0xF2F0EC, roughness: 0.5, clippingPlanes: [cutPlane] });
         }
         var base = new THREE.Vector3(pl.n.x * pl.d, 0, pl.n.z * pl.d).addScaledVector(nrm, off), rot = Math.atan2(nrm.x, nrm.z);
         [[w[0], 1], [w[1], -1]].forEach(function (e) {
           var tc = e[0] + e[1] * (pw / 2 - 0.12), at = base.clone().addScaledVector(tan, tc); // 12 cm of each stack past the glass, on the wall
           var m = new THREE.Mesh(pleatGeo(pw, H), curtainMat); m.position.set(at.x, fy + 0.005 + H / 2, at.z); m.rotation.y = rot;
-          m.renderOrder = 3; curtainGroup.add(m); made++;
+          m.renderOrder = 3; m.userData.win = { x: c.x, y: fy + 1.5, z: c.z, nx: nrm.x, nz: nrm.z }; curtainGroup.add(m); made++;
         });
         var tl = wd + 0.4, tr = new THREE.Mesh(new THREE.BoxGeometry(tl, 0.025, 0.06), curtainTrackMat), tc2 = base.clone().addScaledVector(tan, tm);
         tr.position.set(tc2.x, cy - 0.0125 + (pocket ? 0.1 : 0), tc2.z); tr.rotation.y = rot; curtainGroup.add(tr);
@@ -6393,8 +6761,9 @@
   for (var pi = 0; pi < 8; pi++) { var pl = new THREE.SpotLight(0xFFD2A0, 0, 7, Math.PI / 3, 0.7, 2); pool.push(pl); scene.add(pl); scene.add(pl.target); }
   var lastPick = 0;
   function nightLights(now) {
-    var on = MESH && S.night && (spots.length || bandLights.length || revitSpotList.length);
-    if (!on) { pool.forEach(function (l) { l.intensity = 0; }); return; }
+    var outside = MESH && S.night && S.walk && S.garden && gardenLamps.length > 0 && openSkyAbove();
+    var on = MESH && S.night && (outside || spots.length || bandLights.length || revitSpotList.length);
+    if (!on) { if (glassMat && FRESH) glassMat.emissive.setHex(0x000000); pool.forEach(function (l) { l.intensity = 0; }); return; }
     if (now - lastPick < 250) return;
     lastPick = now;
     var focus = S.walk ? W.eye : cam.t, li = S.level;
@@ -6403,6 +6772,13 @@
     // the nearest lights, at least 2.2 m apart: the lit segments of one track sit 1.2 m apart, and six
     // of them together burnt the living room white at night (user, 2026-12-05)
     var picked = ch.slice();
+    if (FRESH && S.walk) { // under the open sky the blue hour lights the facades and the rooms' warm fill stays indoors, so the wall lights read
+      hemi.intensity = outside ? 0.3 : 0.15; hemi.color.set(outside ? 0x93A6DC : 0xB08A62);
+      keyLight.intensity = outside ? 0.05 : 0.2; fillLight.intensity = keyLight.intensity * 0.55;
+      renderer.toneMappingExposure = outside ? 0.72 : 1.12;
+      if (glassMat) { glassMat.emissive.setHex(outside ? 0xFFB26B : 0x000000); glassMat.emissiveIntensity = 0.12; } // rooms lit warm, seen through the glass
+    }
+    if (outside) picked = gardenLamps.slice().sort(near).slice(0, 4); // the wall lights nearest the visitor, then the rooms behind the glass
     (S.ceil === 'revit' && revitSpotList.length ? revitSpotList : spots.concat(bandLights)).filter(function (s) { return s.level === li; }).sort(near).some(function (s) {
       if (picked.length >= pool.length) return true;
       if (!picked.some(function (q) { return q.p.distanceToSquared(s.p) < 2.2 * 2.2; })) picked.push(s);
@@ -6412,7 +6788,7 @@
         pool[i].position.set(s.p.x, s.p.y - (s.chand ? 0 : 0.05), s.p.z);
         pool[i].target.position.set(s.p.x, s.p.y - 3, s.p.z); pool[i].target.updateMatrixWorld();
         pool[i].angle = s.chand ? Math.PI * 0.45 : Math.PI / 3;
-        pool[i].intensity = (S.walk ? 0.9 : 0.65) * (s.chand ? 1.25 : s.wash ? 0.45 : s.band ? 0.6 : 1); pool[i].distance = s.chand ? 9 : 8;
+        pool[i].intensity = (S.walk ? 0.9 : 0.65) * (s.out ? 0.8 : s.chand ? 1.25 : s.wash ? 0.45 : s.band ? 0.6 : 1); pool[i].distance = s.chand ? 9 : 8;
       });
     for (var k = picked.length; k < pool.length; k++) pool[k].intensity = 0;
   }
@@ -6460,6 +6836,260 @@
     });
     applyCeiling();
   }
+  /* ---------- proposed garden and facade lighting (the owner, 2026-12-23) ----------
+     A bare plot reads as an unfinished model. Palms, shrubs, path lights and wall lights are placed
+     where the exported model proves there is room for them, and nowhere else. They are a display
+     proposal, not part of the Revit design: one button (S.garden) hides them and their light, and the palms have
+     their own (S.palms), off at first.
+     Two kinds of small GPU maps answer "what is here": one from straight above (lawn, building, height)
+     and one per facade (solid wall or opening), so no slow ray casting is needed.
+     Everything is instanced geometry without see-through textures, and adds no lamps to the scene. */
+  var gardenGroup = new THREE.Group(), palmGroup = new THREE.Group(), gardenFar = new THREE.Group(), gardenGlow = [], gardenLamps = [], gardenLens = null, gardenInfo = null;
+  scene.add(gardenGroup); scene.add(palmGroup);
+  function gardenShow() {
+    gardenGroup.visible = S.garden;
+    palmGroup.visible = gardenFar.visible = S.palms; // palms are optional, off until asked for (the owner, 2026-12-23)
+    gardenGlow.forEach(function (m) { m.visible = S.night; });
+    if (gardenLens) gardenLens.emissiveIntensity = S.night ? 1.6 : 0.12;
+  }
+  // Renders the given meshes with an orthographic camera; each pixel holds an id and a 16-bit distance from the camera.
+  function idMap(list, cam2, w, h) {
+    var sc2 = new THREE.Scene(), mats = {}, buf = new Uint8Array(w * h * 4), far = cam2.far;
+    list.forEach(function (it) {
+      var mat = mats[it.id] || (mats[it.id] = new THREE.ShaderMaterial({ side: THREE.DoubleSide, blending: THREE.NoBlending, uniforms: { id: { value: it.id }, far: { value: far } },
+        vertexShader: 'varying float d; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); d = -p.z; gl_Position = projectionMatrix * p; }',
+        fragmentShader: 'uniform float id; uniform float far; varying float d; void main() { float v = floor(clamp(d / far, 0.0, 1.0) * 65535.0); gl_FragColor = vec4(id / 255.0, floor(v / 256.0) / 255.0, mod(v, 256.0) / 255.0, 1.0); }' }));
+      var m = new THREE.Mesh(it.o.geometry, mat); m.matrixAutoUpdate = false; m.matrix.copy(it.o.matrixWorld); m.frustumCulled = false; sc2.add(m);
+    });
+    var rt = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false });
+    var old = renderer.getRenderTarget(), col = renderer.getClearColor(new THREE.Color()).clone(), al = renderer.getClearAlpha(), sh = renderer.shadowMap.needsUpdate;
+    renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(sc2, cam2);
+    renderer.readRenderTargetPixels(rt, 0, 0, w, h, buf);
+    renderer.setRenderTarget(old); renderer.setClearColor(col, al); renderer.shadowMap.needsUpdate = sh; rt.dispose();
+    Object.keys(mats).forEach(function (k) { mats[k].dispose(); });
+    return { w: w, h: h, id: function (i) { return buf[i * 4]; }, d: function (i) { return (buf[i * 4 + 1] * 256 + buf[i * 4 + 2]) / 65535 * far; } };
+  }
+  // Distance (in cells) from every cell to the nearest cell where test(i) holds: two sweeps.
+  function distField(w, h, test) {
+    var f = new Float32Array(w * h), i, x, y, R2 = Math.SQRT2;
+    for (i = 0; i < f.length; i++) f[i] = test(i) ? 0 : 1e6;
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) { i = y * w + x;
+      if (x) f[i] = Math.min(f[i], f[i - 1] + 1);
+      if (y) { f[i] = Math.min(f[i], f[i - w] + 1); if (x) f[i] = Math.min(f[i], f[i - w - 1] + R2); if (x < w - 1) f[i] = Math.min(f[i], f[i - w + 1] + R2); } }
+    for (y = h - 1; y >= 0; y--) for (x = w - 1; x >= 0; x--) { i = y * w + x;
+      if (x < w - 1) f[i] = Math.min(f[i], f[i + 1] + 1);
+      if (y < h - 1) { f[i] = Math.min(f[i], f[i + w] + 1); if (x < w - 1) f[i] = Math.min(f[i], f[i + w + 1] + R2); if (x) f[i] = Math.min(f[i], f[i + w - 1] + R2); } }
+    return f;
+  }
+  // Triangle soup with its own normals and colours.
+  function soup() {
+    var P3 = [], N3 = [], C3 = [];
+    return {
+      tri: function (a, b, c, n, col) { [a, b, c].forEach(function (p) { P3.push(p[0], p[1], p[2]); N3.push(n[0], n[1], n[2]); C3.push(col.r, col.g, col.b); }); },
+      count: function () { return P3.length / 9; },
+      geo: function () {
+        var g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(P3, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N3, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C3, 3));
+        return g;
+      }
+    };
+  }
+  function linCol(hex) { return new THREE.Color(hex).convertSRGBToLinear(); }
+  // A date palm: a ringed trunk and arching fronds, every leaflet one thin triangle.
+  function palmGeo(H, fronds, pairs, seed) {
+    var s = soup(), r = rng(seed), segs = 18, sides = 9, i, j, k, a, b, bark = [linCol('#AD997F'), linCol('#A08B72')], leaf = [linCol('#7A9650'), linCol('#668546'), linCol('#8E9F5E')];
+    var lean = 0.25 * (r() - 0.5), ring = function (t) { return { x: lean * t * t, y: H * t, r: 0.2 - 0.05 * t + (t < 0.06 ? 0.06 : 0) }; };
+    for (i = 0; i < segs; i++) { a = ring(i / segs); b = ring((i + 1) / segs);
+      for (j = 0; j < sides; j++) {
+        var u0 = j / sides * Math.PI * 2, u1 = (j + 1) / sides * Math.PI * 2, um = (u0 + u1) / 2, n = [Math.cos(um), 0, Math.sin(um)], wide = 1.07;
+        var p0 = [a.x + Math.cos(u0) * a.r, a.y, Math.sin(u0) * a.r], p1 = [a.x + Math.cos(u1) * a.r, a.y, Math.sin(u1) * a.r];
+        var q0 = [b.x + Math.cos(u0) * b.r * wide, b.y, Math.sin(u0) * b.r * wide], q1 = [b.x + Math.cos(u1) * b.r * wide, b.y, Math.sin(u1) * b.r * wide];
+        s.tri(p0, q0, p1, n, bark[i % 2]); s.tri(p1, q0, q1, n, bark[i % 2]);
+      } }
+    var top = [ring(1).x, H, 0];
+    for (k = 0; k < fronds; k++) {
+      var az = k * 2.39996 + r() * 0.3, f = k / fronds, el = (78 - 100 * f) * Math.PI / 180, L = 2.0 + r() * 0.5, sag = 0.9 + 0.5 * f;
+      var dx = Math.cos(az), dz = Math.sin(az), at = function (t) { var h = L * t * Math.cos(el * (1 - 0.35 * t)); return [top[0] + dx * h, top[1] + L * t * Math.sin(el) - sag * t * t, top[2] + dz * h]; };
+      var col = leaf[k % 3];
+      for (i = 0; i < pairs; i++) {
+        var t = 0.12 + 0.86 * i / (pairs - 1), c = at(t), c2 = at(Math.min(1, t + 0.5 / pairs)), len = 0.10 + 0.46 * Math.sin(Math.PI * (0.18 + 0.74 * t));
+        for (j = -1; j <= 1; j += 2) {
+          var tip = [c[0] - dz * j * len * 0.8 + dx * len * 0.55, c[1] - len * 0.32, c[2] + dx * j * len * 0.8 + dz * len * 0.55];
+          var nn = new THREE.Vector3(dx * 0.35 - dz * j * 0.4, 1, dz * 0.35 + dx * j * 0.4).normalize();
+          s.tri(c, c2, tip, [nn.x, nn.y, nn.z], col);
+        }
+      }
+    }
+    return s.geo();
+  }
+  // A shrub: arching blades from one crown, broad and short.
+  function shrubGeo(blades, h, spread, seed) {
+    var s = soup(), r = rng(seed), cols = [linCol('#6B8A49'), linCol('#82995A'), linCol('#587A40')];
+    for (var i = 0; i < blades; i++) {
+      var az = i * 2.39996, f = 0.35 + 0.65 * r(), dx = Math.cos(az), dz = Math.sin(az), w = 0.035 + 0.02 * r(), hh = h * (0.65 + 0.35 * r()) * (1.15 - 0.4 * f), sp = spread * f;
+      var a = [-dz * w * 0.6, 0, dx * w * 0.6], b = [dz * w * 0.6, 0, -dx * w * 0.6], m1 = [dx * sp * 0.45 - dz * w, hh * 0.8, dz * sp * 0.45 + dx * w], m2 = [dx * sp * 0.45 + dz * w, hh * 0.8, dz * sp * 0.45 - dx * w], tip = [dx * sp, hh * (0.75 + 0.25 * r()), dz * sp];
+      var n1 = new THREE.Vector3(dx * 0.6, 0.8, dz * 0.6).normalize(), n = [n1.x, n1.y, n1.z], c = cols[i % 3];
+      s.tri(a, m1, b, n, c); s.tri(b, m1, m2, n, c); s.tri(m1, tip, m2, n, c);
+    }
+    return s.geo();
+  }
+  function glowTex(draw, w, h) {
+    var cv = document.createElement('canvas'); cv.width = w; cv.height = h; draw(cv.getContext('2d'), w, h);
+    var t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; return t;
+  }
+  function buildGarden() {
+    if (!outsideGround || !plotBounds || gardenInfo) return;
+    var t0 = performance.now(), PX = 0.125, size = plotBounds.getSize(new THREE.Vector3()), r = rng(41), phone = MOB.matches;
+    PX = Math.max(PX, Math.max(size.x, size.z) / 900);
+    var w = Math.ceil(size.x / PX), h = Math.ceil(size.z / PX), grade = outsideGround.position.y, top = plotBounds.max.y + 30, ctr = plotBounds.getCenter(new THREE.Vector3());
+    scene.updateMatrixWorld(true);
+    var LAWN = 1, PAVE = 2, BUILT = 3, LEAF = 4, THING = 5, all = [], walls = [], doors = [];
+    Object.keys(meshGroups).forEach(function (k) {
+      if (!meshGroups[k]) return;
+      meshGroups[k].traverse(function (o) {
+        if (!o.isMesh || o.isInstancedMesh || !o.geometry.attributes.position || Array.isArray(o.material) || o.material.side === THREE.BackSide || o.material.depthWrite === false) return;
+        var bk = o.userData.bk, kind = bk ? outdoorKind(bk, lookOf(bk)) : null;
+        var id = kind === 'grass' ? LAWN : k === 'pave' || k === 'floor' ? PAVE : k === 'door' || k === 'leaf' ? LEAF : k === 'furn' ? THING : BUILT;
+        if (o.material.transparent && id === BUILT) id = LEAF; // glass
+        all.push({ o: o, id: id }); if (id === BUILT || id === LEAF) walls.push({ o: o, id: id }); if (k === 'door' || k === 'leaf') doors.push({ o: o, id: LEAF });
+      });
+    });
+    function above(list, from) { // looking straight down from the height `from`
+      var c = new THREE.OrthographicCamera(-w * PX / 2, w * PX / 2, h * PX / 2, -h * PX / 2, 0, from - grade + 4);
+      c.position.set(ctr.x, from, ctr.z); c.up.set(0, 0, -1); c.lookAt(ctr.x, from - 1, ctr.z); c.updateMatrixWorld(); c.updateProjectionMatrix();
+      return idMap(list, c, w, h);
+    }
+    var map = above(all, top), low = doors.length ? above(doors, grade + 2.4) : null; // doors and windows at ground level
+    var X = function (i) { return ctr.x + ((i % w) + 0.5 - w / 2) * PX; }, Z = function (i) { return ctr.z - (Math.floor(i / w) + 0.5 - h / 2) * PX; }, Y = function (i) { return top - map.d(i); };
+    var lawnD = distField(w, h, function (i) { return map.id(i) !== LAWN || i % w === 0 || i % w === w - 1 || i < w || i >= w * (h - 1); });
+    var paveD = distField(w, h, function (i) { return map.id(i) === PAVE; });
+    var builtD = distField(w, h, function (i) { var k = map.id(i); return (k === BUILT || k === LEAF || k === THING) && Y(i) > grade + 0.9; });
+    var doorD = low ? distField(w, h, function (i) { return low.id(i) === LEAF; }) : null;
+    var arr = arrival(), ax = arr.look.x - arr.p.x, az = arr.look.z - arr.p.z, al = Math.hypot(ax, az) || 1;
+    function offWay(x, z) { // distance from the line the visitor arrives along
+      var t = Math.max(0, Math.min(1, ((x - arr.p.x) * ax + (z - arr.p.z) * az) / (al * al))); return Math.hypot(x - arr.p.x - ax * t, z - arr.p.z - az * t);
+    }
+    var cells = []; for (var i = 0; i < w * h; i++) if (map.id(i) === LAWN && Y(i) < grade + 1.6) cells.push(i);
+    for (i = cells.length - 1; i > 0; i--) { var j = Math.floor(r() * (i + 1)), q = cells[i]; cells[i] = cells[j]; cells[j] = q; } // no visible grid
+    function scatter(cap, gap, ok) {
+      var out = [];
+      for (var n = 0; n < cells.length && out.length < cap; n++) {
+        var c = cells[n]; if (!ok(c)) continue;
+        var x = X(c), z = Z(c); if (out.some(function (p) { return Math.hypot(p.x - x, p.z - z) < gap; })) continue;
+        out.push(new THREE.Vector3(x, Y(c), z));
+      }
+      return out;
+    }
+    var M = function (f, i) { return f ? f[i] * PX : 1e6; };
+    // the view out of each entrance, and the way up to it, stays open: no palm within 1.8 m of a door's axis, 14 m out
+    var hinges = []; ((D.mesh && D.mesh.doors) || []).forEach(function (d) { (Array.isArray(d[0]) ? d : [d]).forEach(function (q) { hinges.push(P(q[0], q[1])); }); });
+    function cellAt(x, z) { return Math.round((ctr.z - z) / PX + h / 2 - 0.5) * w + Math.round((x - ctr.x) / PX + w / 2 - 0.5); }
+    hinges = hinges.filter(function (q) { return doorD && doorD[cellAt(q.x, q.z)] * PX < 0.4; }); // ground-level doors only
+    var pa = planAxis();
+    function onDoorAxis(x, z) {
+      return hinges.some(function (q) {
+        var vx = q.x - x, vz = q.z - z, a = Math.abs(vx * pa[0] - vz * pa[1]), b = Math.abs(vx * pa[1] + vz * pa[0]), len = Math.hypot(vx, vz);
+        if (Math.min(a, b) > 1.8 || Math.max(a, b) > 14) return false;
+        for (var t = 0.5; t < len - 1.5; t += 0.4) { // a door inside the house does not count (1.5 m allows for a porch)
+          if (builtD[cellAt(x + vx * t / len, z + vz * t / len)] === 0) return false;
+        }
+        return true;
+      });
+    }
+    var palms = scatter(phone ? 6 : 9, 4.6, function (c) { return M(lawnD, c) > 0.55 && M(builtD, c) > 2.5 && M(doorD, c) > 2.6 && offWay(X(c), Z(c)) > 2.2 && !onDoorAxis(X(c), Z(c)); });
+    var shrubs = scatter(phone ? 110 : 200, 0.5, function (c) { return M(lawnD, c) > 0.24 && M(lawnD, c) < 0.8 && M(builtD, c) < 1.1 && M(doorD, c) > 1.5 && offWay(X(c), Z(c)) > 1.2; });
+    var posts = scatter(14, 3.2, function (c) { return M(lawnD, c) > 0.18 && M(lawnD, c) < 0.36 && M(paveD, c) < 0.6 && M(builtD, c) > 0.7 && M(doorD, c) > 1.3; });
+    // outside the plot: palms around, so the house does not stand in an empty plain
+    var far = [], start = exteriorStart();
+    for (i = 0; i < 400 && far.length < (phone ? 22 : 38); i++) {
+      var an = r() * Math.PI * 2, rad = Math.max(size.x, size.z) * 0.5 + 5 + Math.pow(r(), 1.3) * 40, fx = ctr.x + Math.cos(an) * rad, fz = ctr.z + Math.sin(an) * rad;
+      if (fx > plotBounds.min.x - 5 && fx < plotBounds.max.x + 5 && fz > plotBounds.min.z - 5 && fz < plotBounds.max.z + 5) continue;
+      if (Math.hypot(fx - start.x, fz - start.z) < 9 || far.some(function (p) { return Math.hypot(p.x - fx, p.z - fz) < 5; })) continue;
+      if (exteriorGates.some(function (g) { var along = g.side.axis === 'x' ? fz : fx, out = (g.side.axis === 'x' ? fx : fz) - g.side.at; return Math.abs(along - g.center) < 6 && out * g.side.sign > 0; })) continue; // the way to each gate stays open
+      far.push(new THREE.Vector3(fx, grade, fz));
+    }
+    var o3 = new THREE.Object3D(), tint = new THREE.Color();
+    function instances(geo, mat, pts, parent, shadow, size2) {
+      if (!pts.length) return null;
+      var im = new THREE.InstancedMesh(geo, mat, pts.length);
+      pts.forEach(function (p, n) {
+        o3.position.copy(p); o3.rotation.set(0, size2 ? r() * Math.PI * 2 : 0, 0); o3.scale.setScalar(size2 ? size2[0] + r() * size2[1] : 1); o3.updateMatrix(); im.setMatrixAt(n, o3.matrix);
+        if (size2) im.setColorAt(n, tint.setScalar(0.85 + r() * 0.3));
+      });
+      im.castShadow = !!shadow; im.receiveShadow = !!shadow; im.frustumCulled = false; parent.add(im); return im;
+    }
+    var green = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.75, envMapIntensity: 0.5, clippingPlanes: [cutPlane], clipShadows: true });
+    instances(palmGeo(4.6, phone ? 24 : 32, phone ? 20 : 26, 7), green, palms, palmGroup, true, [0.85, 0.35]);
+    instances(shrubGeo(26, 0.62, 0.48, 13), green, shrubs, gardenGroup, true, [0.75, 0.6]);
+    instances(palmGeo(5.4, 20, 10, 23), green, far, gardenFar, false, [0.8, 0.6]);
+    outsideGround.parent.add(gardenFar);
+    // solid wall faces round the house, one small map per side
+    var hb = houseBox(), hc = hb.getCenter(new THREE.Vector3()), hs = hb.getSize(new THREE.Vector3()), R = Math.hypot(hs.x, hs.z) / 2 + 5, ua = planAxis(), phi = Math.atan2(ua[0], -ua[1]);
+    var fpx = 0.1, fw = Math.ceil(2 * R / fpx), lo = grade - 0.2, fh = 48, sconces = [];
+    for (var sd = 0; sd < 4; sd++) {
+      var dir = new THREE.Vector3(Math.sin(phi + sd * Math.PI / 2), 0, Math.cos(phi + sd * Math.PI / 2)), right = new THREE.Vector3().crossVectors(UPV, dir);
+      var reach = (Math.abs(dir.x) * hs.x + Math.abs(dir.z) * hs.z) / 2 + 2.5, fc = new THREE.OrthographicCamera(-fw * fpx / 2, fw * fpx / 2, fh * fpx / 2, -fh * fpx / 2, 0, reach + 2);
+      fc.position.copy(hc).addScaledVector(dir, reach); fc.position.y = lo + fh * fpx / 2; fc.lookAt(fc.position.clone().sub(dir)); fc.updateMatrixWorld(); fc.updateProjectionMatrix();
+      var fm = idMap(walls, fc, fw, fh), depth = [];
+      for (var cx = 0; cx < fw; cx++) { // a column is wall when it is one flat face from 1.0 to 3.3 m
+        var d0 = null; for (var ry = 12; ry <= 35; ry++) { var ci = ry * fw + cx, dd = fm.d(ci); if (fm.id(ci) !== BUILT || (d0 != null && Math.abs(dd - d0) > 0.04)) { d0 = null; break; } if (d0 == null) d0 = dd; }
+        depth.push(d0);
+      }
+      for (cx = 0; cx < fw;) {
+        if (depth[cx] == null) { cx++; continue; }
+        var end = cx; while (end + 1 < fw && depth[end + 1] != null && Math.abs(depth[end + 1] - depth[cx]) < 0.04) end++;
+        var len = (end - cx + 1) * fpx, n2 = len < 0.9 ? 0 : Math.max(1, Math.round(len / 4.2));
+        for (var s2 = 0; s2 < n2; s2++) {
+          var u = (cx + (s2 + 0.5) * (end - cx + 1) / n2 - fw / 2) * fpx, p = fc.position.clone().addScaledVector(right, u).addScaledVector(dir, -depth[cx]);
+          var fp = p.clone().addScaledVector(dir, 0.4), mi = Math.round((ctr.z - fp.z) / PX + h / 2 - 0.5) * w + Math.round((fp.x - ctr.x) / PX + w / 2 - 0.5);
+          if (mi < 0 || mi >= w * h || !map.id(mi)) continue; // off the plot
+          var ground = map.id(mi) === LAWN || map.id(mi) === PAVE ? Y(mi) : grade; if (ground > grade + 1.2 || ground < grade - 0.5) ground = grade; // a balcony overhead, a light well below
+          if (sconces.some(function (q) { return Math.hypot(q.p.x - p.x, q.p.z - p.z) < 2.4; })) continue;
+          p.y = ground + 2.05; sconces.push({ p: p, dir: dir, g: ground, w: Math.min(1.9, len / n2 - 0.1), t: Math.min(grade + 3.3, ground + 3.4) });
+        }
+        cx = end + 1;
+      }
+    }
+    sconces.sort(function (a, b) { return a.p.distanceToSquared(arr.p) - b.p.distanceToSquared(arr.p); }); sconces = sconces.slice(0, 26);
+    // fixtures: bronze bodies, one warm lens material; the light on walls and ground is drawn, not computed
+    var bronze = new THREE.MeshStandardMaterial({ color: linCol('#3A332B'), roughness: 0.45, metalness: 0.6, clippingPlanes: [cutPlane] });
+    gardenLens = new THREE.MeshStandardMaterial({ color: 0xFFF1DC, emissive: 0xFFB56B, emissiveIntensity: 0.12, roughness: 0.5, clippingPlanes: [cutPlane] });
+    var body = new THREE.CylinderGeometry(0.045, 0.045, 0.62, 10); body.translate(0, 0.31, 0);
+    var lens = new THREE.CylinderGeometry(0.047, 0.047, 0.09, 10); lens.translate(0, 0.52, 0);
+    instances(body, bronze, posts, gardenGroup, true); instances(lens, gardenLens, posts, gardenGroup, false);
+    function facing(geo, mat, list, fn) {
+      if (!list.length) return null;
+      var im = new THREE.InstancedMesh(geo, mat, list.length);
+      list.forEach(function (it, n) { fn(it); o3.updateMatrix(); im.setMatrixAt(n, o3.matrix); });
+      im.frustumCulled = false; gardenGroup.add(im); return im;
+    }
+    var onWall = function (it) { o3.rotation.set(0, Math.atan2(it.dir.x, it.dir.z), 0); o3.scale.setScalar(1); o3.position.copy(it.p).addScaledVector(it.dir, 0.05); };
+    facing(new THREE.BoxGeometry(0.1, 0.3, 0.1), bronze, sconces, onWall);
+    facing(new THREE.BoxGeometry(0.075, 0.31, 0.075), gardenLens, sconces, onWall);
+    var wash = glowTex(function (c, W2, H2) { // two cones, up and down from the fixture
+      var im = c.createImageData(W2, H2);
+      for (var y = 0; y < H2; y++) for (var x = 0; x < W2; x++) {
+        var v = (y + 0.5) / H2 - 0.4, up = Math.abs(v) / (v < 0 ? 0.4 : 0.6), half = 0.10 + 0.40 * Math.pow(up, 0.7), e = Math.abs((x + 0.5) / W2 - 0.5) / half;
+        var k = Math.exp(-e * e * 2.2) * Math.pow(1 - up, 1.3) * Math.min(1, 0.55 + up * 2), edge = Math.min(1, Math.min(x, W2 - 1 - x) / (W2 * 0.12)), i4 = (y * W2 + x) * 4;
+        im.data[i4] = im.data[i4 + 1] = im.data[i4 + 2] = 255 * Math.max(0, k * edge); im.data[i4 + 3] = 255;
+      }
+      c.putImageData(im, 0, 0);
+    }, 64, 128);
+    var pool2 = glowTex(function (c, W2) { var g = c.createRadialGradient(W2 / 2, W2 / 2, 0, W2 / 2, W2 / 2, W2 / 2); g.addColorStop(0, '#fff'); g.addColorStop(0.25, '#999'); g.addColorStop(0.6, '#333'); g.addColorStop(1, '#000'); c.fillStyle = g; c.fillRect(0, 0, W2, W2); }, 64, 64);
+    function glowMat2(map2, col) { return new THREE.MeshBasicMaterial({ color: col, map: map2, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, clippingPlanes: [cutPlane] }); }
+    var washM = facing(new THREE.PlaneGeometry(1, 1), glowMat2(wash, new THREE.Color(1.15, 0.64, 0.27)), sconces, function (it) {
+      var H3 = Math.min(it.t - it.p.y, (it.p.y - it.g - 0.05) / 1.5) / 0.4; // the fixture sits 40% down the picture
+      onWall(it); o3.position.copy(it.p).addScaledVector(it.dir, 0.012); o3.position.y = it.p.y - 0.1 * H3; o3.scale.set(it.w, H3, 1); });
+    var poolG = new THREE.PlaneGeometry(1, 1); poolG.rotateX(-Math.PI / 2);
+    var spill = sconces.map(function (it) { return { x: it.p.x + it.dir.x * 0.45, y: it.g, z: it.p.z + it.dir.z * 0.45, s: 1.5 }; }).concat(posts.map(function (p) { return { x: p.x, y: p.y, z: p.z, s: 2.2 }; }));
+    var poolM = facing(poolG, glowMat2(pool2, new THREE.Color(0.55, 0.32, 0.14)), spill, function (it) { o3.rotation.set(0, 0, 0); o3.position.set(it.x, it.y + 0.02, it.z); o3.scale.set(it.s, 1, it.s); });
+    [washM, poolM].forEach(function (m) { if (m) { m.renderOrder = 2; gardenGlow.push(m); } });
+    gardenLamps = sconces.map(function (it) { return { p: it.p.clone().addScaledVector(it.dir, 0.7).setY(it.p.y + 0.5), out: true }; });
+    gardenInfo = { ms: Math.round(performance.now() - t0), lawnCells: cells.length, palms: palms.length, shrubs: shrubs.length, posts: posts.length, far: far.length, sconces: sconces.length, at: { palms: palms, posts: posts, sconces: sconces } };
+    if (perfEnabled && window.__walk) window.__walk.garden = gardenInfo;
+    aoSkip = null; gardenShow(); syncDock(); dirtyShadow();
+  }
+
   function setupInterior(root) {
     root.updateMatrixWorld(true);
     setTimeout(function () { buildCeilings(); buildRevitSpots(); buildSkirting(); buildTrim(); applyCeiling(); dirtyShadow(); queueGlassEnv(); }, 80);
@@ -6724,7 +7354,7 @@
   var PHOTO = {
     floorMarble: { f: 'marble-floor', k: 0.7, slabs: true }, marble: { f: 'marble-tops', k: 1 }, calacatta: { f: 'marble-tops', k: 1 },
     travertine: { f: 'travertine', k: 1 }, wood: { f: 'oak', k: 1 }, woodV: { f: 'oak', k: 1, rot: true },
-    fabric: { f: 'linen', k: 1 }, leather: { f: 'leather', k: 1.2 }, plaster: { f: 'plaster', k: 0.6 }
+    fabric: { f: 'linen', k: 1 }, leather: { f: 'leather', k: 1.2 }, plaster: { f: 'plaster', k: 0.3 }
   };
   var photoImgs = {}, photoLog = [];
   function loadPhoto(f) {
@@ -6842,7 +7472,7 @@
   }
   var ROUGHNESS_VARIATION = { fabric: 0.24, boucle: 0.24, wood: 0.08, woodV: 0.08 }; // oiled oak: an even satin (was 0.20)
   // relief (metres over the texture's range) and grazing sheen per texture: see triplanar
-  var RELIEF = { fabric: [0.0015, 0.35], boucle: [0.0035, 0.3], leather: [0.0008, 0.12], wood: [0.0003, 0], woodV: [0.0003, 0], travertine: [0.0012, 0], rug: [0.004, 0.25], grass: [0.004, 0], interlock: [0.0025, 0], ripple: [0.012, 0] }; // water: a faint texture (no spots on the surface), the swells carried by the relief
+  var RELIEF = { fabric: [0.0007, 0.18], boucle: [0.0035, 0.3], leather: [0.0008, 0.12], wood: [0.0003, 0], woodV: [0.0003, 0], travertine: [0.0012, 0], rug: [0.004, 0.25], grass: [0.004, 0], interlock: [0.0025, 0], ripple: [0.012, 0] }; // water: a faint texture (no spots on the surface), the swells carried by the relief
   function makeMaterial(p, smooth) {
     var mat = new THREE.MeshStandardMaterial({ color: p.color, roughness: p.rough, metalness: p.metal, flatShading: !smooth,
       envMapIntensity: p.metal ? 1 : 0.7, side: THREE.FrontSide, clippingPlanes: [cutPlane], clipShadows: true });
@@ -9751,6 +10381,13 @@
   // room). Inside every group, its own plain meshes become one mesh per material; sub-groups stay
   // (a library model still swaps out a piece's body), and anything special keeps its own mesh.
   function mergeFurniture(final) {
+    var before = new Set();
+    [realGroup, kitchenGroup].forEach(function (root) { root.traverse(function (o) { if (o.isMesh) before.add(o.geometry); }); });
+    mergeFurnitureParts(final);
+    scene.traverse(function (o) { if (o.geometry) before.delete(o.geometry); });
+    before.forEach(function (g) { g.dispose(); }); // the parts now live in the merged meshes: their copies leave the graphics memory
+  }
+  function mergeFurnitureParts(final) {
     var groups = [];
     [realGroup, kitchenGroup].forEach(function (root) { // built kitchens too: a run was ~50 parts
       root.traverse(function (o) { if (o !== root && !o.isMesh && o.children.length > 1) groups.push(o); });
@@ -10333,30 +10970,32 @@
       var others = group.filter(function (m) { return run.indexOf(m) < 0; }), cEnd = 0;
       if (others.length) { var ot = 0; others.forEach(function (m) { ot += ((m.c[0] - mx) * ux + (m.c[1] - my) * uy) / others.length; }); cEnd = Math.abs(ot - e0) < Math.abs(ot - e1) ? -1 : 1; }
       if (ret && cEnd) { var fb = feet[0], ft = (fb.cx - mx) * ux + (fb.cy - my) * uy; cEnd = Math.abs(ft - e0) < Math.abs(ft - e1) ? -1 : 1; }
-      var k = len - 0.05 >= 2 * PW * 0.85 ? 2 : 1, // two sections when they fit at 85% or more: the Revit seat count (a 3.9 m leg of four modules)
+      var k = len - 0.05 >= 2 * PW * 0.82 ? 2 : 1, // two sections when they fit at 82% or more: the Revit seat count (a 3.9 m leg of four modules)
         one = ret && cEnd ? PW : W0;
       var s = Math.min(1.05, (len - 0.05) / (k === 2 ? 2 * PW : one));
-      if (s < 0.85) return false;
+      if (s < 0.82) return false;
       var yaw = Math.atan2(nx, -ny), Xx = Math.cos(yaw), Xy = Math.sin(yaw); // the model's +x in plan
       var span = function (cut) { var f = function (x) { return !cut || x <= cut[0] ? x : x <= cut[1] ? cut[0] : x - (cut[1] - cut[0]); }; return [f(-W0 / 2), f(W0 / 2)]; };
       var armCut = function (d) { return (d * ux * Xx + d * uy * Xy) > 0 ? [W0 / 2 - ARM, W0 / 2 + 0.1, 'drop'] : [-W0 / 2 - 0.1, -W0 / 2 + ARM, 'drop']; }; // the arm towards plan direction d*u
       var dir = cEnd || -1; // the corner lies towards dir*u; the sections run from it the other way (no corner: from e0, centred)
       var pieces = k === 2 ? [armCut(-dir), armCut(dir)] : [ret && cEnd ? armCut(dir) : null]; // two: the joint open; a return: open at the corner
       var lens = pieces.map(function (c) { var sp = span(c); return (sp[1] - sp[0]) * s; }), total = lens.reduce(function (a, b) { return a + b; }, 0);
-      var LAP = 0.05; // an open end runs 5 cm into its neighbour, so the cut edge of the cushions hides inside it (2026-12-18)
-      if (k === 2) lens = [lens[0] - LAP, lens[1]]; // the second section starts 5 cm inside the first
+      /* Two sections meet edge to edge: the cut is a clean plane in the crease beside the arm, so the joint reads as
+         one more seam between cushions. (They used to run 5 cm into each other to hide a torn edge, and the
+         two layers of cloth fought in patches, the owner 2026-12-24.) A return's open end goes LAP into the long leg. */
+      var LAP = 0.06;
       var t = !cEnd ? (e0 + e1) / 2 - total / 2 : dir < 0 ? e0 + 0.02 - (ret ? LAP : 0) : e1 - 0.02 + (ret ? LAP : 0); // a return into the long leg's front
       var base = groups[run[0].f.id].matrix.elements[13];
       var T = new THREE.Group(); T.position.y = base; T.userData.kind = 'seat'; T.userData.realSofa = true; realGroup.add(T);
       var tA = Infinity, tB = -Infinity;
       pieces.forEach(function (c, i) {
-        var Lp = lens[i], Lr = Lp + (k === 2 && i === 0 ? LAP : 0), tc = dir < 0 ? t + Lr / 2 : t - Lr / 2; t = dir < 0 ? t + Lp : t - Lp; // Lr: its real length
+        var Lp = lens[i], Lr = Lp, tc = dir < 0 ? t + Lr / 2 : t - Lr / 2; t = dir < 0 ? t + Lp : t - Lp; // Lr: its real length
         tA = Math.min(tA, tc - Lr / 2); tB = Math.max(tB, tc + Lr / 2);
         var px = mx + ux * tc + nx * b0, py = my + uy * tc + ny * b0, o = P(px, py); // cutModel centres the cut model again
         placed.push({ job: { target: T, body: null }, plan: { key: A.code, origin: [o.x, o.z], yaw: yaw, hand: 1, scale: [s, s, s], cut: c } });
       });
       var bcx = mx + ux * (tA + tB) / 2 + nx * b0, bcy = my + uy * (tA + tB) / 2 + ny * b0;
-      feet.push({ cx: bcx, cy: bcy, ux: ux, uy: uy, nx: nx, ny: ny, hw: (tB - tA) / 2, d: A.bounds[1] * s });
+      feet.push({ cx: bcx, cy: bcy, ux: ux, uy: uy, nx: nx, ny: ny, hw: (tB - tA) / 2, d: (A.depth || A.bounds[1]) * s });
       if (window.__walk) (window.__walk.salon = window.__walk.salon || []).push({ code: A.code, sectional: pieces.length, ret: ret, corner: cEnd, len: +len.toFixed(2), s: +s.toFixed(2), cuts: pieces });
       return true;
     }
@@ -10438,7 +11077,7 @@
         run.forEach(function (m) { [[0, 1], [3, 1], [0, 4], [3, 4]].forEach(function (ij) { var dx = m.f.bb[ij[0]] - mx, dy = m.f.bb[ij[1]] - my, t = dx * ux + dy * uy; b0 = Math.min(b0, dx * nx + dy * ny); e0 = Math.min(e0, t); e1 = Math.max(e1, t); }); });
         D0 = -2 * b0; t0 = e0 + 0.4; t1 = e1 - 0.4; len = e1 - e0;
         var A0 = A, fitAt = function (lo, hi) { // the sofa on [lo, hi]: does it clear the sofas already set?
-          var tc2 = (lo + hi) / 2, cx = mx + ux * tc2 + nx * b0, cy = my + uy * tc2 + ny * b0, hw = (hi - lo) / 2, dp = A.bounds[1] * 1.05;
+          var tc2 = (lo + hi) / 2, cx = mx + ux * tc2 + nx * b0, cy = my + uy * tc2 + ny * b0, hw = (hi - lo) / 2, dp = (A.depth || A.bounds[1]) * 1.05; // depth: the sofa's body; its bounds take in a throw hanging to the floor in front, which left a return 35 cm off the long leg (4067, 2026-12-24)
           return feet.filter(function (q) { // separating axes of two rectangles: the four sides
             var A = [[ux, uy, hw, 0], [nx, ny, dp / 2, dp / 2]], B = [[q.ux, q.uy, q.hw, 0], [q.nx, q.ny, q.d / 2, q.d / 2]];
             var ca = [cx + nx * dp / 2, cy + ny * dp / 2], cb = [q.cx + q.nx * q.d / 2, q.cy + q.ny * q.d / 2];
@@ -10499,6 +11138,53 @@
   var SOFA_CUT = [-0.395, 0.38], SOFA_ARM = 0.27, sofaCuts = new Map(); // just outside every middle seam: no sliver of the middle cushions is left
   // squeeze: the two-seat's width (model units) when it must be narrower still; the seats between the
   // arms take it (a narrower cushion), the arms keep their own shape
+  /* A mesh cut on the plane x = at, straight through its triangles (side 1: the part below stays, -1: above). Dropping
+     whole triangles left a torn, saw-toothed edge at every open end (the owner, 2026-12-24). cap: the open end is closed
+     with a face of the same cloth, from the section's own outline. */
+  function clipAtX(g, idx, at, side, cap) {
+    var names = Object.keys(g.attributes), src = names.map(function (n) { return g.attributes[n]; }), out = names.map(function () { return []; }), seg = [];
+    var pos = g.attributes.position, get = ['getX', 'getY', 'getZ', 'getW'];
+    function vert(i, j, t) { // vertex i, or the point t of the way from i to j
+      src.forEach(function (at2, k) { for (var c = 0; c < at2.itemSize; c++) { var u = at2[get[c]](i); out[k].push(t ? u + (at2[get[c]](j) - u) * t : u); } });
+    }
+    for (var n = 0; n < idx.length; n += 3) {
+      var tri = [idx[n], idx[n + 1], idx[n + 2]], d = tri.map(function (v) { return (at - pos.getX(v)) * side; }); // >= 0 stays
+      if (d[0] < 0 && d[1] < 0 && d[2] < 0) continue;
+      var poly = [], cross = [];
+      for (var e = 0; e < 3; e++) {
+        var f = (e + 1) % 3;
+        if (d[e] >= 0) poly.push([tri[e], tri[e], 0]);
+        if ((d[e] >= 0) !== (d[f] >= 0)) { var t = d[e] / (d[e] - d[f]); poly.push([tri[e], tri[f], t]); cross.push([pos.getZ(tri[e]) + (pos.getZ(tri[f]) - pos.getZ(tri[e])) * t, pos.getY(tri[e]) + (pos.getY(tri[f]) - pos.getY(tri[e])) * t]); }
+      }
+      if (cross.length === 2) seg.push(cross);
+      for (var q = 1; q + 1 < poly.length; q++) [poly[0], poly[q], poly[q + 1]].forEach(function (v) { vert(v[0], v[1], v[2]); });
+    }
+    if (!out[0].length) return null;
+    if (cap && seg.length > 2) {
+      var z0 = Infinity, z1 = -Infinity; seg.forEach(function (c) { z0 = Math.min(z0, c[0][0], c[1][0]); z1 = Math.max(z1, c[0][0], c[1][0]); });
+      var N = 96, prev = null;
+      for (var i = 0; i <= N; i++) { // the outline's lowest and highest point across the depth
+        var z = z0 + (z1 - z0) * Math.min(0.9995, Math.max(0.0005, i / N)), lo = Infinity, hi = -Infinity;
+        seg.forEach(function (c) { var u = c[0], v = c[1]; if ((u[0] - z) * (v[0] - z) > 0 || u[0] === v[0]) return; var y = u[1] + (v[1] - u[1]) * (z - u[0]) / (v[0] - u[0]); lo = Math.min(lo, y); hi = Math.max(hi, y); });
+        var cur = hi > lo ? [z, lo, hi] : null;
+        if (prev && cur) {
+          var quad = [[prev[0], prev[1]], [cur[0], cur[1]], [cur[0], cur[2]], [prev[0], prev[2]]];
+          (side > 0 ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3]).forEach(function (w) {
+            names.forEach(function (nm, k) {
+              if (nm === 'position') out[k].push(at, quad[w][1], quad[w][0]);
+              else if (nm === 'normal') out[k].push(side, 0, 0);
+              else if (/^uv/.test(nm)) out[k].push(quad[w][0], quad[w][1]);
+              else for (var c = 0; c < src[k].itemSize; c++) out[k].push(1);
+            });
+          });
+        }
+        prev = cur;
+      }
+    }
+    var res = new THREE.BufferGeometry();
+    names.forEach(function (nm, k) { res.setAttribute(nm, new THREE.Float32BufferAttribute(out[k], src[k].itemSize)); });
+    res.computeBoundingBox(); return res;
+  }
   function cutModel(model, cut, squeeze) {
     var key = cut.join(':') + ':' + (squeeze || 0); if (sofaCuts.has(model) && sofaCuts.get(model)[key]) return sofaCuts.get(model)[key];
     model.updateMatrixWorld(true);
@@ -10522,12 +11208,14 @@
         var gone = {};
         Object.keys(bb).forEach(function (r) { var e = bb[r]; if (Math.max(e[1] - e[0], e[3] - e[2], e[5] - e[4]) < 0.9 && e[1] > a + 0.05 && e[0] < b - 0.05) gone[r] = 1; }); // reaching well into the arm (a seat cushion stops at it)
         for (t = 0; t < nT; t++) {
-          var tv2 = tri(t), i0 = tv2[0], i1 = tv2[1], i2 = tv2[2], xc = (pa.getX(i0) + pa.getX(i1) + pa.getX(i2)) / 3;
-          if (gone[find(i0)] || (xc > a - 0.03 && xc < b + 0.03)) continue;
+          var tv2 = tri(t), i0 = tv2[0], i1 = tv2[1], i2 = tv2[2];
+          if (gone[find(i0)]) continue;
           keep.push(i0, i1, i2);
         }
-        if (!keep.length) return;
-        g.setIndex(keep);
+        var right = b >= g.boundingBox.max.x - 1e-4 || a > 0, whole = Math.max(g.boundingBox.max.x - g.boundingBox.min.x, 0) > 1.5;
+        g = clipAtX(g, keep, right ? a : b, right ? 1 : -1, whole); // the arm on the right goes: what lies left of a stays; on the left: right of b
+        if (!g) return;
+        pa = g.attributes.position;
       }
       for (var i = 0; i < pa.count; i++) { var x = pa.getX(i); pa.setX(i, x > b ? x - w : x > a ? a : x); }
       pa.needsUpdate = true; g.computeBoundingBox(); g.computeBoundingSphere();
@@ -11247,7 +11935,7 @@
             });
           }));
         });
-      }).then(function () { fitBedsToStands(); dressStands(); floorCullReset(); mergeFurniture(true); pilot.status = 'ready'; perfMark('library-ready'); }).catch(function (e) {
+      }).then(function () { fitBedsToStands(); dressStands(); floorCullReset(); mergeFurniture(true); pilot.status = 'ready'; perfMark('library-ready'); if (!solids.length) colliders(); warmRays(solids); }).catch(function (e) {
         pilot.status = 'fallback';
         console.warn('showcase furniture:', e);
       }).finally(function () { pilot.jobs.length = 0; });
@@ -11827,6 +12515,7 @@
     if (tool === 'measure') { clearMeasure(); say(T('measureHint')); }
     if (tool === 'note') say(T('noteHint'));
     if (!tool) clearMeasure();
+    if (pbarReady) syncPresent();
   }
   $('bMeasure').onclick = function () { setTool('measure'); };
   $('bNote').onclick = function () { setTool('note'); };
@@ -12017,9 +12706,9 @@
     pAt = 'ext';
     presentFade(function () {
       if (S.walk) setWalk(false);
-      if (tourOpen()) closeTour();
+      if (tourShown()) closeTour();
       // the whole house with every floor and its roof, three-quarter on from the gate side, slowly turning
-      S.sel = null; S.full = true; S.level = D.levels.length - 1;
+      S.sel = null; S.full = true; S.level = D.levels.length - 1; pAt = 'ext'; // leaving the walk just above reset it
       $('app').classList.add('p-ext');
       applyLevel(); renderUI();
       $('bDoll').classList.add('on'); $('bPlan').classList.remove('on');
@@ -12033,11 +12722,20 @@
     pAt = li; $('app').classList.remove('p-ext');
     presentFade(function () {
       if (S.walk) setWalk(false);
-      if (tourOpen()) closeTour();
+      if (tourShown()) closeTour();
       S.full = false; S.level = li; S.sel = null; applyLevel(); renderUI(); mode(true);
     });
   }
-  var pDir = new THREE.Vector3(), pOrg = new THREE.Vector3(), pRay = new THREE.Raycaster();
+  var pRight = new THREE.Vector3(), pDir = new THREE.Vector3(), pOrg = new THREE.Vector3(), pRay = new THREE.Raycaster();
+  function lowThings() { var l = []; scene.traverseVisible(function (o) { if (o.isMesh && o.type !== 'Reflector' && o.material && !o.material.transparent && o !== outsideGround) l.push(o); }); return l; }
+  function footCrowd(x, z, y, yaw, list) { // how much of the foot of the picture something close by fills (21 rays, 1.4 m)
+    var n = 0, d = new THREE.Vector3(), from = new THREE.Vector3(x, y, z);
+    for (var a = -0.45; a < 0.5; a += 0.15) for (var down = 0.25; down < 0.8; down += 0.22) {
+      pRay.set(from, d.set(Math.sin(yaw + a), -down, -Math.cos(yaw + a)).normalize()); pRay.near = 0; pRay.far = 1.4;
+      if (pRay.intersectObjects(list, false).length) n++;
+    }
+    return n;
+  }
   /* Where an estate photographer would stand: in the corner of the space by its door, looking across to the far
      corner (two walls and the whole floor in view), never with a wardrobe or a wall right in front of the lens. */
   function presentShot(sp, li) {
@@ -12051,7 +12749,8 @@
     // near the door, but clear of its leaf: doors swing open as the visitor comes close (116: a leaf filled the view)
     var rank = function (q) { var d = near(q); return doors.length && d < 1.1 ? 100 - d : d; };
     corners.sort(function (a, b) { return rank(a) - rank(b); });
-    var hits = []; // everything that can stand in front of the lens: walls, furniture, door leaves (116: an open leaf 40 cm ahead)
+    var second = null, lowHits = [], hits = []; // everything that can stand in front of the lens: walls, furniture, door leaves (116: an open leaf 40 cm ahead)
+    lowHits = lowThings();
     scene.traverseVisible(function (o) { if (o.isMesh && !o.isInstancedMesh && o.type !== 'Reflector' && !(o.material && o.material.transparent) && o !== outsideGround) hits.push(o); });
     var fy = L.elevation + (L._slabTop || 0) + 1.45;
     for (var i = 0; i < corners.length; i++) {
@@ -12064,14 +12763,18 @@
         return !(h && h.distance < Math.min(1.2, len * 0.45));
       });
       if (!ok) continue; // a door leaf, a wardrobe or a wall right ahead
-      return { x: e.x, z: e.z, yaw: Math.atan2(c.x - e.x, -(c.z - e.z)) };
+      var shot = { x: e.x, z: e.z, yaw: Math.atan2(c.x - e.x, -(c.z - e.z)) };
+      // nor a plant or a side table filling the foot of the picture (4067's majlis, 2026-12-24): the next corner, if one is clear
+      var full = footCrowd(e.x, e.z, fy, shot.yaw, lowHits);
+      if (!full) return shot;
+      if (!second || full < second.full) { shot.full = full; second = shot; }
     }
-    return null;
+    return second;
   }
   function presentFly(sp, li) { // from wherever the camera is, a gliding arc down to the space at eye level
     if (MESH && !meshGroups.arch) return;
     var from = { p: camera.position.clone(), q: camera.quaternion.clone() };
-    if (tourOpen()) closeTour();
+    if (tourShown()) closeTour();
     S.full = false; pAt = li; $('app').classList.remove('p-ext');
     walkToSpot(sp.x, sp.y, li);
     if (!S.walk) return;
@@ -12081,15 +12784,25 @@
       pDir.set(Math.sin(yaw), 0, -Math.cos(yaw)).negate();
       var back = Math.min(blockedAt(pOrg.set(W.pos.x, W.floor + CHEST, W.pos.z), pDir, 4), 4), step = Math.min(back - 0.5, 1.8);
       if (step > 0.3) { var x0 = W.pos.x, z0 = W.pos.z; if (!placeWalker(x0 + pDir.x * step, z0 + pDir.z * step)) placeWalker(x0, z0); }
+      // a plant or a table right at the lens: a step aside or a turn, whichever leaves the picture clear
+      var things = lowThings(), hx = W.pos.x, hz = W.pos.z, best = { n: footCrowd(hx, hz, W.eye.y, yaw, things), x: hx, z: hz, yaw: yaw };
+      [0.6, -0.6, 1.1, -1.1].forEach(function (side) {
+        if (!best.n) return;
+        var tx = hx - pDir.z * side, tz = hz + pDir.x * side;
+        if (blockedAt(pOrg.set(hx, W.floor + CHEST, hz), pRight.set(-pDir.z * Math.sign(side), 0, pDir.x * Math.sign(side)), 1.5) < Math.abs(side) + 0.35 || !placeWalker(tx, tz)) return;
+        [0, 0.26, -0.26].forEach(function (t) { var n = footCrowd(W.pos.x, W.pos.z, W.eye.y, yaw + t, things); if (n < best.n) best = { n: n, x: W.pos.x, z: W.pos.z, yaw: yaw + t }; });
+      });
+      placeWalker(best.x, best.z); yaw = best.yaw;
     }
-    W.yaw = W.vy = yaw; W.pitch = W.vp = 0.02; W.vel.set(0, 0, 0); W.keys = {}; W.target = null;
+    W.yaw = W.vy = yaw; W.pitch = W.vp = 0.09; // the furniture and floor, less ceiling (the lens shifts, walls stay upright)
+    W.vel.set(0, 0, 0); W.keys = {}; W.target = null;
     if (sp.room) S.sel = sp.room;
-    var o = new THREE.Object3D(); o.rotation.set(-W.vp, -W.vy, 0, 'YXZ');
+    var o = new THREE.Object3D(); o.rotation.set(shiftOf(W.vp) - W.vp, -W.vy, 0, 'YXZ');
     var to = W.eye.clone(), mid = from.p.clone().lerp(to, 0.55); mid.y = Math.max(to.y + 2.5, (from.p.y + to.y) * 0.55);
     if (!calm) fly = { t: 0, dur: 2.6, from: from, to: { p: to, q: o.quaternion.clone() }, mid: mid };
     syncPresent();
   }
-  function tourOpen() { return !$('tour').hidden; }
+  function tourShown() { return !$('tour').hidden; } // not tourOpen: a second function of that name silently replaced the one that starts the tour
   function closeTour() { var x = $('tourClose'); if (x) x.click(); }
   function renderPresent() {
     if (!PRESENT) return;
@@ -12104,19 +12817,14 @@
     if (MESH) tab(T('pExt'), false, presentExterior, 'ext');
     D.levels.forEach(function (l, i) { if (l.rooms.length || (l.notes || []).length) tab(nm(l), false, function () { presentFloor(i); }, String(i)); });
     bar.appendChild(seg);
-    var act = document.createElement('div'); act.className = 'pact';
-    var info = document.createElement('button'); info.type = 'button'; info.className = 'pchip'; info.id = 'pInfo'; info.textContent = T('pInfo');
-    info.onclick = function () { var on = $('app').classList.toggle('side-open'); try { localStorage.setItem('nitaq.side', on ? '1' : '0'); } catch (e) { /* private mode */ } info.classList.toggle('on', on); resize(); };
-    var tools = document.createElement('button'); tools.type = 'button'; tools.className = 'pchip'; tools.id = 'pTools'; tools.textContent = T('pTools');
-    tools.onclick = function () { var on = $('app').classList.toggle('tools-open'); try { localStorage.setItem('nitaq.tools', on ? '1' : '0'); } catch (e) { /* private mode */ } tools.classList.toggle('on', on); resize(); };
-    var book = document.createElement('a'); book.className = 'pchip pbook'; book.textContent = T('pBook'); book.href = $('cta').href; book.target = '_blank'; book.rel = 'noopener';
-    var furnB = null; if (MESH) { // the dock (and its furniture button) is hidden while presenting: show / hide the furniture from the bar (user, 2026-12-20)
-      furnB = document.createElement('button'); furnB.type = 'button'; furnB.className = 'pchip'; furnB.id = 'pFurn'; furnB.textContent = T('furn');
-      furnB.onclick = function () { $('bFurn').onclick(); };
-      act.appendChild(furnB);
-    }
-    act.appendChild(info); act.appendChild(tools); act.appendChild(book); bar.appendChild(act);
-    info.classList.toggle('on', $('app').classList.contains('side-open')); tools.classList.toggle('on', $('app').classList.contains('tools-open'));
+    // the tool in use, with one tap to leave it (the tools themselves are in the menu)
+    var tl = document.createElement('button'); tl.type = 'button'; tl.className = 'pchip on'; tl.id = 'pTool'; tl.hidden = true;
+    tl.onclick = function () { setTool(tool); };
+    bar.appendChild(tl);
+    var book = $('hdBook'); book.hidden = false; book.textContent = T('pBook'); book.href = $('cta').href;
+    $('btnMenu').hidden = false; $('btnMenu').querySelector('span').textContent = T('menu');
+    $('btnMenu').onclick = function () { menuOpen($('pmenu').hidden); };
+    if (!$('pmenu').hidden) renderMenu();
 
     $('pWalk').onclick = function () { $('bWalk').onclick(); syncPresent(); };
     var strip = $('pstrip'); strip.innerHTML = ''; strip.setAttribute('aria-label', T('pRooms'));
@@ -12132,17 +12840,76 @@
     });
     pbarReady = true; syncPresent();
   }
+  /* One menu for everything that is not a floor, a room or the walk (user, 2026-12-23: "smarter, simpler,
+     shorter"). Each row presses the button that already does the job, so there is one place for the logic. */
+  function menuGroups() {
+    var inWalk = S.walk, phone = MOB.matches;
+    var show = [{ b: 'bFurn', sw: 1 }, { b: 'bGarden', sw: 1 }, { b: 'bPalms', sw: 1 }, { b: 'bWalls', sw: 1 }];
+    var tools = [{ b: 'bTour', t: T('tourG') }, { b: 'bMeasure' }, { b: 'bNote' }, { b: 'bPlan', off: 'bDoll' }, { b: 'bReset', t: T('resetV') }];
+    var save = [{ b: 'btnPhoto' }, { b: 'btnVideo' }, { b: 'btnCameraRoute' }];
+    var more = [
+      { t: T('pInfo'), on: $('app').classList.contains(phone ? 'sheet' : 'side-open'), fn: toggleInfo },
+      { t: T('walkSet'), hide: !inWalk, on: $('app').classList.contains('set-open'), fn: function () { $('fSet').onclick(); } },
+      { b: 'fFull', t: T('fullS') }, { b: 'btnLang', t: T('langName') }];
+    return (introOn ? [] : [[T('mShow'), show], [T('mTools'), tools]]).concat([[T('mSave'), save], [T('mMore'), introOn ? more.slice(2) : more]]);
+  }
+  function toggleInfo() {
+    if (MOB.matches) { $('fInfo').onclick(); return; }
+    var on = $('app').classList.toggle('side-open');
+    try { localStorage.setItem('nitaq.side', on ? '1' : '0'); } catch (e) { /* private mode */ }
+    resize();
+  }
+  function renderMenu() {
+    var box = $('pmenu'), held = [].indexOf.call(box.querySelectorAll('button'), document.activeElement); box.innerHTML = '';
+    box.setAttribute('aria-label', T('menu'));
+    menuGroups().forEach(function (g) {
+      var sec = document.createElement('div'), h = document.createElement('div'), list = document.createElement('div');
+      sec.className = 'pm-sec'; h.className = 'pm-k'; h.textContent = g[0]; list.className = 'pm-list';
+      g[1].forEach(function (it) {
+        var src = it.b ? $(it.b) : null; if (it.hide || (src && src.hidden)) return;
+        var b = document.createElement('button'), on = src ? src.classList.contains('on') : !!it.on;
+        b.type = 'button'; b.className = 'pm-i' + (it.sw ? ' sw-row' : '') + (on ? ' on' : '');
+        b.textContent = it.t || src.textContent; b.disabled = !!(src && src.disabled);
+        if (it.sw) { b.setAttribute('role', 'switch'); b.setAttribute('aria-checked', on); b.appendChild(document.createElement('i')); }
+        b.onclick = function () {
+          if (!it.sw) menuOpen(false);
+          if (it.fn) it.fn(); else (it.off && on ? $(it.off) : src).click();
+          if (it.sw) renderMenu(); // a switch keeps the menu open: the change is seen beside it
+        };
+        list.appendChild(b);
+      });
+      if (list.children.length) { sec.appendChild(h); sec.appendChild(list); box.appendChild(sec); }
+    });
+    if (held >= 0 && box.querySelectorAll('button')[held]) box.querySelectorAll('button')[held].focus();
+  }
+  function menuOpen(on, back) {
+    var box = $('pmenu'), btn = $('btnMenu'); if (box.hidden === !on) return;
+    box.hidden = !on; btn.setAttribute('aria-expanded', String(on)); btn.classList.toggle('on', on);
+    if (!on) { btn.blur(); if (back && !S.walk) btn.focus(); return; } // walking: the keys go back to the walk
+    W.keys = {}; renderMenu(); // the arrows are the menu's now
+    var r = btn.getBoundingClientRect(), w = box.offsetWidth, top = Math.round(document.querySelector('header').getBoundingClientRect().bottom + 8);
+    var x = document.documentElement.dir === 'rtl' ? r.left : r.right - w;
+    box.style.left = Math.round(Math.max(10, Math.min(innerWidth - w - 10, x))) + 'px';
+    box.style.top = top + 'px'; box.style.maxHeight = 'calc(100dvh - ' + (top + 10) + 'px)';
+  }
+  document.addEventListener('pointerdown', function (e) {
+    if (!$('pmenu').hidden && !e.target.closest('#pmenu,#btnMenu')) menuOpen(false);
+  }, true);
+  window.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !$('pmenu').hidden) { e.preventDefault(); e.stopImmediatePropagation(); menuOpen(false, true); }
+  }, true);
+  window.addEventListener('resize', function () { menuOpen(false); });
   function syncPresent() {
     if (!PRESENT) return;
     if ((S.walk || !S.full) && pAt === 'ext') { pAt = S.level; $('app').classList.remove('p-ext'); } // left the outside by another way
     var key = !S.walk && pAt === 'ext' ? 'ext' : String(S.level);
     [].forEach.call(document.querySelectorAll('#pbar .ptab'), function (b) { var on = b.dataset.k === key; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
     var w = $('pWalk'); if (w) { w.textContent = S.walk ? T('pWalkOff') : T('pWalk'); w.classList.toggle('on', S.walk); }
-    var pf = $('pFurn'); if (pf) { pf.classList.toggle('on', S.furn); pf.setAttribute('aria-pressed', S.furn); }
+    var tl = $('pTool'); if (tl) { tl.hidden = !tool; if (tool) { tl.textContent = T(tool) + '  ×'; tl.setAttribute('aria-label', T(tool) + ': ' + T('close')); } }
     D.levels[S.level].rooms.forEach(function (r) { if (r._pc) r._pc.classList.toggle('on', r === S.sel); });
   }
   if (PRESENT) {
-    try { if (localStorage.getItem('nitaq.side') === '1') $('app').classList.add('side-open'); if (localStorage.getItem('nitaq.tools') === '1') $('app').classList.add('tools-open'); } catch (e) { /* private mode */ }
+    try { if (localStorage.getItem('nitaq.side') === '1') $('app').classList.add('side-open'); } catch (e) { /* private mode */ }
   }
   presentReady = true;
   if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) { S.bob = false; S.auto = false; }
