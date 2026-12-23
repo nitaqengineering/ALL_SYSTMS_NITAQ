@@ -151,10 +151,40 @@ def bucket(grp, m):
     b = buckets.get(key)
     if b is None:
         b = buckets[key] = {'p': [], 'i': []}
+    if touched is not None and key not in touched:
+        touched[key] = (len(b['p']), len(b['i']))
     return b
 
 
+CLUSTER = None  # a grid in mm: the next instances of a type already found heavy are merged as they come in
+clusters = {}
+
+
+def add_mesh_merged(b, mesh):
+    p, ii = b['p'], b['i']
+    cells = clusters.setdefault(id(b), {})
+    c, verts, here = CLUSTER, mesh.Vertices, []
+    for k in range(verts.Count):
+        v = verts[k]
+        x, y, z = int(round(v.X * FT_MM)), int(round(v.Z * FT_MM)), int(round(-v.Y * FT_MM))
+        key = (x // c, y // c, z // c)
+        r = cells.get(key)
+        if r is None:
+            r = cells[key] = len(p) // 3
+            p.append(x); p.append(y); p.append(z)
+        here.append(r)
+    n = 0
+    for t in range(mesh.NumTriangles):
+        tr = mesh.get_Triangle(t)
+        a, b2, c2 = here[int(tr.get_Index(0))], here[int(tr.get_Index(1))], here[int(tr.get_Index(2))]
+        if a != b2 and b2 != c2 and a != c2:
+            ii.append(a); ii.append(b2); ii.append(c2); n += 1
+    return n
+
+
 def add_mesh(b, mesh):
+    if CLUSTER:
+        return add_mesh_merged(b, mesh)
     p, ii = b['p'], b['i']
     base = len(p) // 3
     verts = mesh.Vertices
@@ -170,6 +200,60 @@ def add_mesh(b, mesh):
         ii.append(base + int(tr.get_Index(1)))
         ii.append(base + int(tr.get_Index(2)))
     return n
+
+
+# Heavy pieces (villa 4067, 2026-12-23: armchairs of 290k triangles and beds of 158k from furniture
+# sites made 4.2 million, over the viewer's limit): a piece over PIECE_CAP is simplified where it was
+# added, by merging its points on a grid (1 cm, then coarser until it fits), so its shape stays.
+PIECE_CAP = 25000
+heavy_cells = {}
+
+
+touched = None  # while a furniture piece is walked: the buckets it adds to and where it started in each
+
+
+def bucket_marks():
+    global touched
+    touched = {}
+    return touched
+
+
+def simplify_piece(marks, n):
+    global touched
+    touched = None
+    if n <= PIECE_CAP:
+        return n
+    segs = [(buckets[k], p0, i0) for k, (p0, i0) in marks.items() if len(buckets[k]['i']) > i0]
+    # merged triangles fall about as the square of the grid: start near the size that fits
+    cell, total = min(300, max(10, int(12 * (float(n) / PIECE_CAP) ** 0.5))), n
+    while total > PIECE_CAP and cell < 400:
+        out, total, used = [], 0, cell
+        for b, p0, i0 in segs:
+            p, ii = b['p'], b['i']
+            base, remap, cells, np_, ni = p0 // 3, {}, {}, [], []
+            for t in range(i0, len(ii), 3):
+                tri = []
+                for v in ii[t:t + 3]:
+                    r = remap.get(v)
+                    if r is None:
+                        x, y, z = p[v * 3], p[v * 3 + 1], p[v * 3 + 2]
+                        key = (x // cell, y // cell, z // cell)
+                        r = cells.get(key)
+                        if r is None:
+                            r = cells[key] = base + len(np_) // 3
+                            np_.extend((x, y, z))
+                        remap[v] = r
+                    tri.append(r)
+                if tri[0] != tri[1] and tri[1] != tri[2] and tri[0] != tri[2]:
+                    ni.extend(tri)
+            out.append((b, p0, i0, np_, ni))
+            total += len(ni) // 3
+        cell = int(cell * 1.4)
+    for b, p0, i0, np_, ni in out:
+        del b['p'][p0:]; b['p'].extend(np_)
+        del b['i'][i0:]; b['i'].extend(ni)
+    stats['simplified'] = stats.get('simplified', 0) + 1
+    return total, used
 
 
 # Heavy garden plants (villa 107, 2026-12-22: 91 "RD_Plant 2" at ~180k triangles each made a 557 MB
@@ -472,7 +556,23 @@ for e in DB.FilteredElementCollector(doc, view.Id).WhereElementIsNotElementType(
         hs = hinges_of(e)
         route = door_route(e, len(doors), hs)
         doors.append({'id': eid(e.Id), 'hinges': hs})
-    n = walk(geo, grp, fb, route, surface_kind(e, c.Name))
+    sym = eid(e.Symbol.Id) if grp.startswith('furn') and isinstance(e, DB.FamilyInstance) and e.Symbol else None
+    if sym is not None and sym in heavy_cells:  # the same heavy type again: merged as it is read
+        CLUSTER, clusters = heavy_cells[sym], {}
+        n = walk(geo, grp, fb, route, surface_kind(e, c.Name))
+        CLUSTER = None
+        stats['simplified'] = stats.get('simplified', 0) + 1
+    else:
+        marks = bucket_marks() if grp.startswith('furn') else None
+        n = walk(geo, grp, fb, route, surface_kind(e, c.Name))
+        if marks is not None:
+            r = simplify_piece(marks, n)
+            if isinstance(r, tuple):
+                n = r[0]
+                if sym is not None:
+                    heavy_cells[sym] = r[1]
+            else:
+                n = r
     if n:
         if kind:
             visible_furniture.append(element_id)
