@@ -4,6 +4,7 @@
     "01-domain-and-schema.jsx",
     "02-slice-ar.jsx",
     "03-clients.jsx",
+    "05-office-meetings.jsx",
     "04-cloud-splash.jsx"
   ]
 }

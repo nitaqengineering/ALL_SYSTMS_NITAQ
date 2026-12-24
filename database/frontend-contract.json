@@ -235,6 +235,16 @@
           "migration": "database/crm/contractors.sql"
         },
         {
+          "name": "nitaq_crm_contractors_v2",
+          "params": ["p_item"],
+          "migration": "database/crm/20261224110000_contractor_classification.sql"
+        },
+        {
+          "name": "nitaq_crm_office_meetings_v1",
+          "params": ["p_from","p_to","p_item"],
+          "migration": "database/crm/20261224111000_office_meetings.sql"
+        },
+        {
           "name": "nitaq_crm_archive_partner_v1",
           "params": ["p_id","p_rev"],
           "migration": "database/crm/archive_partner.sql"

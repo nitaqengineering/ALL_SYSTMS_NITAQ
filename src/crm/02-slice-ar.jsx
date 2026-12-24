@@ -1478,13 +1478,13 @@ function FollowBrief({db,l,client}){
   <p className="hint">انسخ النص بعد المراجعة. لا يُحفظ ولا يُرسل تلقائيًا.</p>
  </section>
 }
-function Agenda({db,me,open,field,moveGrade}){
+function Agenda({db,me,open,field,moveGrade,sb}){
  const dragged=useRef(null);
  const movable=l=>!!moveGrade&&!!l&&gradeOf(l.grade).live&&!l.projectNo&&canEdit(me,l)&&l.workst!=='Done';
  const change=(l,g)=>{
   if(movable(l)&&g.live&&l.grade!==g.id&&confirm('نقل '+name(l)+' إلى '+g.l+'؟'))moveGrade(l,g.id);
  };
- const [mode,tab]=useState('calendar'),[date,day]=useState(todayISO()),[user,person]=useState(''),[q,search]=useState('');
+ const [mode,tab]=useState(sb?'meetings':'calendar'),[date,day]=useState(todayISO()),[user,person]=useState(''),[q,search]=useState('');
  const people=cIdx(db),name=l=>(people.get(l.clientId)?.name||'—')+' · '+l.sketchNo;
  const matched=db.leads.filter(l=>isMine(me,l)&&officeFind(name(l)+' '+(l.projectNo||'')).includes(officeFind(q)));
  const leads=matched.filter(l=>l.workst!=='Done');
@@ -1507,17 +1507,18 @@ function Agenda({db,me,open,field,moveGrade}){
  const waiting=selected.filter(l=>designState(l).since);
  const row=l=><button className="btn ghost" key={l.id} onClick={()=>open(l)}>{name(l)} · {dsp(l.required)||'—'} · {l.nextDate||l.deliverDate||'بدون موعد'}</button>;
  return <div className="wrap">
- <div className="dayTools"><input className="in" type="search" placeholder="بحث بالاسم أو رقم الاسكتش أو المشروع" value={q} onChange={e=>search(e.target.value)}/>
+ {mode!=='meetings'&&<div className="dayTools"><input className="in" type="search" placeholder="بحث بالاسم أو رقم الاسكتش أو المشروع" value={q} onChange={e=>search(e.target.value)}/>
  <select className="in" aria-label="تصفية الموظفين" value={user} onChange={e=>person(e.target.value)}><option value="">كل الموظفين</option>{activeStaff.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select>
   {['calendar','month','load'].includes(mode)&&<>
  <button className="btn ghost" onClick={()=>step(-1)}>السابق</button>
  <label>{mode==='month'?'تاريخ العرض':'بداية الأسبوع'} <input className="in" type="date" value={date} onChange={e=>day(e.target.value||todayISO())}/></label>
  <button className="btn ghost" onClick={()=>day(todayISO())}>اليوم</button>
- <button className="btn ghost" onClick={()=>step(1)}>التالي</button></>}</div>
- <div className="crmStats officeStats">
+ <button className="btn ghost" onClick={()=>step(1)}>التالي</button></>}</div>}
+ {mode!=='meetings'&&<div className="crmStats officeStats">
  {[[selected.filter(l=>l.grade==='vimp').length,'على التوقيع','pipeline'],[selected.filter(l=>l.projectNo).length,'مشاريع بأرقام','projects'],[events.filter(e=>e.date>=today&&e.date<=end).length,'من اليوم حتى '+end,'calendar'],[waiting.length,'بانتظار العميل','waiting'],[events.filter(e=>e.date<todayISO()).length,'مواعيد متأخرة','overdue']].map(([n,t,k])=><button key={k} onClick={()=>{if(k==='calendar')day(today);tab(k)}}><span>{t}</span><strong>{n}</strong></button>)}
- </div>
- <div className="dayTabs">{[['summary','نظرة عامة'],['calendar','الأسبوع'],['month','الشهر'],['projects','المشاريع'],['timeline','خط التسليم'],['cycle','دورة التصميم'],['waiting','انتظار العميل'],['overdue','المتأخرة'],['ask','اسأل السجل'],['load','عبء العمل'],['pipeline','الفرص'],['alerts','تنبيهات البيانات']].map(([id,t])=><button className={'btn '+(mode===id?'gold':'ghost')} key={id} aria-pressed={mode===id} onClick={()=>tab(id)}>{t}</button>)}</div>
+ </div>}
+ <div className="dayTabs">{[...(sb?[['meetings','اجتماعات المكتب']]:[]),['summary','نظرة عامة'],['calendar','الأسبوع'],['month','الشهر'],['projects','المشاريع'],['timeline','خط التسليم'],['cycle','دورة التصميم'],['waiting','انتظار العميل'],['overdue','المتأخرة'],['ask','اسأل السجل'],['load','عبء العمل'],['pipeline','الفرص'],['alerts','تنبيهات البيانات']].map(([id,t])=><button className={'btn '+(mode===id?'gold':'ghost')} key={id} aria-pressed={mode===id} onClick={()=>tab(id)}>{t}</button>)}</div>
+ {mode==='meetings'&&<OfficeMeetings db={db} me={me} sb={sb}/>}
  {['summary','projects','timeline','cycle','waiting','ask','overdue'].includes(mode)&&<OfficeInsights key={mode} {...{selected:mode==='waiting'?waiting:selected,historical,events,open,db,me,mode,field}}/>}
  <div className={'agendaGrid '+(mode==='month'?'monthGrid':mode==='pipeline'?'opportunityGrid':'')}>
  {mode==='month'&&Array.from({length:offset},(_,i)=><div className="monthSpace" aria-hidden="true" key={i}/>)}

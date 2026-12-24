@@ -90,6 +90,17 @@ function ReferralDetails({partner,group,mode,close}){
  </dialog>
 }
 const canWritePartners=me=>can(me,'clients')||can(me,'partnerEdit');
+const contractorTypeLabels={main:'مقاول رئيسي',sub:'مقاول باطن'};
+const directoryDigits=s=>String(s).replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)&15));
+const directorySearchKey=s=>directoryDigits(s).trim().toLowerCase().replace(/[أإآ]/g,'ا');
+function matchesDirectoryRow(row,query,type,contractors){
+ if(type&&type!==(contractors?row.contractor_type||'unclassified':row.kind))return false;
+ if(!query.trim())return true;
+ const fields=[row.name,row.company,row.email,row.area,row.notes,row.phone];
+ if(contractors)fields.push(contractorTypeLabels[row.contractor_type],row.specialty);
+ return directorySearchKey(fields.join(' ')).includes(directorySearchKey(query))||
+   (/^[+0-9 ()-]+$/.test(directoryDigits(query))&&row.phone.includes(normPhone(directoryDigits(query))||'!'));
+}
 function PartnerDirectory({sb,db,me,contractors=false}){
  const title=contractors?'سجل المقاولين':'سجل المطورين والبروكر';
  const addLabel=contractors?'إضافة مقاول':'إضافة جهة';
@@ -102,8 +113,6 @@ function PartnerDirectory({sb,db,me,contractors=false}){
  const [rows,setRows]=useState([]),[q,search]=useState(''),[filter,choose]=useState(''),[draft,edit]=useState(null);
  const [busy,wait]=useState(true),[error,fail]=useState(''),[notice,say]=useState('');
  const dialog=useRef(null),lock=useRef(false);
- const digits=s=>String(s).replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)&15));
- const key=s=>digits(s).trim().toLowerCase().replace(/[أإآ]/g,'ا');
  async function removePartner(x){
    if(contractors||lock.current||!x.editable||!can(me,'partnerDelete')||!canWritePartners(me))return;
    if(!confirm('حذف «'+x.name+'» من سجل المطورين والبروكر؟ سيتم حفظ نسخة للاسترجاع.'))return;
@@ -120,7 +129,7 @@ function PartnerDirectory({sb,db,me,contractors=false}){
    if(lock.current)return;
    lock.current=true; wait(true);fail('');say('');
    try{
-     const result=contractors?await sb.rpc('nitaq_crm_contractors_v1',{p_item:item}):await sb.rpc('nitaq_crm_partners_v1',{p_item:item});
+     const result=contractors?await sb.rpc('nitaq_crm_contractors_v2',{p_item:item}):await sb.rpc('nitaq_crm_partners_v1',{p_item:item});
      if(result.error)throw result.error;
      if(item){
        const saved=result.data;
@@ -128,35 +137,50 @@ function PartnerDirectory({sb,db,me,contractors=false}){
        edit(null);search('');choose('');say('تم حفظ '+saved.name+' في '+title);
      }else setRows(result.data);
    }catch(e){
-     fail(e.code==='23505'?'رقم الهاتف مسجل بالفعل. ابحث عنه في السجل.':e.code==='40001'?'عدّل مستخدم آخر هذه الجهة. انسخ تعديلاتك ثم أغلق النافذة وحدّث السجل قبل المحاولة.':e.code==='42501'?'لا توجد صلاحية لهذا الإجراء.':item?'لم يتأكد الحفظ. راجع الاتصال وحدّث السجل.':'تعذّر تحميل السجل. حاول التحديث.');
+     fail(e.code==='PGRST202'&&contractors?'سجل المقاولين يحتاج تحديث قاعدة البيانات.':e.code==='22023'&&contractors?'راجع تصنيف المقاول واختصاصه.':e.code==='23505'?'رقم الهاتف مسجل بالفعل. ابحث عنه في السجل.':e.code==='40001'?'عدّل مستخدم آخر هذه الجهة. انسخ تعديلاتك ثم أغلق النافذة وحدّث السجل قبل المحاولة.':e.code==='42501'?'لا توجد صلاحية لهذا الإجراء.':item?'لم يتأكد الحفظ. راجع الاتصال وحدّث السجل.':'تعذّر تحميل السجل. حاول التحديث.');
    }finally{lock.current=false;wait(false)}
  }
  useEffect(()=>{sync()},[]);
  useEffect(()=>{if(draft&&!dialog.current.open)dialog.current.showModal()},[!!draft]);
- const visible=rows.filter(x=>(!filter||filter===x.kind)&&(!q.trim()||key([x.name,x.company,x.email,x.area,x.notes,x.phone].join(' ')).includes(key(q))||(/^[+0-9 ()-]+$/.test(digits(q))&&x.phone.includes(normPhone(digits(q))||'!'))));
+ const visible=rows.filter(x=>matchesDirectoryRow(x,q,filter,contractors));
  const open=x=>{fail('');say('');edit(x)};
  const submit=e=>{
    e.preventDefault();
-   const phone=normPhone(digits(draft.phone));
-   if(!draft.name.trim()||!/^\+?\d{7,15}$/.test(phone)||/[^0-9+\s()-]/.test(digits(draft.phone)))return fail('اكتب الاسم ورقم هاتف صحيح.');
+   const phone=normPhone(directoryDigits(draft.phone));
+   if(!draft.name.trim()||!/^\+?\d{7,15}$/.test(phone)||/[^0-9+\s()-]/.test(directoryDigits(draft.phone)))return fail('اكتب الاسم ورقم هاتف صحيح.');
+   if(contractors){
+     if(!draft.id&&!contractorTypeLabels[draft.contractor_type])return fail('اختر نوع المقاول.');
+     const specialty=draft.contractor_type==='sub'?draft.specialty?.trim()||'':'';
+     if(draft.contractor_type==='sub'&&!specialty)return fail('اكتب اختصاص مقاول الباطن.');
+     return sync({...draft,phone,contractor_type:draft.contractor_type||null,specialty});
+   }
    sync({...draft,phone});
  };
  return <section className="partnerBook">
    <div className="partnerTools">
-    <input className="in" type="search" aria-label={'بحث في '+title} value={q} placeholder="بحث بالاسم أو الشركة أو الهاتف أو المنطقة" onChange={e=>search(e.target.value)}/>
+    <input className="in" type="search" aria-label={'بحث في '+title} value={q} placeholder={contractors?"بحث بالاسم أو الشركة أو الاختصاص":"بحث بالاسم أو الشركة أو الهاتف أو المنطقة"} onChange={e=>search(e.target.value)}/>
+    {contractors&&<select className="in" aria-label="تصنيف المقاول" value={filter} onChange={e=>choose(e.target.value)}><option value="">كل المقاولين</option><option value="main">مقاول رئيسي</option><option value="sub">مقاول باطن</option><option value="unclassified">غير مصنف</option></select>}
     {!contractors&&<select className="in" aria-label="نوع الجهة" value={filter} onChange={e=>choose(e.target.value)}><option value="">كل الجهات</option><option value="مطور">المطورون</option><option value="بروكر">البروكر</option></select>}
     <b>{visible.length} جهة</b>
     <button className="btn ghost" disabled={busy} onClick={()=>sync()}>تحديث السجل</button>
     {canWritePartners(me)&&<button className="btn gold" disabled={busy} onClick={()=>open({kind:contractors?'مقاول':filter||'مطور',name:'',company:'',phone:'',email:'',area:'',notes:''})}>+ {addLabel}</button>}
    </div>
    {notice&&<p role="status">{notice}</p>}{!draft&&error&&<p role="alert">{error}</p>}
-   <p className="hint">كل عميل مرتبط يُحسب مرة واحدة، وكل رقم مشروع مرة واحدة، بما في ذلك الأرشيف ضمن صلاحياتك.</p><div className="partnerGrid"><table><thead><tr>{['الاسم','النوع','العملاء','المشاريع','الشركة','الهاتف','البريد الإلكتروني','المنطقة','ملاحظات','الإجراء'].map(t=><th key={t}>{t}</th>)}</tr></thead>
-   <tbody>{visible.map(x=><tr key={x.id}><td><b>{x.name}</b></td><td><span className="svchip">{x.kind}</span></td>{countCell(x,'clients')}{countCell(x,'projects')}<td>{x.company||'—'}</td><td><a dir="ltr" href={'tel:'+x.phone}>{x.phone}</a></td><td dir="ltr">{x.email||'—'}</td><td>{x.area||'—'}</td><td>{x.notes||'—'}</td><td>{canWritePartners(me)&&x.editable?<><button className="btn ghost sm" onClick={()=>open({...x})}>تعديل</button>{!contractors&&can(me,'partnerDelete')&&<button type="button" disabled={busy} className="btn sm danger" aria-label={'حذف '+x.name} onClick={()=>removePartner(x)}>حذف</button>}</>:'عرض فقط'}</td></tr>)}</tbody></table>
+   <p className="hint">كل عميل مرتبط يُحسب مرة واحدة، وكل رقم مشروع مرة واحدة، بما في ذلك الأرشيف ضمن صلاحياتك.</p><div className="partnerGrid"><table><thead><tr>{['الاسم','النوع',...(contractors?['الاختصاص']:[]),'العملاء','المشاريع','الشركة','الهاتف','البريد الإلكتروني','المنطقة','ملاحظات','الإجراء'].map(t=><th key={t}>{t}</th>)}</tr></thead>
+   <tbody>{visible.map(x=><tr key={x.id}><td><b>{x.name}</b></td><td><span className="svchip">{contractors?contractorTypeLabels[x.contractor_type]||'غير مصنف':x.kind}</span></td>{contractors&&<td>{x.specialty||'—'}</td>}{countCell(x,'clients')}{countCell(x,'projects')}<td>{x.company||'—'}</td><td><a dir="ltr" href={'tel:'+x.phone}>{x.phone}</a></td><td dir="ltr">{x.email||'—'}</td><td>{x.area||'—'}</td><td>{x.notes||'—'}</td><td>{canWritePartners(me)&&x.editable?<><button className="btn ghost sm" onClick={()=>open({...x})}>تعديل</button>{!contractors&&can(me,'partnerDelete')&&<button type="button" disabled={busy} className="btn sm danger" aria-label={'حذف '+x.name} onClick={()=>removePartner(x)}>حذف</button>}</>:'عرض فقط'}</td></tr>)}</tbody></table>
    {!visible.length&&!error&&<p role="status">{busy?'جارٍ تحميل الجهات…':rows.length?'لا توجد نتائج مطابقة':canWritePartners(me)?(contractors?'سجّل أول مقاول من «إضافة مقاول».':'سجّل أول مطوّر أو بروكر من «إضافة جهة».'):'لا توجد جهات متاحة حالياً'}</p>}</div>
    {details&&<ReferralDetails {...details} group={totals.get(details.partner.id)} close={()=>showDetails(null)}/>}
    {draft&&<dialog ref={dialog} aria-label="بيانات الجهة" onCancel={e=>{e.preventDefault();if(!busy)open(null)}}>
     <form onSubmit={submit}><h3>{draft.id?(contractors?'تعديل المقاول':'تعديل الجهة'):addLabel}</h3>
     {!contractors&&<label>النوع<select className="in" value={draft.kind} onChange={e=>edit({...draft,kind:e.target.value})}><option>مطور</option><option>بروكر</option></select></label>}
+    {contractors&&<>
+     <label>نوع المقاول<select className="in" required={!draft.id} value={draft.contractor_type||''} onChange={e=>edit({...draft,contractor_type:e.target.value,specialty:''})}>
+      <option value="" disabled>{draft.id?'غير مصنف':'اختر نوع المقاول'}</option>
+      <option value="main">مقاول رئيسي (Main Contractor)</option>
+      <option value="sub">مقاول باطن (Subcontractor)</option>
+     </select></label>
+     {draft.contractor_type==='sub'&&<label>الاختصاص<input className="in" required maxLength={140} placeholder="مثال: تكييف أو كهرباء أو مكافحة حريق" value={draft.specialty||''} onChange={e=>edit({...draft,specialty:e.target.value})}/></label>}
+    </>}
     {[['name','الاسم'],['company','الشركة'],['phone','الهاتف','tel'],['email','البريد الإلكتروني','email'],['area','المنطقة']].map(([k,l,t])=><label key={k}>{l}{['phone','name'].includes(k)&&' *'}<input className="in" type={t||'text'} dir={t?'ltr':'auto'} required={['phone','name'].includes(k)} maxLength={t==='email'?254:140} value={draft[k]} onChange={e=>edit({...draft,[k]:e.target.value})}/></label>)}
     <label>ملاحظات<textarea className="in" maxLength={2000} value={draft.notes} onChange={e=>edit({...draft,notes:e.target.value})}/></label>
     {error&&<p role="alert">{error}</p>}
@@ -1529,7 +1553,7 @@ function App(){
         <span role="alert">{sv.message||('تعذر حفظ: '+sv.fail.map(k=>SLICE_AR[k]||k).join(' · '))}
           <button className="btn sm" onClick={()=>cloudFlush(true)}>إعادة تأكيد الحفظ</button><button className="btn sm" onClick={downloadDraft}>تنزيل تعديلاتك</button><button className="btn sm" onClick={refreshAfterConflict}>قراءة النسخة الحالية</button> · البيانات كلها لسه في الذاكرة لحد ما تقفل الصفحة</span>
       </div>}
-      {view==='agenda'&&<Agenda moveGrade={moveGrade} key={me.id} db={scoped} me={me} open={setDrawer} field={field}/>}
+      {view==='agenda'&&<Agenda sb={inCloud?cloud.sb:null} moveGrade={moveGrade} key={me.id} db={scoped} me={me} open={setDrawer} field={field}/>}
       {view==='field'&&<FieldDesk sb={inCloud?cloud.sb:null} key={me.id} db={scoped} me={me} initialId={fieldId} apply={applyField}/>}
       {view==='today'&&<Daily db={db} me={me} open={setDrawer} logCall={setCall} done={done} snooze={snooze} go={setView} onPrint={()=>setPDlg(true)} taskDone={taskDone}/>}
       {view==='records'&&<Records field={field} batch={batch} key={"live"+me.id} db={scoped} me={me} open={setDrawer} add={()=>setDrawer(blank())} logCall={setCall} patchLead={patchLead} patchClient={patchClient} cols={cols} setCols={setCols} onPrint={p=>setPRec(p)} toast={toast} recF={recF} setRecF={setRecF} done={done}/>}

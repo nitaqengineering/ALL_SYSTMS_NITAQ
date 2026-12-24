@@ -4758,14 +4758,15 @@ function Agenda({
   me,
   open,
   field,
-  moveGrade
+  moveGrade,
+  sb
 }) {
   const dragged = useRef(null);
   const movable = l => !!moveGrade && !!l && gradeOf(l.grade).live && !l.projectNo && canEdit(me, l) && l.workst !== 'Done';
   const change = (l, g) => {
     if (movable(l) && g.live && l.grade !== g.id && confirm('نقل ' + name(l) + ' إلى ' + g.l + '؟')) moveGrade(l, g.id);
   };
-  const [mode, tab] = useState('calendar'),
+  const [mode, tab] = useState(sb ? 'meetings' : 'calendar'),
     [date, day] = useState(todayISO()),
     [user, person] = useState(''),
     [q, search] = useState('');
@@ -4819,7 +4820,7 @@ function Agenda({
   }, name(l), " \xB7 ", dsp(l.required) || '—', " \xB7 ", l.nextDate || l.deliverDate || 'بدون موعد');
   return /*#__PURE__*/React.createElement("div", {
     className: "wrap"
-  }, /*#__PURE__*/React.createElement("div", {
+  }, mode !== 'meetings' && /*#__PURE__*/React.createElement("div", {
     className: "dayTools"
   }, /*#__PURE__*/React.createElement("input", {
     className: "in",
@@ -4851,7 +4852,7 @@ function Agenda({
   }, "\u0627\u0644\u064A\u0648\u0645"), /*#__PURE__*/React.createElement("button", {
     className: "btn ghost",
     onClick: () => step(1)
-  }, "\u0627\u0644\u062A\u0627\u0644\u064A"))), /*#__PURE__*/React.createElement("div", {
+  }, "\u0627\u0644\u062A\u0627\u0644\u064A"))), mode !== 'meetings' && /*#__PURE__*/React.createElement("div", {
     className: "crmStats officeStats"
   }, [[selected.filter(l => l.grade === 'vimp').length, 'على التوقيع', 'pipeline'], [selected.filter(l => l.projectNo).length, 'مشاريع بأرقام', 'projects'], [events.filter(e => e.date >= today && e.date <= end).length, 'من اليوم حتى ' + end, 'calendar'], [waiting.length, 'بانتظار العميل', 'waiting'], [events.filter(e => e.date < todayISO()).length, 'مواعيد متأخرة', 'overdue']].map(([n, t, k]) => /*#__PURE__*/React.createElement("button", {
     key: k,
@@ -4861,12 +4862,16 @@ function Agenda({
     }
   }, /*#__PURE__*/React.createElement("span", null, t), /*#__PURE__*/React.createElement("strong", null, n)))), /*#__PURE__*/React.createElement("div", {
     className: "dayTabs"
-  }, [['summary', 'نظرة عامة'], ['calendar', 'الأسبوع'], ['month', 'الشهر'], ['projects', 'المشاريع'], ['timeline', 'خط التسليم'], ['cycle', 'دورة التصميم'], ['waiting', 'انتظار العميل'], ['overdue', 'المتأخرة'], ['ask', 'اسأل السجل'], ['load', 'عبء العمل'], ['pipeline', 'الفرص'], ['alerts', 'تنبيهات البيانات']].map(([id, t]) => /*#__PURE__*/React.createElement("button", {
+  }, [...(sb ? [['meetings', 'اجتماعات المكتب']] : []), ['summary', 'نظرة عامة'], ['calendar', 'الأسبوع'], ['month', 'الشهر'], ['projects', 'المشاريع'], ['timeline', 'خط التسليم'], ['cycle', 'دورة التصميم'], ['waiting', 'انتظار العميل'], ['overdue', 'المتأخرة'], ['ask', 'اسأل السجل'], ['load', 'عبء العمل'], ['pipeline', 'الفرص'], ['alerts', 'تنبيهات البيانات']].map(([id, t]) => /*#__PURE__*/React.createElement("button", {
     className: 'btn ' + (mode === id ? 'gold' : 'ghost'),
     key: id,
     "aria-pressed": mode === id,
     onClick: () => tab(id)
-  }, t))), ['summary', 'projects', 'timeline', 'cycle', 'waiting', 'ask', 'overdue'].includes(mode) && /*#__PURE__*/React.createElement(OfficeInsights, {
+  }, t))), mode === 'meetings' && /*#__PURE__*/React.createElement(OfficeMeetings, {
+    db: db,
+    me: me,
+    sb: sb
+  }), ['summary', 'projects', 'timeline', 'cycle', 'waiting', 'ask', 'overdue'].includes(mode) && /*#__PURE__*/React.createElement(OfficeInsights, {
     key: mode,
     selected: mode === 'waiting' ? waiting : selected,
     historical,
@@ -5716,6 +5721,19 @@ function ReferralDetails({
   }, term ? 'لا توجد نتائج مطابقة' : 'لا توجد سجلات متاحة')), /*#__PURE__*/React.createElement("small", null, "\u0643\u0644 \u0627\u0633\u0643\u062A\u0634 \u0641\u064A \u0635\u0641 \u0645\u0633\u062A\u0642\u0644. \u0627\u0644\u0639\u062F\u062F \u0628\u0627\u0644\u0623\u0639\u0644\u0649 \u064A\u062D\u0633\u0628 ", projects ? 'أرقام المشاريع' : 'العملاء', " \u062F\u0648\u0646 \u062A\u0643\u0631\u0627\u0631."));
 }
 const canWritePartners = me => can(me, 'clients') || can(me, 'partnerEdit');
+const contractorTypeLabels = {
+  main: 'مقاول رئيسي',
+  sub: 'مقاول باطن'
+};
+const directoryDigits = s => String(s).replace(/[٠-٩۰-۹]/g, c => String(c.charCodeAt(0) & 15));
+const directorySearchKey = s => directoryDigits(s).trim().toLowerCase().replace(/[أإآ]/g, 'ا');
+function matchesDirectoryRow(row, query, type, contractors) {
+  if (type && type !== (contractors ? row.contractor_type || 'unclassified' : row.kind)) return false;
+  if (!query.trim()) return true;
+  const fields = [row.name, row.company, row.email, row.area, row.notes, row.phone];
+  if (contractors) fields.push(contractorTypeLabels[row.contractor_type], row.specialty);
+  return directorySearchKey(fields.join(' ')).includes(directorySearchKey(query)) || /^[+0-9 ()-]+$/.test(directoryDigits(query)) && row.phone.includes(normPhone(directoryDigits(query)) || '!');
+}
 function PartnerDirectory({
   sb,
   db,
@@ -5747,8 +5765,6 @@ function PartnerDirectory({
     [notice, say] = useState('');
   const dialog = useRef(null),
     lock = useRef(false);
-  const digits = s => String(s).replace(/[٠-٩۰-۹]/g, c => String(c.charCodeAt(0) & 15));
-  const key = s => digits(s).trim().toLowerCase().replace(/[أإآ]/g, 'ا');
   async function removePartner(x) {
     if (contractors || lock.current || !x.editable || !can(me, 'partnerDelete') || !canWritePartners(me)) return;
     if (!confirm('حذف «' + x.name + '» من سجل المطورين والبروكر؟ سيتم حفظ نسخة للاسترجاع.')) return;
@@ -5778,7 +5794,7 @@ function PartnerDirectory({
     fail('');
     say('');
     try {
-      const result = contractors ? await sb.rpc('nitaq_crm_contractors_v1', {
+      const result = contractors ? await sb.rpc('nitaq_crm_contractors_v2', {
         p_item: item
       }) : await sb.rpc('nitaq_crm_partners_v1', {
         p_item: item
@@ -5793,7 +5809,7 @@ function PartnerDirectory({
         say('تم حفظ ' + saved.name + ' في ' + title);
       } else setRows(result.data);
     } catch (e) {
-      fail(e.code === '23505' ? 'رقم الهاتف مسجل بالفعل. ابحث عنه في السجل.' : e.code === '40001' ? 'عدّل مستخدم آخر هذه الجهة. انسخ تعديلاتك ثم أغلق النافذة وحدّث السجل قبل المحاولة.' : e.code === '42501' ? 'لا توجد صلاحية لهذا الإجراء.' : item ? 'لم يتأكد الحفظ. راجع الاتصال وحدّث السجل.' : 'تعذّر تحميل السجل. حاول التحديث.');
+      fail(e.code === 'PGRST202' && contractors ? 'سجل المقاولين يحتاج تحديث قاعدة البيانات.' : e.code === '22023' && contractors ? 'راجع تصنيف المقاول واختصاصه.' : e.code === '23505' ? 'رقم الهاتف مسجل بالفعل. ابحث عنه في السجل.' : e.code === '40001' ? 'عدّل مستخدم آخر هذه الجهة. انسخ تعديلاتك ثم أغلق النافذة وحدّث السجل قبل المحاولة.' : e.code === '42501' ? 'لا توجد صلاحية لهذا الإجراء.' : item ? 'لم يتأكد الحفظ. راجع الاتصال وحدّث السجل.' : 'تعذّر تحميل السجل. حاول التحديث.');
     } finally {
       lock.current = false;
       wait(false);
@@ -5805,7 +5821,7 @@ function PartnerDirectory({
   useEffect(() => {
     if (draft && !dialog.current.open) dialog.current.showModal();
   }, [!!draft]);
-  const visible = rows.filter(x => (!filter || filter === x.kind) && (!q.trim() || key([x.name, x.company, x.email, x.area, x.notes, x.phone].join(' ')).includes(key(q)) || /^[+0-9 ()-]+$/.test(digits(q)) && x.phone.includes(normPhone(digits(q)) || '!')));
+  const visible = rows.filter(x => matchesDirectoryRow(x, q, filter, contractors));
   const open = x => {
     fail('');
     say('');
@@ -5813,8 +5829,19 @@ function PartnerDirectory({
   };
   const submit = e => {
     e.preventDefault();
-    const phone = normPhone(digits(draft.phone));
-    if (!draft.name.trim() || !/^\+?\d{7,15}$/.test(phone) || /[^0-9+\s()-]/.test(digits(draft.phone))) return fail('اكتب الاسم ورقم هاتف صحيح.');
+    const phone = normPhone(directoryDigits(draft.phone));
+    if (!draft.name.trim() || !/^\+?\d{7,15}$/.test(phone) || /[^0-9+\s()-]/.test(directoryDigits(draft.phone))) return fail('اكتب الاسم ورقم هاتف صحيح.');
+    if (contractors) {
+      if (!draft.id && !contractorTypeLabels[draft.contractor_type]) return fail('اختر نوع المقاول.');
+      const specialty = draft.contractor_type === 'sub' ? draft.specialty?.trim() || '' : '';
+      if (draft.contractor_type === 'sub' && !specialty) return fail('اكتب اختصاص مقاول الباطن.');
+      return sync({
+        ...draft,
+        phone,
+        contractor_type: draft.contractor_type || null,
+        specialty
+      });
+    }
     sync({
       ...draft,
       phone
@@ -5829,9 +5856,22 @@ function PartnerDirectory({
     type: "search",
     "aria-label": 'بحث في ' + title,
     value: q,
-    placeholder: "\u0628\u062D\u062B \u0628\u0627\u0644\u0627\u0633\u0645 \u0623\u0648 \u0627\u0644\u0634\u0631\u0643\u0629 \u0623\u0648 \u0627\u0644\u0647\u0627\u062A\u0641 \u0623\u0648 \u0627\u0644\u0645\u0646\u0637\u0642\u0629",
+    placeholder: contractors ? "بحث بالاسم أو الشركة أو الاختصاص" : "بحث بالاسم أو الشركة أو الهاتف أو المنطقة",
     onChange: e => search(e.target.value)
-  }), !contractors && /*#__PURE__*/React.createElement("select", {
+  }), contractors && /*#__PURE__*/React.createElement("select", {
+    className: "in",
+    "aria-label": "\u062A\u0635\u0646\u064A\u0641 \u0627\u0644\u0645\u0642\u0627\u0648\u0644",
+    value: filter,
+    onChange: e => choose(e.target.value)
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "\u0643\u0644 \u0627\u0644\u0645\u0642\u0627\u0648\u0644\u064A\u0646"), /*#__PURE__*/React.createElement("option", {
+    value: "main"
+  }, "\u0645\u0642\u0627\u0648\u0644 \u0631\u0626\u064A\u0633\u064A"), /*#__PURE__*/React.createElement("option", {
+    value: "sub"
+  }, "\u0645\u0642\u0627\u0648\u0644 \u0628\u0627\u0637\u0646"), /*#__PURE__*/React.createElement("option", {
+    value: "unclassified"
+  }, "\u063A\u064A\u0631 \u0645\u0635\u0646\u0641")), !contractors && /*#__PURE__*/React.createElement("select", {
     className: "in",
     "aria-label": "\u0646\u0648\u0639 \u0627\u0644\u062C\u0647\u0629",
     value: filter,
@@ -5866,13 +5906,13 @@ function PartnerDirectory({
     className: "hint"
   }, "\u0643\u0644 \u0639\u0645\u064A\u0644 \u0645\u0631\u062A\u0628\u0637 \u064A\u064F\u062D\u0633\u0628 \u0645\u0631\u0629 \u0648\u0627\u062D\u062F\u0629\u060C \u0648\u0643\u0644 \u0631\u0642\u0645 \u0645\u0634\u0631\u0648\u0639 \u0645\u0631\u0629 \u0648\u0627\u062D\u062F\u0629\u060C \u0628\u0645\u0627 \u0641\u064A \u0630\u0644\u0643 \u0627\u0644\u0623\u0631\u0634\u064A\u0641 \u0636\u0645\u0646 \u0635\u0644\u0627\u062D\u064A\u0627\u062A\u0643."), /*#__PURE__*/React.createElement("div", {
     className: "partnerGrid"
-  }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, ['الاسم', 'النوع', 'العملاء', 'المشاريع', 'الشركة', 'الهاتف', 'البريد الإلكتروني', 'المنطقة', 'ملاحظات', 'الإجراء'].map(t => /*#__PURE__*/React.createElement("th", {
+  }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, ['الاسم', 'النوع', ...(contractors ? ['الاختصاص'] : []), 'العملاء', 'المشاريع', 'الشركة', 'الهاتف', 'البريد الإلكتروني', 'المنطقة', 'ملاحظات', 'الإجراء'].map(t => /*#__PURE__*/React.createElement("th", {
     key: t
   }, t)))), /*#__PURE__*/React.createElement("tbody", null, visible.map(x => /*#__PURE__*/React.createElement("tr", {
     key: x.id
   }, /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("b", null, x.name)), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("span", {
     className: "svchip"
-  }, x.kind)), countCell(x, 'clients'), countCell(x, 'projects'), /*#__PURE__*/React.createElement("td", null, x.company || '—'), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("a", {
+  }, contractors ? contractorTypeLabels[x.contractor_type] || 'غير مصنف' : x.kind)), contractors && /*#__PURE__*/React.createElement("td", null, x.specialty || '—'), countCell(x, 'clients'), countCell(x, 'projects'), /*#__PURE__*/React.createElement("td", null, x.company || '—'), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("a", {
     dir: "ltr",
     href: 'tel:' + x.phone
   }, x.phone)), /*#__PURE__*/React.createElement("td", {
@@ -5909,7 +5949,33 @@ function PartnerDirectory({
       ...draft,
       kind: e.target.value
     })
-  }, /*#__PURE__*/React.createElement("option", null, "\u0645\u0637\u0648\u0631"), /*#__PURE__*/React.createElement("option", null, "\u0628\u0631\u0648\u0643\u0631"))), [['name', 'الاسم'], ['company', 'الشركة'], ['phone', 'الهاتف', 'tel'], ['email', 'البريد الإلكتروني', 'email'], ['area', 'المنطقة']].map(([k, l, t]) => /*#__PURE__*/React.createElement("label", {
+  }, /*#__PURE__*/React.createElement("option", null, "\u0645\u0637\u0648\u0631"), /*#__PURE__*/React.createElement("option", null, "\u0628\u0631\u0648\u0643\u0631"))), contractors && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("label", null, "\u0646\u0648\u0639 \u0627\u0644\u0645\u0642\u0627\u0648\u0644", /*#__PURE__*/React.createElement("select", {
+    className: "in",
+    required: !draft.id,
+    value: draft.contractor_type || '',
+    onChange: e => edit({
+      ...draft,
+      contractor_type: e.target.value,
+      specialty: ''
+    })
+  }, /*#__PURE__*/React.createElement("option", {
+    value: "",
+    disabled: true
+  }, draft.id ? 'غير مصنف' : 'اختر نوع المقاول'), /*#__PURE__*/React.createElement("option", {
+    value: "main"
+  }, "\u0645\u0642\u0627\u0648\u0644 \u0631\u0626\u064A\u0633\u064A (Main Contractor)"), /*#__PURE__*/React.createElement("option", {
+    value: "sub"
+  }, "\u0645\u0642\u0627\u0648\u0644 \u0628\u0627\u0637\u0646 (Subcontractor)"))), draft.contractor_type === 'sub' && /*#__PURE__*/React.createElement("label", null, "\u0627\u0644\u0627\u062E\u062A\u0635\u0627\u0635", /*#__PURE__*/React.createElement("input", {
+    className: "in",
+    required: true,
+    maxLength: 140,
+    placeholder: "\u0645\u062B\u0627\u0644: \u062A\u0643\u064A\u064A\u0641 \u0623\u0648 \u0643\u0647\u0631\u0628\u0627\u0621 \u0623\u0648 \u0645\u0643\u0627\u0641\u062D\u0629 \u062D\u0631\u064A\u0642",
+    value: draft.specialty || '',
+    onChange: e => edit({
+      ...draft,
+      specialty: e.target.value
+    })
+  }))), [['name', 'الاسم'], ['company', 'الشركة'], ['phone', 'الهاتف', 'tel'], ['email', 'البريد الإلكتروني', 'email'], ['area', 'المنطقة']].map(([k, l, t]) => /*#__PURE__*/React.createElement("label", {
     key: k
   }, l, ['phone', 'name'].includes(k) && ' *', /*#__PURE__*/React.createElement("input", {
     className: "in",
@@ -9021,6 +9087,7 @@ function App() {
     className: "btn sm",
     onClick: refreshAfterConflict
   }, "\u0642\u0631\u0627\u0621\u0629 \u0627\u0644\u0646\u0633\u062E\u0629 \u0627\u0644\u062D\u0627\u0644\u064A\u0629"), " \xB7 \u0627\u0644\u0628\u064A\u0627\u0646\u0627\u062A \u0643\u0644\u0647\u0627 \u0644\u0633\u0647 \u0641\u064A \u0627\u0644\u0630\u0627\u0643\u0631\u0629 \u0644\u062D\u062F \u0645\u0627 \u062A\u0642\u0641\u0644 \u0627\u0644\u0635\u0641\u062D\u0629")), view === 'agenda' && /*#__PURE__*/React.createElement(Agenda, {
+    sb: inCloud ? cloud.sb : null,
     moveGrade: moveGrade,
     key: me.id,
     db: scoped,
@@ -9452,6 +9519,266 @@ function DeletedRecords({
     className: "btn ghost",
     onClick: () => load(list.at(-1).id)
   }, "\u0627\u0644\u0623\u0642\u062F\u0645"));
+}
+const meetingStatuses = {
+  pending: 'مبدئي',
+  confirmed: 'مؤكد',
+  completed: 'تم الاجتماع',
+  cancelled: 'ملغي'
+};
+const meetingRooms = {
+  office: 'غرفة الاجتماعات',
+  remote: 'اتصال / أونلاين'
+};
+function OfficeMeetings({
+  db,
+  me,
+  sb
+}) {
+  const [day, setDay] = useState(todayISO),
+    [week, setWeek] = useState(false),
+    [rows, setRows] = useState([]);
+  const [draft, setDraft] = useState(null),
+    [busy, setBusy] = useState(false),
+    [loading, setLoading] = useState(true);
+  const [feedback, setFeedback] = useState(''),
+    [error, setError] = useState('');
+  const [refresh, setRefresh] = useState(0);
+  const dialog = useRef(null),
+    lock = useRef(false);
+  const endDay = week ? addDays(day, 6) : day;
+  const clients = cIdx(db);
+  const leads = new Map(db.leads.map(l => [l.id, l]));
+  const name = l => [clients.get(l?.clientId)?.name, l?.projectNo ? 'مشروع ' + l.projectNo : l?.sketchNo ? 'اسكتش ' + l.sketchNo : ''].filter(Boolean).join(' · ');
+  useEffect(() => {
+    let keep = true;
+    setLoading(true);
+    setRows([]);
+    setError('');
+    if (!sb) {
+      setLoading(false);
+      return;
+    }
+    sb.rpc('nitaq_crm_office_meetings_v1', {
+      p_from: day,
+      p_to: endDay,
+      p_item: null
+    }).then(result => {
+      if (!keep) return;
+      if (result.error) {
+        setError('تعذّر تحميل اجتماعات المكتب. اضغط تحديث للمحاولة مرة أخرى.');
+        return;
+      }
+      setRows(result.data || []);
+    }).catch(() => {
+      if (keep) setError('تعذّر الاتصال بجدول الاجتماعات.');
+    }).finally(() => {
+      if (keep) setLoading(false);
+    });
+    return () => {
+      keep = false;
+    };
+  }, [sb, day, endDay, refresh]);
+  useEffect(() => {
+    if (draft && dialog.current && !dialog.current.open) dialog.current.showModal();
+  }, [!!draft]);
+  const change = (k, v) => setDraft(d => ({
+    ...d,
+    [k]: v
+  }));
+  const show = d => {
+    setError('');
+    setFeedback('');
+    setDraft(d);
+  };
+  const create = () => show({
+    id: crypto.randomUUID(),
+    day,
+    host_id: me.id,
+    lead_id: '',
+    start_at: '09:00',
+    end_at: '09:45',
+    room: 'office',
+    status: 'confirmed',
+    purpose: '',
+    minutes: '',
+    next_step: ''
+  });
+  async function save(e) {
+    e.preventDefault();
+    if (lock.current) return;
+    if (!draft.purpose.trim() || draft.end_at <= draft.start_at) return setError('اكتب سبب الاجتماع واختر وقت نهاية بعد البداية.');
+    if (draft.status === 'completed' && !draft.minutes.trim()) return setError('اكتب محضر الاجتماع قبل تسجيله كمكتمل.');
+    lock.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      const r = await sb.rpc('nitaq_crm_office_meetings_v1', {
+        p_from: null,
+        p_to: null,
+        p_item: draft
+      });
+      if (r.error) throw r.error;
+      setDraft(null);
+      setFeedback('تم حفظ الاجتماع.');
+      setRefresh(x => x + 1);
+    } catch (err) {
+      setError(err.code === '23P01' ? 'المسؤول أو غرفة الاجتماعات عندهم حجز متداخل. جرّب موعد أو مكان تاني.' : err.code === '40001' ? 'الاجتماع اتعدّل من مستخدم تاني. حدّث الجدول قبل الحفظ.' : err.code === '42501' ? 'حسابك لا يملك صلاحية إجراء التعديل.' : 'لم يتأكد الحفظ. راجع المدخلات والاتصال.');
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+  if (!sb) return /*#__PURE__*/React.createElement("p", {
+    role: "status"
+  }, "\u0633\u062C\u0651\u0644 \u0627\u0644\u062F\u062E\u0648\u0644 \u0644\u0639\u0631\u0636 \u062C\u062F\u0648\u0644 \u0627\u0644\u0627\u062C\u062A\u0645\u0627\u0639\u0627\u062A \u0627\u0644\u0645\u0634\u062A\u0631\u0643.");
+  return /*#__PURE__*/React.createElement("section", {
+    className: "card fieldItem partnerBook meetingDesk"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "dayTools"
+  }, /*#__PURE__*/React.createElement("h3", null, "\u0627\u062C\u062A\u0645\u0627\u0639\u0627\u062A \u0627\u0644\u0645\u0643\u062A\u0628"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn gold",
+    onClick: create
+  }, "\uFF0B \u062D\u062C\u0632 \u0627\u062C\u062A\u0645\u0627\u0639"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn ghost",
+    "aria-pressed": !week,
+    onClick: () => setWeek(false)
+  }, "\u0627\u0644\u064A\u0648\u0645"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn ghost",
+    "aria-pressed": week,
+    onClick: () => setWeek(true)
+  }, "\u0627\u0644\u0623\u0633\u0628\u0648\u0639"), /*#__PURE__*/React.createElement("label", null, week ? 'بداية الأسبوع المعروض' : 'التاريخ', " ", /*#__PURE__*/React.createElement("input", {
+    type: "date",
+    className: "in",
+    value: day,
+    onChange: e => setDay(e.target.value || todayISO())
+  })), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn ghost",
+    onClick: () => setDay(todayISO())
+  }, "\u0627\u0631\u062C\u0639 \u0644\u062A\u0627\u0631\u064A\u062E \u0627\u0644\u064A\u0648\u0645"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn ghost",
+    disabled: loading,
+    onClick: () => setRefresh(x => x + 1)
+  }, "\u062A\u062D\u062F\u064A\u062B")), /*#__PURE__*/React.createElement("p", {
+    className: "hint"
+  }, "\u0627\u0644\u0645\u0648\u0627\u0639\u064A\u062F \u0628\u062A\u0648\u0642\u064A\u062A \u0627\u0644\u0625\u0645\u0627\u0631\u0627\u062A. \u0627\u0644\u062C\u062F\u0648\u0644 \u064A\u0628\u062F\u0623 \u0628\u0627\u062C\u062A\u0645\u0627\u0639\u0627\u062A \u0627\u0644\u064A\u0648\u0645."), feedback && /*#__PURE__*/React.createElement("p", {
+    role: "status"
+  }, feedback), !draft && error && /*#__PURE__*/React.createElement("p", {
+    role: "alert"
+  }, error), !error && /*#__PURE__*/React.createElement("p", {
+    role: "status"
+  }, loading ? 'جارٍ تحميل المواعيد…' : rows.length ? rows.length + ' اجتماع' : 'لا توجد اجتماعات مسجّلة في الفترة دي.'), /*#__PURE__*/React.createElement("div", {
+    className: "partnerGrid"
+  }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, ['التاريخ والوقت', 'المالك / السجل', 'المسؤول والمكان', 'موضوع الاجتماع', 'الحالة', 'المحضر'].map(x => /*#__PURE__*/React.createElement("th", {
+    key: x,
+    scope: "col"
+  }, x)))), /*#__PURE__*/React.createElement("tbody", null, rows.map(r => /*#__PURE__*/React.createElement("tr", {
+    key: r.id
+  }, /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("bdi", null, r.day, " \xB7 ", r.start_at.slice(0, 5), " \u2013 ", r.end_at.slice(0, 5))), /*#__PURE__*/React.createElement("td", null, name(leads.get(r.lead_id)) || 'موعد محجوز'), /*#__PURE__*/React.createElement("td", null, uName(db, r.host_id) || 'موظف', " \xB7 ", meetingRooms[r.room]), /*#__PURE__*/React.createElement("td", null, r.purpose || '—'), /*#__PURE__*/React.createElement("td", null, meetingStatuses[r.status]), /*#__PURE__*/React.createElement("td", null, r.minutes && /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "\u0639\u0631\u0636 \u0627\u0644\u0645\u062D\u0636\u0631"), /*#__PURE__*/React.createElement("p", null, r.minutes), r.next_step && /*#__PURE__*/React.createElement("p", null, "\u0627\u0644\u062E\u0637\u0648\u0629 \u0627\u0644\u062A\u0627\u0644\u064A\u0629 \xB7 ", r.next_step)), r.editable && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn ghost sm",
+    onClick: () => show({
+      ...r,
+      start_at: r.start_at.slice(0, 5),
+      end_at: r.end_at.slice(0, 5)
+    })
+  }, r.status === 'completed' ? 'تعديل المحضر' : 'تعديل / تسجيل المحضر'))))))), draft && /*#__PURE__*/React.createElement("dialog", {
+    ref: dialog,
+    "aria-labelledby": "meetingTitle",
+    onCancel: e => {
+      e.preventDefault();
+      if (!busy) show(null);
+    }
+  }, /*#__PURE__*/React.createElement("form", {
+    onSubmit: save
+  }, /*#__PURE__*/React.createElement("h3", {
+    id: "meetingTitle"
+  }, draft.rev ? 'تعديل الاجتماع' : 'حجز اجتماع'), !draft.rev ? /*#__PURE__*/React.createElement("label", null, "\u0627\u0644\u0645\u0627\u0644\u0643 / \u0627\u0644\u0627\u0633\u0643\u062A\u0634 \u0623\u0648 \u0627\u0644\u0645\u0634\u0631\u0648\u0639", /*#__PURE__*/React.createElement("select", {
+    className: "in",
+    required: true,
+    value: draft.lead_id,
+    onChange: e => change('lead_id', e.target.value)
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "\u0627\u062E\u062A\u0631 \u0627\u0644\u0633\u062C\u0644"), db.leads.filter(l => isMine(me, l)).map(l => /*#__PURE__*/React.createElement("option", {
+    key: l.id,
+    value: l.id
+  }, name(l))))) : /*#__PURE__*/React.createElement("p", null, name(leads.get(draft.lead_id)) || 'المالك مرتبط بالسجل'), /*#__PURE__*/React.createElement("label", null, "\u0627\u0644\u0645\u0633\u0624\u0648\u0644", /*#__PURE__*/React.createElement("select", {
+    className: "in",
+    required: true,
+    value: draft.host_id,
+    onChange: e => change('host_id', e.target.value)
+  }, !uOpts(db).some(u => u.id === draft.host_id) && /*#__PURE__*/React.createElement("option", {
+    value: draft.host_id
+  }, uName(db, draft.host_id) || 'المسؤول الحالي'), uOpts(db).map(u => /*#__PURE__*/React.createElement("option", {
+    key: u.id,
+    value: u.id
+  }, u.l)))), /*#__PURE__*/React.createElement("label", null, "\u0627\u0644\u064A\u0648\u0645", /*#__PURE__*/React.createElement("input", {
+    type: "date",
+    required: true,
+    className: "in",
+    value: draft.day,
+    onChange: e => change('day', e.target.value)
+  })), /*#__PURE__*/React.createElement("label", null, "\u0645\u0646", /*#__PURE__*/React.createElement("input", {
+    type: "time",
+    required: true,
+    className: "in",
+    value: draft.start_at,
+    onChange: e => change('start_at', e.target.value)
+  })), /*#__PURE__*/React.createElement("label", null, "\u0625\u0644\u0649", /*#__PURE__*/React.createElement("input", {
+    type: "time",
+    required: true,
+    className: "in",
+    value: draft.end_at,
+    onChange: e => change('end_at', e.target.value)
+  })), /*#__PURE__*/React.createElement("label", null, "\u0627\u0644\u0645\u0643\u0627\u0646", /*#__PURE__*/React.createElement("select", {
+    className: "in",
+    value: draft.room,
+    onChange: e => change('room', e.target.value)
+  }, Object.entries(meetingRooms).map(([k, v]) => /*#__PURE__*/React.createElement("option", {
+    key: k,
+    value: k
+  }, v)))), /*#__PURE__*/React.createElement("label", null, "\u0627\u0644\u062D\u0627\u0644\u0629", /*#__PURE__*/React.createElement("select", {
+    className: "in",
+    value: draft.status,
+    onChange: e => change('status', e.target.value)
+  }, Object.entries(meetingStatuses).map(([k, v]) => /*#__PURE__*/React.createElement("option", {
+    key: k,
+    value: k
+  }, v)))), /*#__PURE__*/React.createElement("label", null, "\u0633\u0628\u0628 \u0627\u0644\u0627\u062C\u062A\u0645\u0627\u0639", /*#__PURE__*/React.createElement("input", {
+    required: true,
+    maxLength: 240,
+    className: "in",
+    value: draft.purpose,
+    onChange: e => change('purpose', e.target.value)
+  })), draft.rev && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("label", null, "\u0645\u062D\u0636\u0631 \u0627\u0644\u0627\u062C\u062A\u0645\u0627\u0639", /*#__PURE__*/React.createElement("textarea", {
+    required: draft.status === 'completed',
+    maxLength: 3000,
+    className: "in",
+    value: draft.minutes,
+    onChange: e => change('minutes', e.target.value)
+  })), /*#__PURE__*/React.createElement("label", null, "\u0627\u0644\u062E\u0637\u0648\u0629 \u0627\u0644\u062A\u0627\u0644\u064A\u0629", /*#__PURE__*/React.createElement("textarea", {
+    maxLength: 500,
+    className: "in",
+    value: draft.next_step,
+    onChange: e => change('next_step', e.target.value)
+  }))), error && /*#__PURE__*/React.createElement("p", {
+    role: "alert"
+  }, error), /*#__PURE__*/React.createElement("footer", null, /*#__PURE__*/React.createElement("button", {
+    type: "submit",
+    className: "btn gold",
+    disabled: busy
+  }, busy ? 'جارٍ الحفظ…' : 'حفظ الاجتماع'), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn ghost",
+    disabled: busy,
+    onClick: () => show(null)
+  }, "\u0625\u0644\u063A\u0627\u0621")))));
 }
 function CloudSplash({
   text,
