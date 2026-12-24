@@ -148,3 +148,42 @@ Looked at on villa 4067 by day and night, desktop pane, and with the phone model
   Villas without the bake and the night are unchanged. The bake takes about 5 minutes for a plot of 37 x 50 m at export.
 - Sofas made longer or turned into an L: the arm is cut on a straight line with a closed end (`clipAtX`), sections meet edge
   to edge, and the return is placed by the body's depth, not the hanging throw's.
+
+## 2026-12-24, evening: burnt and pale (the owner on the realism pass)
+
+Measured on 4067, living room (luminance of 255; 5th percentile / median / share above 235): before the pass 126 / 187 / 1.7%,
+after it 146 / 203 / 3.1%. The eye was opened from 0.70 to 0.86 while the curve stayed weak and the saturation dropped.
+
+- Rooms by day use their own curve (`roomCurve`, `?gP`, `?gD`): steeper just under the walls' light, white ends at 0.97. Outdoors 60% of it.
+- Exposure 0.82, window sun 2.8, paint and ceiling self-light 0.17 / 0.28, fixed fill 0.35, room picture 1.0, day bloom 0.08.
+- The baked bounce of the hidden-LED villas also lit the outdoors, on top of sun and sky: it burnt the paving and facade. Now indoors only.
+- After GPT's review: a third to half less yellow in the LED look, darker ceiling lift; contact shade 0.8 drew a smear behind the sofas and stays 0.65. The deck is a little weathered.
+- To tune live with `&debug`: `__walk.look({ex, sun, piv, deep, ...})`.
+
+## 2026-12-24, night: a television that is off (the owner: some reflection and shine)
+
+Dark glass took only 15% of the room's light picture, so every screen read as a black hole. `tvScreens` finds each one (Revit's, the built one),
+covers its uneven edges with one straight pane in a thin frame, and `tvLive` draws the room into the nearest one within 6.5 m.
+
+- One redraw costs about 9 ms on the development PC (4067), so walking redraws it about 15 times a second, beside a mirror 8, standing still once a second.
+- Phones, and computers where the contact shade was switched off for speed, show a plain soft sheen instead. `?tv=0` turns it all off.
+- A screen must be a filled upright panel, 0.6-3 m wide, wider than tall, at most 16 cm thick; anything else keeps its plain material.
+
+## 2026-12-24, late: the proposed ceiling (the owner: always a shadow gap along the walls)
+
+The idea is unchanged (one flat plane, slim black tracks, a hidden warm LED); the gap itself was a flat strip along the rooms' outlines,
+missing in the living room (ceiling above the 6.2 m search), on some majlis walls, and in pieces in the kitchen.
+
+- `shadowGapRuns` walks every upright wall face on every storey under its ceiling, dropped ceilings too: 391 runs, 637 m on 4067. 1.3-2.4 s in
+  slices of 10 ms after the model is built, so opening does not wait. None on terraces, none with the original Revit ceiling.
+- `gapMaterial` draws depth (4 cm wide, 7 cm deep) on one strip. three.js r128 sends a basic material no `cameraPosition`: the eye comes from `viewMatrix`.
+- The LED starts in the main rooms and goes on along touching walls to the next outside corner (a room grown from its label can stop short of its walls).
+- The sun crept in under ceilings (the slab's shadow is taken from its underside, a texel is 2.5 cm): an unseen strip 5 cm above each wall's top closes it.
+- `layoutSpots`: downlights centred per room, in the middle of every second 60 cm tile of a dropped ceiling.
+- `&debug`: `__walk.gaps` = the runs, ray count and ms.
+
+## Straight lines (two-point perspective), 2026-12-24
+
+The switch "خطوط مستقيمة (Two-Point)" (on by default, remembered in `nitaq.two`) keeps the camera level and
+slides the lens instead of tilting it, up to `LENS_MAX`, so a facade seen from close by stands straight. Outside
+(orbit) it applies near the horizon and fades out as the view rises. Off: the earlier mild shift.

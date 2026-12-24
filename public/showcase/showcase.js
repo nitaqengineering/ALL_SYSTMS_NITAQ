@@ -178,7 +178,7 @@
   }
 
   var STR = {
-    ar: { k: 'عرض تفاعلي', sample: 'نموذج تجريبي', night: 'مغرب', day: 'نهار', enter: 'ادخل المبنى', explore: 'استكشف المجسم', lang: 'EN', pExt: 'الخارج', pTools: 'الأدوات', pInfo: 'التفاصيل', pBook: 'احجز معاينة', pWalk: 'تجوّل حر', pWalkOff: 'خروج من التجوّل', pRooms: 'الفراغات', menu: 'القائمة', mShow: 'إظهار', mTools: 'أدوات', mSave: 'صور وفيديو', mMore: 'عام', walkSet: 'إعدادات المشي', fullS: 'ملء الشاشة', langName: 'English', tourG: 'جولة إرشادية', resetV: 'إعادة العرض',
+    ar: { k: 'عرض تفاعلي', sample: 'نموذج تجريبي', night: 'مغرب', day: 'نهار', enter: 'ادخل المبنى', explore: 'استكشف المجسم', lang: 'EN', pExt: 'الخارج', pTools: 'الأدوات', pInfo: 'التفاصيل', pBook: 'احجز معاينة', pWalk: 'تجوّل حر', pWalkOff: 'خروج من التجوّل', pRooms: 'الفراغات', menu: 'القائمة', mShow: 'إظهار', mTools: 'أدوات', mSave: 'صور وفيديو', mMore: 'عام', walkSet: 'إعدادات المشي', two: 'خطوط مستقيمة (Two-Point)', fullS: 'ملء الشاشة', langName: 'English', tourG: 'جولة إرشادية', resetV: 'إعادة العرض',
       rotate: 'دوران', walk: 'تجوّل', doll: 'مجسّم', plan: 'مسقط', walls: 'جدران كاملة', reset: 'إعادة', furn: 'الفرش', garden: 'زرع وإنارة مقترحة', palms: 'نخل',
       photo: 'تصدير صورة', photoSize: 'دقة الصورة · الضلع الأطول', photoRender: 'جهّز الصورة', photoSave: 'تنزيل PNG',
       photoClose: 'إغلاق', photoBusy: 'جاري تجهيز الرندر…', photoPreview: 'معاينة الصورة المصدّرة',
@@ -196,7 +196,7 @@
       hint: 'اسحب للدوران · العجلة للتقريب · اضغط على فراغ للتركيز',
       walkHint: 'WASD للمشي · Q/E لفوق ولتحت · Shift للجري · C للانحناء · M للخريطة', steps: 'أصوات الخطوات', mapN: 'ش', lockOn: 'الماوس للنظر · Esc للخروج', inRoom: 'أنت في', share: 'مشاركة', hintT: 'اسحب للدوران · صباعين للتقريب والتحريك · اضغط مرتين للرجوع', walkHintT: 'الدائرة للمشي · اسحب للنظر حولك · صباعين للتقريب', blocked: 'الطريق مقفول من هنا', farTap: 'اقترب أكثر واضغط على الأرض', eyeH: 'ارتفاع النظر', lens: 'العدسة', pace: 'سرعة المشي', bob: 'حركة طبيعية للرأس', ao: 'ظلال واقعية (جودة عالية)', mUnit: 'م', mm: 'مم', ms: 'م/ث',
       foot: 'المجسّم للتوضيح فقط. المساحات والأبعاد المعتمدة هي الواردة في المخططات الموقّعة.' },
-    en: { k: 'Interactive viewing', sample: 'Sample model', night: 'Dusk', day: 'Day', enter: 'Enter the building', explore: 'Explore the model', lang: 'ع', pExt: 'Exterior', pTools: 'Tools', pInfo: 'Details', pBook: 'Book a viewing', pWalk: 'Free walk', pWalkOff: 'Leave walk', pRooms: 'Spaces', menu: 'Menu', mShow: 'Show', mTools: 'Tools', mSave: 'Photos and video', mMore: 'General', walkSet: 'Walk settings', fullS: 'Full screen', langName: 'العربية', tourG: 'Guided tour', resetV: 'Reset view',
+    en: { k: 'Interactive viewing', sample: 'Sample model', night: 'Dusk', day: 'Day', enter: 'Enter the building', explore: 'Explore the model', lang: 'ع', pExt: 'Exterior', pTools: 'Tools', pInfo: 'Details', pBook: 'Book a viewing', pWalk: 'Free walk', pWalkOff: 'Leave walk', pRooms: 'Spaces', menu: 'Menu', mShow: 'Show', mTools: 'Tools', mSave: 'Photos and video', mMore: 'General', walkSet: 'Walk settings', two: 'Straight lines (two-point)', fullS: 'Full screen', langName: 'العربية', tourG: 'Guided tour', resetV: 'Reset view',
       rotate: 'Rotate', walk: 'Walk', doll: 'Dollhouse', plan: 'Floor plan', walls: 'Full walls', reset: 'Reset', furn: 'Furniture', garden: 'Proposed garden and lights', palms: 'Palms',
       photo: 'Export image', photoSize: 'Image resolution · longest side', photoRender: 'Render image', photoSave: 'Download PNG',
       photoClose: 'Close', photoBusy: 'Rendering image…', photoPreview: 'Exported image preview',
@@ -223,7 +223,7 @@
   var firstRooms = D.levels.findIndex(function (l) { return l.rooms.length; });
   // AO on by default on a desktop (2026-12-05: 9 -> 14 ms a frame measured on 116; perfWatch turns it off past 30 ms); phones keep it off
   // S.ceil: ?ceil= wins, then the ceiling chosen at export (D.ceiling, the Revit button), then ours
-  var S = { lang: 'ar', night: false, level: Math.max(firstRooms, 0), full: false, furn: !(D && D.furnHidden === true), garden: FRESH, palms: false, walk: false, finish: 'warm', ceil: (/[?&]ceil=(revit|cove)(?:&|$)/.exec(location.search) || [0, D && D.ceiling === 'revit' ? 'revit' : 'cove'])[1], realFurn: true, doorWood: 'oak', eye: 1.6, lens: 24, pace: 1.4, bob: true, steps: true, ao: !(window.matchMedia && matchMedia('(pointer: coarse)').matches), auto: false, sel: null, hover: null };
+  var S = { lang: 'ar', night: false, level: Math.max(firstRooms, 0), full: false, furn: !(D && D.furnHidden === true), garden: FRESH, palms: false, walk: false, two: true, finish: 'warm', ceil: (/[?&]ceil=(revit|cove)(?:&|$)/.exec(location.search) || [0, D && D.ceiling === 'revit' ? 'revit' : 'cove'])[1], realFurn: true, doorWood: 'oak', eye: 1.6, lens: 24, pace: 1.4, bob: true, steps: true, ao: !(window.matchMedia && matchMedia('(pointer: coarse)').matches), auto: false, sel: null, hover: null };
   var MESH = D.mesh; // real Revit geometry (see tools/revit/showcase_export_mesh.py)
   var T = function (k) { return STR[S.lang][k]; };
   var nm = function (o) { return S.lang === 'ar' ? (o.nameAr || o.name) : (o.name || o.nameAr); };
@@ -308,10 +308,23 @@
     if (this.vShift) { this.projectionMatrix.elements[9] += this.vShift * this.projectionMatrix.elements[5]; this.projectionMatrixInverse.copy(this.projectionMatrix).invert(); }
   };
   function setShift(v) { if (Math.abs(v - camera.vShift) > 1e-5 || (!v && camera.vShift)) { camera.vShift = v; camera.updateProjectionMatrix(); } }
-  function shiftOf(down) { var a = Math.min(1, Math.max(0, (Math.abs(down) - 0.2) / 0.35)); return SHIFT_LENS ? down * (1 - a * a * (3 - 2 * a)) : 0; } // the part of the look the lens takes
+  /* Two-point perspective (the owner, 2026-12-24: "الواجهة مقلوبة ومش معدولة لما أقرب منها", as Lumion's option): the lens
+     takes the whole look up to LENS_MAX, only what is past it tilts, so a facade seen from close by stands
+     straight. S.two off: the mild shift above. */
+  var LENS_MAX = 0.66; // ~38 degrees; more would stretch the edge of the picture
+  function shiftOf(down) { if (SHIFT_LENS && S.two) return Math.max(-LENS_MAX, Math.min(LENS_MAX, down)); var a = Math.min(1, Math.max(0, (Math.abs(down) - 0.2) / 0.35)); return SHIFT_LENS ? down * (1 - a * a * (3 - 2 * a)) : 0; } // the part of the look the lens takes
   function aimWalk(down, yaw, roll) { // down: W.vp, positive looks down
-    var s = shiftOf(down);
+    var s = shiftOf(down); if (S.two) roll = 0; // side steps lean the head: not with straight lines on
     camera.rotation.set(s - down, -yaw, roll, 'YXZ'); setShift(-Math.tan(s));
+  }
+  function aimOrbit(down) { // the model from outside: straight verticals for a view near the horizon, the usual three-point view from above
+    var a = Math.min(1, Math.max(0, (Math.abs(down) - 0.35) / 0.4)), s = SHIFT_LENS && S.two ? down * (1 - a * a * (3 - 2 * a)) : 0;
+    if (s) { camera.rotation.order = 'YXZ'; camera.rotation.x += s; }
+    setShift(-Math.tan(s));
+  }
+  function setTwo(on) {
+    S.two = on; try { localStorage.setItem('nitaq.two', on ? '1' : '0'); } catch (e) { /* private mode */ }
+    renderWalkCtl();
   }
   scene.fog = D.mesh ? new THREE.Fog(new THREE.Color(0xD6E1EA).convertSRGBToLinear(), 1e4, 2e4) : null;
 
@@ -630,18 +643,18 @@
   }
   var HEMI_SKY = new THREE.Color(0xD9E5F2);
   // the warm look that goes with the hidden LED (the owner's AI renders, 2026-12-20): indoors brighter and creamier, whites never grey
-  var EX_IN = +(debugParams.get('ex') || 0.86); // was 0.7 (0.8 with the hidden LED): the deeper contrast needs a more open eye, white walls stay white (2026-12-24)
+  var EX_IN = +(debugParams.get('ex') || 0.82); // 0.86 for a day, with a weaker curve: the owner saw it burnt and pale (2026-12-24); see roomCurve
   // window light (owner, 2026-12-12: "natural light from the windows"): indoors the sun was 1.1, its patches
   // through the glass faint against the room light; at 3.2 they read as real sun on the floor and walls,
   // and the room probe carries their bounce into the room (?sunIn to tune)
-  var SUN_IN = +(debugParams.get('sunIn') || 3.2);
+  var SUN_IN = +(debugParams.get('sunIn') || 2.8);
   var EX_OUT = +(debugParams.get('exOut') || (FRESH ? 0.56 : 0.5)), SKY_FILL = FRESH ? 0.42 : 0.55; // a clear day: brighter, and a little less fill so the shadows keep their shape
   function dayLight(dt, snap) {
-    if (S.night) { scene.fog.near = 25; scene.fog.far = 170; skyFill.intensity = 0; return; }
+    if (S.night) { scene.fog.near = 25; scene.fog.far = 170; skyFill.intensity = 0; ROOM_U.value = 0; return; }
     outT -= dt;
     if (outT <= 0 || snap) { outT = 0.25; outGoal = meshReady && openSkyAbove() ? 1 : 0; }
     outAmt = snap ? outGoal : outAmt + (outGoal - outAmt) * (1 - Math.exp(-dt * 1.8));
-    var o = outAmt;
+    var o = outAmt; ROOM_U.value = 1 - 0.4 * o; // outdoors part of it: the paving and the deck read flat
     var exIn = EX_IN * (giU.tex.value ? GI_EX : 1); renderer.toneMappingExposure = exIn + (EX_OUT - exIn) * o; // indoors a touch lower (was 0.72): whites stay white, not glare (realism pass, 2026-12-08)
     // the window light leads and the bounce from the far side is softer (0.62 of it, was 0.85): a
     // cushion's top, front and side now read apart, as in the board renders (user, 2026-12-05: more
@@ -686,7 +699,7 @@
       else hemi.groundColor.set(0xcfc8bb);
       renderer.toneMappingExposure = S.walk ? (S.night ? 1.12 : +(debugParams.get('ex') || 0.84)) : 0.82;
       if (scene.fog) { scene.fog.color.set(S.night ? 0x2A3654 : 0xD6E1EA).convertSRGBToLinear(); if (!S.walk) { scene.fog.near = 1e4; scene.fog.far = 2e4; } }
-      if (S.walk) dayLight(0, true); else edgeFade(0.6);
+      if (S.walk) dayLight(0, true); else { edgeFade(0.6); ROOM_U.value = 0; }
       gardenShow();
       if (sunGlow) sunGlow.visible = !S.night;
       envScale(roomPr && roomPr.on && probeWanted() ? PROBE_K.env : S.walk ? 0.5 : 1);
@@ -964,17 +977,23 @@
   var composer = null, ssao = null, bloom = null, fxaa = null;
   // Final grade, like a film grade: richer colour, shade a touch cool and light a touch warm
   // (split toning), a filmic contrast curve and a soft vignette.
+  /* A room by day lives between a mid grey and white, and a wide open eye with a weak curve left walls burnt,
+     nothing dark, the picture pale (the owner, 2026-12-24). Indoors by day a steeper curve turns just under the
+     light of the walls (piv, linear): the shade goes deeper (deep), sun patches ease off short of pure white. */
+  var ROOM_U = { value: 0 }; // 1 in a room by day, 0.6 outdoors, 0 at night and in the model view
   var GRADE = {
-    uniforms: { tDiffuse: { value: null }, vig: { value: +(debugParams.get('vig') || (FRESH ? 0.2 : 0.48)) }, sat: { value: +(debugParams.get('gS') || 1.06) }, con: { value: +(debugParams.get('gC') || 0.55) }, lift: { value: +(debugParams.get('gL') || 0.03) }, warm: { value: COVE_LED ? 1 : 0 } }, // softer shade, the owner 2026-12-17 (was 0.6 / 0.035) // con was 0.42, lift new: deeper shade and real blacks, the milky haze gone (?gC ?gL ?gS ?vig to tune) // was 0.3: the frame's edges fall off like a real lens
+    uniforms: { tDiffuse: { value: null }, vig: { value: +(debugParams.get('vig') || (FRESH ? 0.2 : 0.48)) }, sat: { value: +(debugParams.get('gS') || 1.02) }, con: { value: +(debugParams.get('gC') || 0.55) }, lift: { value: +(debugParams.get('gL') || 0.02) }, warm: { value: COVE_LED ? 1 : 0 }, room: ROOM_U, piv: { value: +(debugParams.get('gP') || 0.55) }, deep: { value: +(debugParams.get('gD') || 0.62) } }, // softer shade, the owner 2026-12-17 (was 0.6 / 0.035) // con was 0.42, lift new: deeper shade and real blacks, the milky haze gone (?gC ?gL ?gS ?vig to tune) // was 0.3: the frame's edges fall off like a real lens
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: ['uniform sampler2D tDiffuse; uniform float vig; uniform float sat; uniform float con; uniform float lift; uniform float warm; varying vec2 vUv;',
+    fragmentShader: ['uniform sampler2D tDiffuse; uniform float vig; uniform float sat; uniform float con; uniform float lift; uniform float warm; uniform float room; uniform float piv; uniform float deep; varying vec2 vUv;',
+      'vec3 roomCurve(vec3 x) { vec3 t = max(x - piv, 0.0) / (1.0 - piv); vec3 b = min(x, piv);',
+      '  return b * (1.0 - deep * (1.0 - b / piv)) + (1.0 - piv) * t * (1.0 + deep - (deep + 0.06) * t); }',
       'void main() { vec4 c = texture2D(tDiffuse, vUv); vec3 x = c.rgb;',
       'float l = dot(x, vec3(0.2126, 0.7152, 0.0722)); x = mix(vec3(l), x, sat);',
       // the split is a hint only (2026-12-24: at 4-6% the whites went beige and the shade blue, a filter look)
       'x *= mix(vec3(0.99, 0.997, 1.008), vec3(1.022, 1.0, 0.972), smoothstep(0.08, 0.8, l));',
       // warm: a 3000K white balance (cream whites, honey shade, no cool cast) and a gentle lift of the mid-tones
-      'x = mix(x, x * vec3(1.015, 1.0, 0.955) * (1.0 + 0.07 * (1.0 - l)), warm);',
-      'x = clamp(x, 0.0, 1.0); x = max(x - lift, 0.0) / (1.0 - lift); x = mix(x, x * x * (3.0 - 2.0 * x), con); vec2 d = vUv - 0.5; x *= 1.0 - vig * dot(d, d) * 1.6;',
+      'x = mix(x, x * vec3(1.008, 1.0, 0.975) * (1.0 + 0.02 * (1.0 - l)), warm);',
+      'x = clamp(x, 0.0, 1.0); x = max(x - lift, 0.0) / (1.0 - lift); x = mix(mix(x, x * x * (3.0 - 2.0 * x), con), roomCurve(x), room); vec2 d = vUv - 0.5; x *= 1.0 - vig * dot(d, d) * 1.6;',
       'gl_FragColor = vec4(clamp(x, 0.0, 1.0), c.a); }'].join('\n')
   };
   // Last pass, after FXAA: a light unsharp mask gives back the crispness FXAA takes, and a
@@ -999,7 +1018,7 @@
     if (!b) return;
     b.enabled = true;
     if (S.night) { b.strength = 0.32; b.threshold = 0.95; b.radius = 0.45; }
-    else { b.strength = 0.14; b.threshold = 0.95; b.radius = 0.6; b.enabled = S.ao; } // a slow device (AO turned off) keeps day bloom off too
+    else { b.strength = 0.08; b.threshold = 0.95; b.radius = 0.6; b.enabled = S.ao; } // a slow device (AO turned off) keeps day bloom off too
   }
   // Walk mode post-processing: full-resolution render, ambient occlusion computed at HALF
   // resolution from a normals+depth pass and multiplied over it (one extra scene draw, a quarter of
@@ -1062,7 +1081,7 @@
     var bl = THREE.UnrealBloomPass ? new THREE.UnrealBloomPass(new THREE.Vector2(256, 256), 0.3, 0.55, 0.88) : null;
     if (bl) c.addPass(bl);
     c.addPass(new THREE.ShaderPass(THREE.GammaCorrectionShader));
-    c.addPass(new THREE.ShaderPass(GRADE));
+    var gp = new THREE.ShaderPass(GRADE); gp.uniforms.room = ROOM_U; c.addPass(gp); // the pass copies its uniforms: this one is shared
     var fx = THREE.FXAAShader ? new THREE.ShaderPass(THREE.FXAAShader) : null; if (fx) c.addPass(fx);
     var fin = new THREE.ShaderPass(FINISH); c.addPass(fin);
     c._bloom = bl; c._fxaa = fx; c._fin = fin;
@@ -1366,10 +1385,10 @@
       name.textContent = c[1]; show();
       row.appendChild(name); row.appendChild(val); row.appendChild(inp); box.appendChild(row);
     });
-    [['bob', T('bob')], ['steps', T('steps')], ['ao', T('ao')]].forEach(function (o) {
+    [['two', T('two')], ['bob', T('bob')], ['steps', T('steps')], ['ao', T('ao')]].forEach(function (o) {
       var lab = document.createElement('label'), cb = document.createElement('input');
       lab.className = 'chk'; cb.type = 'checkbox'; cb.checked = S[o[0]];
-      cb.onchange = function () { S[o[0]] = cb.checked; if (o[0] === 'ao') aoAuto = false; };
+      cb.onchange = function () { S[o[0]] = cb.checked; if (o[0] === 'ao') aoAuto = false; if (o[0] === 'two') setTwo(cb.checked); };
       if (o[0] === 'ao') aoBox = cb;
       lab.appendChild(cb); lab.appendChild(document.createTextNode(' ' + o[1])); box.appendChild(lab);
     });
@@ -2153,6 +2172,13 @@
     return out;
   }
   if (perfEnabled) window.__walk = { audit: audit,
+    look: function (o) { // try the exposure, window sun and grade without a reload: { ex, exOut, sun, sat, con, lift, vig, hi, bloom, ao }
+      if (o.ex != null) EX_IN = o.ex; if (o.exOut != null) EX_OUT = o.exOut; if (o.sun != null) SUN_IN = o.sun; if (o.wall != null) WALL_LIFT = o.wall; if (o.ceil != null) CEIL_LIFT = o.ceil; if (o.key != null) PROBE_K.key = o.key; if (o.env != null) PROBE_K.env = o.env;
+      applyNight(); envScale(roomPr && roomPr.on ? PROBE_K.env : 0.5); if (roomPr) roomPr.at.set(1e9, 0, 0);
+      [compLite, compAO].forEach(function (c) { if (!c) return; if (o.bloom != null && c._bloom) c._bloom.strength = o.bloom;
+        c.passes.forEach(function (q) { var u = q.uniforms || (q.material && q.material.uniforms); if (u && u.con) ['sat', 'con', 'lift', 'vig', 'piv', 'deep'].forEach(function (k) { if (o[k] != null && u[k]) u[k].value = o[k]; }); }); });
+      return { ex: renderer.toneMappingExposure, sun: sun.intensity, key: keyLight.intensity, hemi: hemi.intensity };
+    },
     gi: function (o) { // try the bake's shares without a reload: { env, lift, key, k, ex }
       if (o.env != null) GI_ENV = o.env; if (o.lift != null) GI_LIFT = o.lift; if (o.key != null) GI_KEY = o.key; if (o.k != null) GI_K = o.k; if (o.ex != null) GI_EX = o.ex / EX_IN;
       applyNight(); if (roomPr) roomPr.at.set(1e9, 0, 0); return { env: GI_ENV, lift: GI_LIFT, key: GI_KEY, k: GI_K, ex: EX_IN * GI_EX, on: !!giU.tex.value };
@@ -2275,6 +2301,7 @@
     window.__walk.perf = perf;
     window.__walk.furnitureReport = furnitureReport;
     window.__walk.tvZones = function () { return tvZones; };
+    window.__walk.tvPanes = function () { return tvPanes; };
     window.__walk.pilotList = function () { // every placed library model: code, the Revit role it stands for, where it stands (world), yaw, size and room
       return furniturePilot.loaded.map(function (f) {
         var p = f.plan, w = f.target.localToWorld(new THREE.Vector3(p.origin[0], 0, p.origin[1])), sz = f.bounds || [0, 0, 0];
@@ -2436,7 +2463,7 @@
     swingDoors(dt); updateExteriorGates(); nightLights(performance.now());
     [compLite, compAO].forEach(function (cmp) { if (cmp && cmp._fin) { var fu = cmp._fin.material.uniforms; fu.live.value = S.walk ? 1 : 0; if (performance.now() < awakeTill) fu.time.value = performance.now() / 1000; } });
     if (routePlaying && !S.walk) stopCameraRoute();
-    if (camera.vShift && (!S.walk || routePlaying || introOn)) setShift(0); // these aim the camera themselves
+    if (camera.vShift && S.walk && (routePlaying || introOn)) setShift(0); // these aim the camera themselves
     if (S.walk && routePlaying) routeFrame(real);
     else if (S.walk && introOn) droneFrame(real);
     else if (S.walk && fly) flyFrame(real);
@@ -2456,7 +2483,7 @@
       cam.th += (goal.th - cam.th) * k; cam.ph += (goal.ph - cam.ph) * k; cam.r += (goal.r - cam.r) * k; cam.t.lerp(goal.t, k);
       var sp = Math.sin(cam.ph);
       camera.position.set(cam.t.x + cam.r * sp * Math.sin(cam.th), cam.t.y + cam.r * Math.cos(cam.ph), cam.t.z + cam.r * sp * Math.cos(cam.th));
-      camera.lookAt(cam.t);
+      camera.lookAt(cam.t); aimOrbit(Math.PI / 2 - cam.ph);
     }
     if (sky) { sky.visible = S.walk; skyFollow(); }
     mirrorGroup.visible = S.walk;
@@ -2465,11 +2492,13 @@
     if (S.walk) { // a mirror is rendered only when the visitor stands in front of it, the nearest one
       var near = null, nd = 3.2;
       mirrorGroup.children.forEach(function (m) {
+        if (m.userData.screen) return; // a television is always there, see tvLive
         m.visible = false; var dx = camera.position.x - m.position.x, dz = camera.position.z - m.position.z, dy = camera.position.y - m.position.y;
         var dd = Math.sqrt(dx * dx + dy * dy + dz * dz), f = new THREE.Vector3(0, 0, 1).applyQuaternion(m.quaternion);
         if (dd < nd && f.x * dx + f.y * dy + f.z * dz > 0) { nd = dd; near = m; }
       });
       if (near) near.visible = true;
+      tvLive(dt, !!near);
     }
     floorCull();
     perfWatch(dt);
@@ -3307,7 +3336,7 @@
   /* The light a lit room bounces onto its painted walls (the owner, 2026-12-17: "غير شكل الحوائط البيج الغامق دى"):
      indoors the walls only saw the weak room light and read as a mid beige-grey beside the sunlit floor.
      Each painted wall face takes WALL_LIFT of its own colour on top (?wallLift to tune; 0: as before). */
-  var WALL_LIFT = +(debugParams.get('wallLift') || 0.2), CEIL_LIFT = +(debugParams.get('ceilLift') || 0.36); // 0.12, then a bit lighter (the owner, 2026-12-17)
+  var WALL_LIFT = +(debugParams.get('wallLift') || 0.17), CEIL_LIFT = +(debugParams.get('ceilLift') || 0.28); // 0.12, then a bit lighter (the owner, 2026-12-17)
   function wallLiftSet() { // by day only: at night the rooms are lit by their own lamps
     var k = S.night ? 0 : WALL_LIFT * (giU.tex.value ? GI_LIFT : 1);
     if (zoneU) zoneU.wallLift.value = k;
@@ -3523,7 +3552,7 @@
      fixed bounce lights then step back (PROBE_K). Desktops take a new picture every 1.2 m walked,
      phones only once the visitor stops (each face costs a frame's draw calls); a jump (tour, map)
      takes one at once. ?probe=off keeps the sky light. */
-  var PROBE_K = { env: +(debugParams.get('pkEnv') || 1.1), key: +(debugParams.get('pkKey') || 0.5), hemi: +(debugParams.get('pkHemi') || 0.5) }; // tuned on 116's rooms against the sky light
+  var PROBE_K = { env: +(debugParams.get('pkEnv') || 1), key: +(debugParams.get('pkKey') || 0.35), hemi: +(debugParams.get('pkHemi') || 0.5) }; // tuned on 116's rooms against the sky light
   var PROBE_SAT = +(debugParams.get('pkSat') || 0.35);
   var roomPr = null, probeLog = { shots: 0, last: null };
   function probeWanted() { return MESH && S.walk && !S.night && meshReady && debugParams.get('probe') !== 'off'; }
@@ -4028,7 +4057,7 @@
      half of the room picture's even diffuse (GI_ENV), less of the fixed window fill (GI_KEY), a slightly more open eye
      (GI_EX). Cushions and curtains read apart again. None of the picture's diffuse, or less of the paint's own light
      (GI_LIFT), turned the white walls dark beige, which the owner refused on 2026-12-17: the walls keep theirs. */
-  var GI_ENV = +(debugParams.get('giEnv') || 0.5), GI_LIFT = +(debugParams.get('giLift') || 1), GI_KEY = +(debugParams.get('giKey') || 0.35), GI_EX = +(debugParams.get('giEx') || 1.05), GI_SAT = +(debugParams.get('giSat') || 0.35);
+  var GI_ENV = +(debugParams.get('giEnv') || 0.5), GI_LIFT = +(debugParams.get('giLift') || 1), GI_KEY = +(debugParams.get('giKey') || 0.35), GI_EX = +(debugParams.get('giEx') || 1), GI_SAT = +(debugParams.get('giSat') || 0.35);
   function giSetup(buf) {
     var g = MESH.gi, nx = g.n[0], ny = g.n[1], nz = g.n[2], src = new Uint8Array(buf, g.off, nx * ny * nz * 18);
     // an atlas of x-z slices, one tile per direction and height, laid out in a square (phones cap a texture
@@ -4082,7 +4111,8 @@
   }
   function updateGI(dt) {
     var on = !!giU.tex.value && S.walk && !S.night;
-    giU.k.value = on ? GI_K : 0; giU.e.value = on ? GI_ENV + (1 - GI_ENV) * outAmt : 1;
+    giU.k.value = on ? GI_K * (1 - outAmt) : 0; // a room's light: outdoors, on top of the sun and the sky, it burnt the paving and the facade (2026-12-24)
+    giU.e.value = on ? GI_ENV + (1 - GI_ENV) * outAmt : 1;
     if (on && ((giT -= dt || 0) <= 0)) { giT = 2; giPatch(); }
   }
   function auditFloorZones() {
@@ -4200,7 +4230,7 @@
     if (typeof sc.wall === 'string') trimMat.color.set(sc.wall).offsetHSL(0, 0, 0.02);
     if (trimParts.panels) trimParts.panels.visible = sc.id === 'classic';
     if (trimParts.cornice) trimParts.cornice.visible = sc.id === 'classic';
-    if (trimParts.gap) trimParts.gap.visible = (sc.id === 'warm' || sc.id === 'calm') && S.ceil !== 'revit'; // not a Revit detail: the original ceiling has none (diba, 2026-12-19)
+    if (trimParts.gap) trimParts.gap.visible = !gapDrawn && (sc.id === 'warm' || sc.id === 'calm') && S.ceil !== 'revit'; // not a Revit detail: the original ceiling has none (diba, 2026-12-19)
     if (trimParts.ceilFrame) trimParts.ceilFrame.visible = sc.id === 'classic';
   }
   var corniceGeo = null;
@@ -4445,6 +4475,109 @@
       });
     }
     return gone;
+  }
+  /* A television that is switched off is dark glass, not a black hole (the owner, 2026-12-24): every screen
+     (Revit's own, the built one) gets one straight pane in a thin frame, over its uneven edges. The room is
+     drawn into the nearest one only, small, slightly soft, some 15 times a second and only when the view moved; the others, phones
+     and slow computers show a plain soft sheen. */
+  var TV_REACH = 6.5, tvPanes = [], tvEye = new THREE.Vector3(), tvDir = new THREE.Vector3();
+  var TV_SHADER = {
+    uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, live: { value: 0 }, dim: { value: 1 }, px: { value: new THREE.Vector2(0.002, 0.003) } },
+    vertexShader: 'uniform mat4 textureMatrix; varying vec4 vP; varying vec3 vW; varying vec3 vN; varying vec2 vQ;\n' +
+      'void main() { vQ = uv; vP = textureMatrix * vec4(position, 1.0); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: 'uniform sampler2D tDiffuse; uniform float live; uniform float dim; uniform vec2 px; varying vec4 vP; varying vec3 vW; varying vec3 vN; varying vec2 vQ;\n' +
+      'void main() { vec3 v = normalize(cameraPosition - vW), n = normalize(vN); float c = clamp(dot(v, n), 0.0, 1.0);\n' +
+      ' float f = 0.13 + 0.6 * pow(1.0 - c, 4.0);\n' + // panel glass: faint head on, strong along it
+      ' vec3 r = reflect(-v, n); vec3 sheen = vec3(0.52, 0.51, 0.49) * dim * smoothstep(-0.5, 0.6, r.y + 0.25 * (vQ.y - 0.5));\n' +
+      ' vec3 room = sheen;\n' + // windows and lamps stand out, walls stay deep: a picture has lost how much brighter they are
+      ' if (live > 0.003) { vec2 q = vP.xy / vP.w; vec3 a = texture2D(tDiffuse, q).rgb * 0.28;\n' +
+      '  a += (texture2D(tDiffuse, q + px * vec2(1.0, 0.4)).rgb + texture2D(tDiffuse, q + px * vec2(-0.4, 1.0)).rgb + texture2D(tDiffuse, q + px * vec2(-1.0, -0.4)).rgb + texture2D(tDiffuse, q + px * vec2(0.4, -1.0)).rgb) * 0.12;\n' +
+      '  a += (texture2D(tDiffuse, q + px * vec2(1.6, -1.6)).rgb + texture2D(tDiffuse, q + px * vec2(1.6, 1.6)).rgb + texture2D(tDiffuse, q + px * vec2(-1.6, 1.6)).rgb + texture2D(tDiffuse, q + px * vec2(-1.6, -1.6)).rgb) * 0.06;\n' +
+      '  room = mix(sheen, pow(a, vec3(1.8)), live); }\n' +
+      ' gl_FragColor = vec4(vec3(0.0045, 0.005, 0.006) + room * f, 1.0);\n#include <encodings_fragment>\n}'
+  };
+  function tvIsScreen(m) { return !!m && !!m.color && (m === archScreenMat || /^(08090b|0c0d0f)$/.test(m.color.getHexString())); }
+  function tvScreens() {
+    tvPanes.forEach(function (p) { mirrorGroup.remove(p); p.traverse(function (o) { if (o.geometry) o.geometry.dispose(); }); p.material.dispose(); p.getRenderTarget().dispose(); }); tvPanes = [];
+    if (!THREE.Reflector || !MESH || /[?&]tv=0(&|$)/.test(location.search)) return;
+    var frameMat = new THREE.MeshStandardMaterial({ color: '#17181A', roughness: 0.38, metalness: 0.5 }), found = [];
+    scene.updateMatrixWorld(true);
+    scene.traverse(function (o) {
+      if (!o.isMesh || Array.isArray(o.material) || !tvIsScreen(o.material)) return;
+      var g = o.geometry, pos = g.attributes.position, ix = g.index ? g.index.array : null, n = ix ? ix.length : pos.count; if (n > 60000) return;
+      var parts = [];
+      for (var t = 0; t < n; t += 3) { // touching triangles make one set
+        var tri = [0, 1, 2].map(function (k) { return new THREE.Vector3().fromBufferAttribute(pos, ix ? ix[t + k] : t + k).applyMatrix4(o.matrixWorld); });
+        var part = { b: new THREE.Box3().setFromPoints(tri), tris: [tri] }, near = part.b.clone().expandByScalar(0.02);
+        parts = parts.filter(function (q) { if (!q.b.intersectsBox(near)) return true; part.b.union(q.b); near.copy(part.b).expandByScalar(0.02); part.tris = q.tris.concat(part.tris); return false; });
+        parts.push(part);
+      }
+      var top = o; while (top.parent && top.parent !== scene) top = top.parent;
+      parts.forEach(function (q) { q.top = top; found.push(q); });
+    });
+    found.forEach(function (q) {
+      var h = q.b.max.y - q.b.min.y; if (h < 0.35 || h > 1.7) return;
+      // the way it runs in plan: along its two farthest corners, squared by its largest upright face
+      var e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), fn = new THREE.Vector3(), faces = [];
+      q.tris.forEach(function (t) {
+        fn.crossVectors(e1.subVectors(t[1], t[0]), e2.subVectors(t[2], t[0])); var a = fn.length() / 2; if (a < 1e-6) return; fn.divideScalar(a * 2);
+        if (Math.abs(fn.y) > 0.2) return; fn.y = 0; fn.normalize();
+        var s = faces.find(function (x) { return Math.abs(x.n.dot(fn)) > 0.995; }); if (s) s.a += a; else faces.push({ n: fn.clone(), a: a });
+      });
+      faces.sort(function (a, b) { return b.a - a.a; }); if (!faces.length) return;
+      var nrm = faces[0].n, al = new THREE.Vector3(nrm.z, 0, -nrm.x), a0 = 1e9, a1 = -1e9, d0 = 1e9, d1 = -1e9;
+      q.tris.forEach(function (t) { t.forEach(function (v) { var a = v.dot(al), d = v.dot(nrm); a0 = Math.min(a0, a); a1 = Math.max(a1, a); d0 = Math.min(d0, d); d1 = Math.max(d1, d); }); });
+      var w = a1 - a0; if (w < 0.6 || w > 3 || w < h * 1.2 || d1 - d0 > 0.16) return;
+      if (faces[0].a < w * h * 0.8) return; // not a filled panel: a frame, a set with its foot
+      var mid = al.clone().multiplyScalar((a0 + a1) / 2).addScaledVector(nrm, (d0 + d1) / 2); mid.y = (q.b.min.y + q.b.max.y) / 2;
+      // it looks to the open side
+      var open = [1, -1].map(function (sg) { var dir = nrm.clone().multiplyScalar(sg); var skin = (d1 - d0) / 2 + 0.01;
+        // looking back at the set from 45 cm: a wall it hangs on is met first (a ray that starts inside the wall misses it)
+        if (blockedAt(mid.clone().addScaledVector(dir, skin + 0.45), dir.clone().negate(), 0.45) < 0.45) return 0;
+        return Math.min(8, blockedAt(mid.clone().addScaledVector(dir, skin), dir, 8)); });
+      if (Math.max(open[0], open[1]) < 0.5) return;
+      var f = nrm.clone().multiplyScalar(open[0] >= open[1] ? 1 : -1), tw = 640, th = Math.max(128, Math.round(tw * h / w));
+      if (tvPanes.some(function (p) { return p.position.distanceTo(mid) < 0.3; })) return;
+      var pane = new THREE.Reflector(new THREE.PlaneGeometry(w, h), { clipBias: 0.003, textureWidth: tw, textureHeight: th, shader: TV_SHADER });
+      pane.position.copy(mid).addScaledVector(f, (d1 - d0) / 2 + 0.004); pane.lookAt(pane.position.clone().add(f));
+      pane.userData = { screen: true, top: q.top, w: w, h: h, seen: true, seenT: 0, cam: null, pr: null, at: 0 };
+      pane.material.uniforms.px.value.set(1.3 / tw, 1.3 / th);
+      var ob = pane.onBeforeRender; pane.onBeforeRender = function (r, sc2, cam2) {
+        var u = this.userData; if (sc2.overrideMaterial || cam2 !== camera || !u.on) return;
+        var now = performance.now(), m = camera.matrixWorld.elements, p = camera.projectionMatrix.elements, same = !!u.cam && now - u.at < 1000;
+        for (var i = 0; same && i < 16; i++) same = Math.abs(m[i] - u.cam[i]) < 5e-4 && Math.abs(p[i] - u.pr[i]) < 3e-3;
+        if (same || (u.cam && now - u.at < u.gap)) return; // walking: every third or fourth picture (one costs about 9 ms on the development PC)
+        u.cam = m.slice(); u.pr = p.slice(); u.at = now;
+        var mir = mirrorGroup.children.filter(function (x) { return !x.userData.screen && x.visible; }); // never a mirror inside it: that would redraw the mirror's own picture from here
+        mir.forEach(function (x) { x.visible = false; }); ob.apply(this, arguments); mir.forEach(function (x) { x.visible = true; });
+      };
+      [[0, h / 2 + 0.003, w + 0.018, 0.012], [0, -h / 2 - 0.003, w + 0.018, 0.012], [-w / 2 - 0.003, 0, 0.012, h], [w / 2 + 0.003, 0, 0.012, h]].forEach(function (e) {
+        var fb = new THREE.Mesh(new THREE.BoxGeometry(e[2], e[3], d1 - d0 + 0.004), frameMat); fb.position.set(e[0], e[1], -(d1 - d0) / 2 - 0.003); pane.add(fb);
+      });
+      mirrorGroup.add(pane); tvPanes.push(pane);
+    });
+    envK = -1; // the frame takes its share of the room light too
+  }
+  function tvLive(dt, mirrorOn) { // which screen shows the room now: the nearest one looking at the visitor and in sight; slower beside a mirror at work
+    if (!tvPanes.length) return;
+    var best = null, bd = TV_REACH, able = !PILOT_LOD1 && !aoBlocked;
+    tvPanes.forEach(function (p) {
+      var u = p.userData; p.visible = u.top.visible && (u.top !== realGroup && u.top !== meshGroups.furn || S.furn);
+      u.on = false; if (!p.visible || !able) return;
+      tvEye.copy(camera.position).sub(p.position); var d = tvEye.length(); if (d >= bd) return;
+      if (tvEye.dot(tvDir.set(0, 0, 1).applyQuaternion(p.quaternion)) < 0.05) return;
+      if ((u.seenT -= dt) <= 0) { // a wall between: asked three times a second
+        u.seenT = 0.33; var dir = tvDir.copy(p.position).sub(camera.position).normalize();
+        u.seen = blockedAt(camera.position, dir, d - 0.12) >= d - 0.12;
+      }
+      if (u.seen) { bd = d; best = p; }
+    });
+    tvPanes.forEach(function (p) {
+      var L = p.material.uniforms.live, goal = p === best ? Math.min(1, (TV_REACH - bd) / 1.5) : 0;
+      p.userData.on = p === best; p.userData.gap = mirrorOn ? 120 : 60; p.material.uniforms.dim.value = S.night ? 0.45 : 1;
+      if (!p.userData.cam && goal) { L.value = 0; if (p.userData.on) { L.value = 0.004; } return; } // the first picture is drawn before it shows
+      L.value += (goal - L.value) * (1 - Math.exp(-dt * 7));
+    });
   }
   function mirrorStandIn(mir) {
     var sb = new THREE.Mesh(mir.geometry, mirrorBackMat);
@@ -6332,6 +6465,216 @@
     skirtRuns = segs;
     inst.name = 'Floor-supported skirting'; inst.receiveShadow = true; skirtGroup.add(inst);
   }
+  /* The shadow gap (the owner, 2026-12-24: "always a shadow gap along the walls"). It follows the walls
+     themselves, not the rooms' outlines: every upright wall face is walked along under its ceiling, on every
+     storey, in baths, kitchens and halls as in the main rooms, and a run stops exactly where the wall or the
+     ceiling does. Each run: a and b on the wall's face at the ceiling, n into the room, off = n . a, lit = a main
+     room (hidden LED), glow = how much clear wall is under it for the LED's wash.
+     Worked out a few milliseconds at a time (about a second in all on 4067), so opening never waits for it. */
+  var GAP_W = 0.04, GAP_H = 0.07, gapU = { gapAmb: { value: 1 }, gapLed: { value: 0.2 } }, gapInfo = null, gapDrawn = false;
+  function shadowGapRuns(ceils, encl, paves, isMain, done) {
+    var planes = [], byKey = {}, e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), n = new THREE.Vector3(), out = [], asked = 0, spent = 0;
+    ['wall', 'ext', 'arch'].forEach(function (k) {
+      if (meshGroups[k]) meshGroups[k].traverse(function (mesh) {
+        if (!mesh.isMesh || mesh.material.side === THREE.BackSide || isGlass(mesh)) return;
+        var g = mesh.geometry, idx = g.index ? g.index.array : null, pos = g.attributes.position, cnt = idx ? idx.length : pos.count;
+        for (var t = 0; t < cnt; t += 3) {
+          var vs = [0, 1, 2].map(function (i) { return new THREE.Vector3().fromBufferAttribute(pos, idx ? idx[t + i] : t + i).applyMatrix4(mesh.matrixWorld); });
+          n.crossVectors(e1.subVectors(vs[1], vs[0]), e2.subVectors(vs[2], vs[0])); var ar = n.length(); if (ar < 1e-6) continue; n.divideScalar(ar);
+          if (Math.abs(n.y) > 0.05) continue; n.y = 0; n.normalize();
+          var d = n.x * vs[0].x + n.z * vs[0].z, ka = Math.round(Math.atan2(n.z, n.x) * 50), kd = Math.round(d * 50), pl = null;
+          for (var q = -1; q < 2 && !pl; q++) pl = (byKey[ka + '|' + (kd + q)] || []).find(function (x) { return Math.abs(x.d - d) < 0.008 && x.n.dot(n) > 0.9999; });
+          if (!pl) { pl = { n: n.clone(), d: d, tan: new THREE.Vector3(-n.z, 0, n.x), tris: [] }; (byKey[ka + '|' + kd] = byKey[ka + '|' + kd] || []).push(pl); planes.push(pl); }
+          var p2 = vs.map(function (v) { return [v.x * pl.tan.x + v.z * pl.tan.z, v.y]; });
+          p2.t0 = Math.min(p2[0][0], p2[1][0], p2[2][0]); p2.t1 = Math.max(p2[0][0], p2[1][0], p2[2][0]); p2.y0 = Math.min(p2[0][1], p2[1][1], p2[2][1]); p2.y1 = Math.max(p2[0][1], p2[1][1], p2[2][1]);
+          pl.tris.push(p2);
+        }
+      });
+    });
+    function onWall(pl, t, y) {
+      return pl.tris.some(function (q) {
+        if (t < q.t0 - 1e-4 || t > q.t1 + 1e-4 || y < q.y0 - 1e-4 || y > q.y1 + 1e-4) return false;
+        var a = q[0], b = q[1], c = q[2];
+        var d1 = (t - b[0]) * (a[1] - b[1]) - (a[0] - b[0]) * (y - b[1]), d2 = (t - c[0]) * (b[1] - c[1]) - (b[0] - c[0]) * (y - c[1]), d3 = (t - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1]);
+        return !((d1 < -1e-5 || d2 < -1e-5 || d3 < -1e-5) && (d1 > 1e-5 || d2 > 1e-5 || d3 > 1e-5));
+      });
+    }
+    var rc = new THREE.Raycaster(), o = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), dn = new THREE.Vector3(0, -1, 0), hn = new THREE.Vector3();
+    var grounds = paves.slice(); ['floor', 'arch'].forEach(function (k) { if (meshGroups[k]) meshGroups[k].traverse(function (m) { if (m.isMesh && m.material.side !== THREE.BackSide && !isGlass(m)) grounds.push(m); }); });
+    var sus = new Map(); suspendedCeilings.forEach(function (c) { sus.set(c.mesh, c); });
+    var floorsY = D.levels.map(function (L) { return L.elevation + (L._slabTop || 0); });
+    function state(pl, t, li) { // what the wall meets at t: null, or the ceiling's height there and what kind of room
+      var fy = floorsY[li], x = pl.n.x * (pl.d + 0.05) + pl.tan.x * t, z = pl.n.z * (pl.d + 0.05) + pl.tan.z * t; asked++;
+      rc.set(o.set(x, fy + 1.6, z), up); rc.near = 0; rc.far = 9;
+      var h = rc.intersectObjects(ceils, false)[0]; if (!h) return null;
+      var y = h.point.y, dropped = sus.has(h.object);
+      if (y - fy < (dropped ? 1.9 : 2.3) || !onWall(pl, t, y - 0.03)) return null;
+      if (floorsY.some(function (f) { return f > fy + 0.5 && f < y - 2; })) return null; // the storey above asks for it (a void)
+      rc.set(o.set(x, y - 0.04, z), pl.tan); rc.near = 0; rc.far = 6; // inside another wall that meets this one?
+      var w = rc.intersectObjects(encl, false)[0];
+      if (w && hn.copy(w.face.normal).transformDirection(w.object.matrixWorld).dot(pl.tan) > 0.05) return null;
+      x += pl.n.x * 0.35; z += pl.n.z * 0.35;
+      rc.set(o.set(x, fy + 1, z), dn); rc.far = 12; var g = rc.intersectObjects(grounds, false)[0];
+      if (!g || paves.indexOf(g.object) >= 0) return null; // a terrace or a canopy
+      return { y: y, lit: !dropped && isMain(li, x, z), drop: dropped, glow: onWall(pl, t, y - 0.72) ? 0.75 : onWall(pl, t, y - 0.36) ? 0.38 : 0 };
+    }
+    function same(a, b) { return a && b ? Math.abs(a.y - b.y) < 0.008 && a.lit === b.lit && a.glow === b.glow : a === b; }
+    var sides = new Map(); encl.forEach(function (m) { sides.set(m.material, m.material.side); });
+    function walk(pl) {
+        D.levels.forEach(function (L, li) {
+          if (!L.rooms.length && !(L.notes || []).length) return;
+          var fy = floorsY[li], iv = [];
+          pl.tris.filter(function (q) { return q.y1 > fy + 1.9 && q.y0 < fy + 10; }).sort(function (a, b) { return a.t0 - b.t0; }).forEach(function (q) {
+            var l = iv[iv.length - 1]; if (l && q.t0 <= l[1] + 0.004) l[1] = Math.max(l[1], q.t1); else iv.push([q.t0, q.t1]);
+          });
+          iv.forEach(function (r) {
+            var len = r[1] - r[0]; if (len < 0.2) return;
+            var cells = Math.ceil(len / 0.25), step = len / cells, run = null, was = null, wasT = r[0];
+            function open(t, st) { run = st ? { t0: t, st: st } : null; }
+            function close(t) { if (run && t - run.t0 > 0.05) out.push({ pl: pl, t0: run.t0, t1: t, y: run.st.y, lit: run.st.lit, drop: run.st.drop, glow: run.st.glow, li: li }); run = null; }
+            for (var i = 0; i < cells; i++) {
+              var t = r[0] + (i + 0.5) * step, st = state(pl, t, li);
+              if (i === 0) open(r[0], st);
+              else if (!same(was, st)) { // the exact place it changes
+                var a = wasT, b = t; for (var k = 0; k < 7; k++) { var m = (a + b) / 2; if (same(was, state(pl, m, li))) a = m; else b = m; }
+                close((a + b) / 2); open((a + b) / 2, st);
+              }
+              was = st; wasT = t;
+            }
+            close(r[1]);
+          });
+        });
+    }
+    var at0 = 0;
+    (function next() {
+      var t0 = performance.now();
+      sides.forEach(function (v, m) { m.side = THREE.DoubleSide; }); // both faces answer, to know inside a wall from outside
+      try { while (at0 < planes.length && performance.now() - t0 < 10) walk(planes[at0++]); } finally { sides.forEach(function (v, m) { m.side = v; }); }
+      spent += performance.now() - t0;
+      if (at0 < planes.length) setTimeout(next, 4); else finish();
+    })();
+    function finish() {
+    var runs = out.map(function (r) {
+      var n0 = r.pl.n, tn = r.pl.tan, at = function (t) { return new THREE.Vector3(n0.x * r.pl.d + tn.x * t, r.y, n0.z * r.pl.d + tn.z * t); };
+      return { a: at(r.t0), b: at(r.t1), n: n0, off: r.pl.d, y: r.y, lit: r.lit, drop: r.drop, glow: r.glow, li: r.li };
+    });
+    /* A main room's outline (grown from its label) can stop short of its own walls, which left one wall dark
+       beside three lit ones: the LED goes on along the walls that touch, round inside corners and curves, and
+       stops at an outside corner. */
+    var ends = {}, todo = runs.filter(function (r) { return r.lit; });
+    function endKey(i, j) { return i + '|' + j; }
+    runs.forEach(function (r) { [r.a, r.b].forEach(function (p) { var k = endKey(Math.round(p.x * 5), Math.round(p.z * 5)); (ends[k] = ends[k] || []).push({ p: p, q: p === r.a ? r.b : r.a, r: r }); }); });
+    while (todo.length) {
+      var cur = todo.pop();
+      [cur.a, cur.b].forEach(function (p) {
+        for (var i = -1; i < 2; i++) for (var j = -1; j < 2; j++) (ends[endKey(Math.round(p.x * 5) + i, Math.round(p.z * 5) + j)] || []).forEach(function (e) {
+          if (e.r.lit || e.r.drop || e.r.li !== cur.li || Math.abs(e.r.y - cur.y) > 0.01 || Math.hypot(e.p.x - p.x, e.p.z - p.z) > 0.03) return;
+          var dx = e.q.x - e.p.x, dz = e.q.z - e.p.z, l = Math.hypot(dx, dz);
+          if ((dx * cur.n.x + dz * cur.n.z) / l < -0.35 || cur.n.dot(e.r.n) < -0.5) return; // behind this face: an outside corner
+          e.r.lit = true; todo.push(e.r);
+        });
+      });
+    }
+    if (perfEnabled) { gapInfo = { runs: runs, asked: asked, ms: Math.round(spent) }; if (window.__walk) window.__walk.gaps = gapInfo; }
+    done(runs);
+    }
+  }
+  /* The gap is drawn with depth: one flat strip whose pixels look up into a channel 4 cm wide and 7 cm deep:
+     the wall going on up, the edge of the gypsum board (12 mm), dark above, and at the main rooms the hidden LED's
+     light on the wall inside. Runs that meet at a corner are mitred, inside corners and outside ones. */
+  function gapMaterial() {
+    var m = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, clippingPlanes: [cutPlane] });
+    m.onBeforeCompile = function (sh) {
+      sh.uniforms.gapAmb = gapU.gapAmb; sh.uniforms.gapLed = gapU.gapLed;
+      // (three.js r128 gives a basic material no cameraPosition, so the eye is taken from the view matrix)
+      sh.vertexShader = 'attribute vec4 gapN;\nvarying vec4 vGapN;\nvarying vec3 vGapP;\nvarying vec3 vGapE;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvGapN = gapN; vGapP = (modelMatrix * vec4(position, 1.0)).xyz; vGapE = -(viewMatrix[3].xyz * mat3(viewMatrix));');
+      sh.fragmentShader = 'uniform float gapAmb;\nuniform float gapLed;\nvarying vec4 vGapN;\nvarying vec3 vGapP;\nvarying vec3 vGapE;\n' + sh.fragmentShader.replace('#include <map_fragment>', [
+        'float gW = ' + GAP_W.toFixed(3) + ', gH = ' + GAP_H.toFixed(3) + ';',
+        'vec3 gd = normalize(vGapP - vGapE); float ga = clamp(dot(vGapP.xz, vGapN.xy) - vGapN.z, 0.0, gW), gda = dot(gd.xz, vGapN.xy), gdy = max(gd.y, 0.02);',
+        'float gTop = gH / gdy, gSide = gda < 0.0 ? ga / max(-gda, 1e-4) : (gW - ga) / max(gda, 1e-4), gh = min(gTop, gSide) * gdy;',
+        'vec3 gLit = vec3(1.0, 0.72, 0.42) * gapLed * vGapN.w, gc;',
+        'if (gSide < gTop && gda < 0.0) gc = vec3(0.012) + vec3(0.20, 0.19, 0.175) * gapAmb * exp(-gh / 0.012) + gLit * (0.35 + 0.65 * smoothstep(0.0, 0.035, gh));', // the wall, up into the gap
+        'else if (gSide < gTop) gc = gh < 0.0125 ? vec3(0.30, 0.29, 0.275) * gapAmb + gLit * 0.1 : vec3(0.012);', // the board's edge, then the void over it
+        'else gc = vec3(0.012) + gLit * 0.45;',
+        'diffuseColor.rgb = gc;'].join('\n'));
+    };
+    return m;
+  }
+  function drawShadowGaps(runs) {
+    if (!runs.length) return;
+    var pos = [], att = [], ix = [], grid = {}, W = GAP_W;
+    function cell(p) { return Math.round(p.x * 5) + '|' + Math.round(p.z * 5); }
+    runs.forEach(function (r) { [r.a, r.b].forEach(function (p) { (grid[cell(p)] = grid[cell(p)] || []).push({ p: p, r: r }); }); });
+    function inner(p, r) { // the far edge's corner: where the two far edges meet, or straight across
+      var best = null, bd = 0.03, cx = Math.round(p.x * 5), cz = Math.round(p.z * 5);
+      for (var i = -1; i < 2; i++) for (var j = -1; j < 2; j++) (grid[(cx + i) + '|' + (cz + j)] || []).forEach(function (q) {
+        var c = q.r.n.dot(r.n), d = Math.hypot(q.p.x - p.x, q.p.z - p.z);
+        if (q.r !== r && Math.abs(q.r.y - r.y) < 0.01 && Math.abs(c) < 0.97 && d < bd) { bd = d; best = q.r; }
+      });
+      if (!best) return [p.x + r.n.x * W, p.z + r.n.z * W];
+      // on both far edges: n . x = off + W for each wall
+      var a = r.n, b = best.n, da = r.off + W, db = best.off + W, det = a.x * b.z - a.z * b.x;
+      return [(da * b.z - db * a.z) / det, (a.x * db - b.x * da) / det];
+    }
+    runs.forEach(function (r) {
+      var i0 = pos.length / 3, y = r.y - 0.003, ia = inner(r.a, r), ib = inner(r.b, r);
+      pos.push(r.a.x, y, r.a.z, r.b.x, y, r.b.z, ib[0], y, ib[1], ia[0], y, ia[1]);
+      for (var k = 0; k < 4; k++) att.push(r.n.x, r.n.z, r.off, r.lit ? 1 : 0);
+      ix.push(i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3);
+    });
+    var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('gapN', new THREE.Float32BufferAttribute(att, 4)); g.setIndex(ix); g.computeVertexNormals();
+    var gapMesh = new THREE.Mesh(g, gapMaterial()); gapMesh.userData.shadowGap = gapDrawn = true; coveGroup.add(gapMesh);
+    /* The sun crept in under the ceiling: a shadow texel is 2.5 cm on a whole plot and the slab's shadow is taken
+       from its underside, so the top 4 cm of a sunlit wall showed a row of bright teeth. A strip nobody sees,
+       5 cm above the ceiling along each wall, closes that joint in the sun's picture only. */
+    var cp = [], ci = [];
+    runs.forEach(function (r) {
+      var i0 = cp.length / 3, y = r.y + 0.05, n = r.n;
+      [[r.a, -0.1], [r.b, -0.1], [r.b, 0.2], [r.a, 0.2]].forEach(function (c) { cp.push(c[0].x + n.x * c[1], y, c[0].z + n.z * c[1]); });
+      ci.push(i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3);
+    });
+    var cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(cp, 3)); cg.setIndex(ci); cg.computeVertexNormals();
+    var seal = new THREE.Mesh(cg, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide }));
+    seal.castShadow = true; seal.userData.sunSeal = true; coveGroup.add(seal); renderer.shadowMap.needsUpdate = true;
+    // the hidden LED's wash down the top of the wall, only as far down as there is wall
+    var lit = runs.filter(function (r) { return r.lit && r.glow; });
+    if (!lit.length) return;
+    var gp = [], guv = [], gi = [];
+    lit.forEach(function (r) {
+      var i0 = gp.length / 3, x = r.n.x * 0.004, z = r.n.z * 0.004, y0 = r.y - 0.004, y1 = r.y - r.glow;
+      gp.push(r.a.x + x, y0, r.a.z + z, r.b.x + x, y0, r.b.z + z, r.b.x + x, y1, r.b.z + z, r.a.x + x, y1, r.a.z + z);
+      guv.push(0, 1, 1, 1, 1, 0, 0, 0); gi.push(i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3);
+    });
+    var gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3)); gg.setAttribute('uv', new THREE.Float32BufferAttribute(guv, 2)); gg.setIndex(gi);
+    glowMat = glowMat.clone(); glowMat.clippingPlanes = [cutPlane]; glowMat.map = coveWashTexture(); glowMat.side = THREE.DoubleSide;
+    var glow = new THREE.Mesh(gg, glowMat); glow.renderOrder = 2; coveGroup.add(glow);
+  }
+  /* Downlights set out room by room: centred on the room, square to its longest wall, never on a joint of the
+     60 x 60 tiles (every second tile's middle). The plain 1.5 m grid stays only where a space has no outline. */
+  function layoutSpots(ceilingAbove) {
+    D.levels.forEach(function (L, li) {
+      var fy = L.elevation + (L._slabTop || 0), rooms = suspendedCeilings.filter(function (c) { return c.level === li; }).map(function (c) { return { r: c.room, mesh: c.mesh }; });
+      allRooms(L).forEach(function (r) { if (r.poly && r.poly.length >= 3 && !rooms.some(function (q) { return q.r === r; })) rooms.push({ r: r, mesh: null }); });
+      rooms.forEach(function (q) {
+        var plan = q.r.poly.map(function (p) { return [p[0] - CX, CY - p[1]]; }), ax = [1, 0], longest = 0;
+        plan.forEach(function (p, k) { var e = plan[(k + 1) % plan.length], dx = e[0] - p[0], dz = e[1] - p[1], l = dx * dx + dz * dz; if (l > longest) { longest = l; ax = [dx / Math.sqrt(l), dz / Math.sqrt(l)]; } });
+        var ac = [-ax[1], ax[0]], u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
+        plan.forEach(function (p) { var u = p[0] * ax[0] + p[1] * ax[1], v = p[0] * ac[0] + p[1] * ac[1]; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); });
+        function line(a, b) { // even places along one side
+          var len = b - a, n, st; if (q.mesh) { st = 1.2; n = Math.max(1, Math.floor((len - 0.7) / st) + 1); } else { n = Math.max(1, Math.round(len / 1.5)); st = len / n; }
+          var l = []; for (var i = 0; i < n; i++) l.push((a + b) / 2 + (i - (n - 1) / 2) * st); return l;
+        }
+        var made = [];
+        line(u0, u1).forEach(function (u) { line(v0, v1).forEach(function (v) {
+          var x = ax[0] * u + ac[0] * v, z = ax[1] * u + ac[1] * v; if (!inPoly(x + CX, CY - z, q.r.poly)) return;
+          var h = ceilingAbove(x, fy + 1.6, z); if (!h || (q.mesh ? h.object !== q.mesh : h.point.y - fy <= 2.3)) return;
+          made.push({ p: new THREE.Vector3(x, h.point.y - 0.012, z), level: li, ceiling: h.object, set: true });
+        }); });
+        if (!made.length) return;
+        spots = spots.filter(function (s) { return s.set || s.level !== li || !inPoly(s.p.x + CX, CY - s.p.z, q.r.poly); }).concat(made);
+      });
+    });
+  }
   function buildCeilings() {
     var ceils = [];
     if (meshGroups.ceil) meshGroups.ceil.traverse(function (o) { if (o.isMesh && o.material.side !== THREE.BackSide) ceils.push(o); });
@@ -6356,6 +6699,7 @@
         }
       }
     });
+    layoutSpots(ceilingAbove);
     suspendedCeilings.forEach(function (c) {
       if (spots.some(function (s) { return s.ceiling === c.mesh; })) return;
       spots.push({ p: new THREE.Vector3(c.center.x, c.finishedY - 0.012, c.center.y), level: c.level, ceiling: c.mesh });
@@ -6421,10 +6765,10 @@
     });
     buildWashers(washSegs);
     /* The ceiling of the main rooms (user, 2026-12-05: "the band ceilings are ugly", with photos of
-       the look wanted): the ceiling stays one clean flat plane. Round its edge a 4 cm shadow gap holds
-       a hidden warm LED that washes the top of the walls; across the field, slim black linear tracks
+       the look wanted): the ceiling stays one clean flat plane. Along every wall a 4 cm shadow gap
+       (shadowGapRuns) holds a hidden warm LED that washes the top of the walls; across the field, slim black linear tracks
        run along the room's length with lit segments in them. No dropped band, nothing in a void. */
-    var MAIN = { living: 1, majlis: 1, dining: 1, bedroom: 1 }, hz = new THREE.Vector3();
+    var MAIN = { living: 1, majlis: 1, dining: 1, bedroom: 1 };
     // the main rooms: Revit rooms, and spaces Revit only labels (villa 4067 downstairs), grown from the label over the floor
     var zoneCuts = null, ceilRooms = D.levels.map(function (L, li) {
       var list = allRooms(L).filter(function (r) { return MAIN[r.type] && r.poly && r.poly.length >= 3; });
@@ -6435,67 +6779,8 @@
       return list;
     });
     function plainCeiling(h, fy) { return !!h && h.point.y - fy >= 2.3 && !suspendedCeilings.some(function (c) { return c.mesh === h.object; }); }
-    D.levels.forEach(function (L, li) {
-      var fy = L.elevation + (L._slabTop || 0);
-      ceilRooms[li].forEach(function (r) {
-        var plan = r.poly.map(function (p) { return [p[0] - CX, CY - p[1]]; });
-        plan.forEach(function (p, k) {
-          var q = plan[(k + 1) % plan.length], dx = q[0] - p[0], dz = q[1] - p[1], len = Math.hypot(dx, dz);
-          if (len < 0.06) return;
-          var tx = dx / len, tz = dz / len, nx = -tz, nz = tx;
-          if (!inPoly((p[0] + q[0]) / 2 + nx * 0.15 + CX, CY - ((p[1] + q[1]) / 2 + nz * 0.15), r.poly)) { nx = -nx; nz = -nz; }
-          var runs = [];
-          function wallAtOffset(x, y, z) {
-            cr.set(o.set(x, y, z), hz.set(-nx, 0, -nz));
-            cr.near = 0; cr.far = 0.35;
-            var wh = cr.intersectObjects(encl, false)[0];
-            return !!wh && Math.abs(wh.distance - 0.12) < 0.04;
-          }
-          // Sample cell centres and cover the full edge, even when its length is not a multiple of 10 cm.
-          var count = Math.ceil(len / 0.1), step = len / count;
-          for (var cell = 0; cell < count; cell++) {
-            var s0 = (cell + 0.5) * step;
-            var x = p[0] + tx * s0 + nx * 0.12, z = p[1] + tz * s0 + nz * 0.12;
-            var h = ceilingAbove(x, fy + 1.6, z);
-            if (!plainCeiling(h, fy)) continue;
-            var y = h.point.y;
-            // Revit can split the same wall horizontally at a window head or lintel.
-            // Require a face near the ceiling at either probe height.
-            if (!wallAtOffset(x, y - 0.05, z) && !wallAtOffset(x, y - 0.18, z)) continue;
-            var run = runs[runs.length - 1], start = cell * step, end = (cell + 1) * step;
-            if (run && start - run.b < 1e-6 && Math.abs(y - run.y) < 0.008) run.b = end;
-            else runs.push({ a: start, b: end, y: y });
-          }
-          runs.forEach(function (rn) {
-            if (rn.b - rn.a < 0.06) return;
-            segs.push({ a: new THREE.Vector3(p[0] + tx * rn.a, rn.y, p[1] + tz * rn.a), b: new THREE.Vector3(p[0] + tx * rn.b, rn.y, p[1] + tz * rn.b), n: new THREE.Vector3(nx, 0, nz), y: rn.y, li: li });
-          });
-        });
-      });
-    });
-    if (segs.length) {
-      var gapM = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), trackMat, segs.length);
-      var led = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), ledMat, segs.length);
-      var washT = coveWashTexture(), glowM = glowMat.clone(); glowM.clippingPlanes = [cutPlane]; glowM.map = washT; glowM.side = THREE.DoubleSide; glowMat = glowM;
-      var glow = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), glowM, segs.length);
-      var M = new THREE.Matrix4(), R = new THREE.Matrix4(), Rx = new THREE.Matrix4().makeRotationX(Math.PI / 2), Sm = new THREE.Matrix4(), q = new THREE.Vector3();
-      segs.forEach(function (s, i) {
-        var len = s.a.distanceTo(s.b), d = e.subVectors(s.b, s.a).normalize(), th = Math.atan2(-d.z, d.x);
-        if (s.n.x * -d.z + s.n.z * d.x < 0) th += Math.PI; // so the depth and the glow point into the room
-        var mid = q.addVectors(s.a, s.b).multiplyScalar(0.5);
-        R.makeRotationY(th);
-        function put(mesh, along, depth, height, off, y, flat) {
-          Sm.makeScale(along, flat ? depth : height, flat ? 1 : depth);
-          M.makeTranslation(mid.x + s.n.x * off, y, mid.z + s.n.z * off).multiply(R);
-          if (flat) M.multiply(Rx);
-          mesh.setMatrixAt(i, M.multiply(Sm));
-        }
-        put(gapM, len, 0.04, 0.006, 0.02, s.y - 0.002);          // the shadow gap on the ceiling
-        put(led, len, 0.012, 0.004, 0.012, s.y - 0.005);         // the LED in it, close to the wall
-        put(glow, len, 0, 0.75, 0.004, s.y - 0.006 - 0.375);     // its wash down the top of the wall
-      });
-      coveGroup.add(gapM, led, glow);
-    }
+    shadowGapRuns(ceils, encl, paves, function (li, x, z) { return ceilRooms[li].some(function (r) { return inPoly(x + CX, CY - z, r.poly); }); },
+      function (runs) { drawShadowGaps(runs); applyCeiling(); });
     // linear tracks over each main room, along its length
     var tracks = [], lit = [], trackRooms = [];
     D.levels.forEach(function (L, li) {
@@ -6544,7 +6829,7 @@
         tr.th = th;
         trk.setMatrixAt(i, M2.makeTranslation(mid.x, mid.y - 0.009, mid.z).multiply(R2.makeRotationY(th)).multiply(S2.makeScale(len, 0.018, 0.035)));
       });
-      lit.forEach(function (l, i) { seg.setMatrixAt(i, M2.makeTranslation(l.c.x, l.c.y - 0.0185, l.c.z).multiply(R2.makeRotationY(l.th.th)).multiply(S2.makeScale(0.6, 0.002, 0.022))); });
+      lit.forEach(function (l, i) { seg.setMatrixAt(i, M2.makeTranslation(l.c.x, l.c.y - 0.0205, l.c.z).multiply(R2.makeRotationY(l.th.th)).multiply(S2.makeScale(0.6, 0.007, 0.022))); }); // 6 mm proud of the track: flush, it broke into dashes from across the room
       coveGroup.add(trk, seg);
     }
     ceilingTracks = tracks.length;
@@ -6798,8 +7083,8 @@
      along the room. Baths, kitchens and dressing rooms: a dropped ceiling with downlights. Halls and
      service rooms: a flat ceiling with a 1.5 m downlight grid. */
   var CEILS = [{ id: 'cove', ar: 'سقف مودرن بسيط', en: 'Minimal modern ceiling',
-    arD: 'في الصالات والمجالس والطعام وغرف النوم: سقف جبس مستوي نظيف، فاصل ظل 4 سم على المحيط بإضاءة LED دافئة 3000K مخفية تغسل أعلى الحوائط، ومسارات إضاءة خطية سوداء رفيعة بطول الغرفة · الحمامات والمطابخ والدريسنج: سقف ساقط بسبوتات · الممرات والخدمات: سقف مستوي وسبوتات كل 1.5 م',
-    enD: 'Living rooms, majlis, dining and bedrooms: a clean flat gypsum ceiling, a 4 cm perimeter shadow gap with a hidden warm 3000K LED washing the top of the walls, and slim black linear light tracks along the room · baths, kitchens and dressing rooms: a dropped ceiling with downlights · halls and service rooms: flat, downlights every 1.5 m' },
+    arD: 'في الصالات والمجالس والطعام وغرف النوم: سقف جبس مستوي نظيف، فاصل ظل 4 سم عند كل الحوائط بإضاءة LED دافئة 3000K مخفية تغسل أعلاها، ومسارات إضاءة خطية سوداء رفيعة بطول الغرفة · الحمامات والمطابخ والدريسنج: سقف ساقط بنفس فاصل الظل وسبوتات في منتصف البلاطات · الممرات والخدمات: سقف مستوي بنفس فاصل الظل وسبوتات متمركزة في المكان',
+    enD: 'Living rooms, majlis, dining and bedrooms: a clean flat gypsum ceiling, a 4 cm perimeter shadow gap with a hidden warm 3000K LED washing the top of the walls, and slim black linear light tracks along the room · baths, kitchens and dressing rooms: a dropped ceiling with the same shadow gap and downlights centred on the tiles · halls and service rooms: flat, the same shadow gap, downlights centred on the room' },
     // the ceilings exactly as modelled in Revit: none of the gypsum, coves, tracks, downlights, dropped ceilings or chandeliers (the owner, 2026-12-19); ?ceil=revit
     { id: 'revit', ar: 'السقف الأصلي', en: 'Original ceiling', // every project type (villas, buildings, hospitals), user 2026-12-19
       arD: 'السقف زي ما هو في الموديل الأصلي بالظبط: من غير جبس ولا إضاءة مخفية ولا مسارات ولا سبوتات ولا سقف ساقط ولا نجف.',
@@ -6813,9 +7098,10 @@
     suspendedCeilings.forEach(function (c) { c.mesh.visible = sc.id !== 'revit'; }); // the dropped ceilings of baths, kitchens, dressing rooms
     // the step faces and recess shades go with their ceiling; the hidden LED is lit on the original ceiling only (ours has its own coves)
     ceilAdds.forEach(function (m) { m.visible = m.userData.ceilSrc.visible && (m.userData.coveLed ? sc.id === 'revit' : !(m.userData.shade && sc.id === 'revit')); });
+    gapU.gapAmb.value = S.night ? 0.3 : 1; gapU.gapLed.value = S.night ? 1.1 : 0.02;
     if (coveLedMat) coveLedMat.opacity = S.night ? 1 : 0.6;
     revitSpotGroup.visible = sc.id === 'revit' && revitSpotList.length > 0; // Revit's downlights, round and lit
-    if (trimParts.gap) { var fin = SCHEMES.filter(function (x) { return x.id === S.finish; })[0] || SCHEMES[0]; trimParts.gap.visible = (fin.id === 'warm' || fin.id === 'calm') && sc.id !== 'revit'; } // the shadow gap is ours, not Revit's
+    if (trimParts.gap) { var fin = SCHEMES.filter(function (x) { return x.id === S.finish; })[0] || SCHEMES[0]; trimParts.gap.visible = !gapDrawn && (fin.id === 'warm' || fin.id === 'calm') && sc.id !== 'revit'; } // the shadow gap is ours, not Revit's
     revitSpotElems.forEach(function (g) { g.visible = !revitSpotGroup.visible; });
     if (revitSpotMats) { revitSpotMats.big.emissiveIntensity = revitSpotMats.small.emissiveIntensity = COVE_LED ? (S.night ? 2.2 : 1.3) : S.night ? 1.6 : 0.9; if (revitSpotMats.panel) revitSpotMats.panel.emissiveIntensity = S.night ? 1.5 : 0.95; revitSpotMats.glow.opacity = S.night ? 0.5 : 0.14; revitSpotMats.trim.emissiveIntensity = revitSpotMats.plate.emissiveIntensity = S.night ? 0.05 : 0.36; }
     dirtyShadow();
@@ -7620,7 +7906,8 @@
     var k = outdoorKind(b, look);
     if (!k) return null;
     if (k === 'deck') { // the paving has no normals: a smooth-shaded oak drew the terrace black (the owner, 2026-12-18, villa 4067)
-      var dm = makeMaterial({ kind: 'honeyOak', color: new THREE.Color(HONEY_OAK.color), rough: 0.6, metal: 0, tex: 'wood', scale: HONEY_OAK.scale, hsl: { l: 0.6 } }, false);
+      var dm = makeMaterial({ kind: 'honeyOak', color: new THREE.Color(HONEY_OAK.color).multiply(new THREE.Color(0.72, 0.7, 0.78)), rough: 0.6, metal: 0, tex: 'wood', scale: HONEY_OAK.scale, hsl: { l: 0.6 } }, false);
+      // in full sun the indoor honey oak read yellow and flat: weathered a little (its own colour, as the palettes put p.color back)
       dm.userData.outdoor = 'deck'; return dm;
     }
     var p = {
@@ -11935,7 +12222,7 @@
             });
           }));
         });
-      }).then(function () { fitBedsToStands(); dressStands(); floorCullReset(); mergeFurniture(true); pilot.status = 'ready'; perfMark('library-ready'); if (!solids.length) colliders(); warmRays(solids); }).catch(function (e) {
+      }).then(function () { fitBedsToStands(); dressStands(); floorCullReset(); mergeFurniture(true); pilot.status = 'ready'; tvScreens(); perfMark('library-ready'); if (!solids.length) colliders(); warmRays(solids); }).catch(function (e) {
         pilot.status = 'fallback';
         console.warn('showcase furniture:', e);
       }).finally(function () { pilot.jobs.length = 0; });
@@ -12844,7 +13131,7 @@
      shorter"). Each row presses the button that already does the job, so there is one place for the logic. */
   function menuGroups() {
     var inWalk = S.walk, phone = MOB.matches;
-    var show = [{ b: 'bFurn', sw: 1 }, { b: 'bGarden', sw: 1 }, { b: 'bPalms', sw: 1 }, { b: 'bWalls', sw: 1 }];
+    var show = [{ b: 'bFurn', sw: 1 }, { b: 'bGarden', sw: 1 }, { b: 'bPalms', sw: 1 }, { b: 'bWalls', sw: 1 }, { t: T('two'), on: S.two, sw: 1, fn: function () { setTwo(!S.two); } }];
     var tools = [{ b: 'bTour', t: T('tourG') }, { b: 'bMeasure' }, { b: 'bNote' }, { b: 'bPlan', off: 'bDoll' }, { b: 'bReset', t: T('resetV') }];
     var save = [{ b: 'btnPhoto' }, { b: 'btnVideo' }, { b: 'btnCameraRoute' }];
     var more = [
@@ -12912,6 +13199,7 @@
     try { if (localStorage.getItem('nitaq.side') === '1') $('app').classList.add('side-open'); } catch (e) { /* private mode */ }
   }
   presentReady = true;
+  try { if (localStorage.getItem('nitaq.two') === '0') S.two = false; } catch (e) { /* private mode */ }
   if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) { S.bob = false; S.auto = false; }
   loadNotes();
 

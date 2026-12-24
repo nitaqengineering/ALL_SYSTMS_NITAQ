@@ -76,9 +76,18 @@ assert.ok(js.includes('function enterVilla()') && js.includes('function droneFra
 }
 // softer shadows (user, 2026-12-08: "the shadows are too dark"): AO capped at 40 %, radius 0.5, lighter contact core
 assert.ok(js.includes('min(cap, oc * strength)') && js.includes("cap: { value: +(debugParams.get('aoCap') || 0.28) }") && js.includes("sa.maxDistance = +(debugParams.get('aoMax') || 0.005);") && js.includes("G.userData.kind !== 'table'") && js.includes('map: contactTexture(), transparent: true, opacity: 0.26'), 'contact shading stays local and does not paint the whole tabletop footprint on the floor');
-assert.ok(js.includes('x = max(x - lift, 0.0) / (1.0 - lift); x = mix(x, x * x * (3.0 - 2.0 * x), con);') && js.includes("lift: { value: +(debugParams.get('gL') || 0.03) }"), 'the walk grade sets a black level and a filmic contrast (effects pass 2026-12-12)');
+assert.ok(js.includes('x = max(x - lift, 0.0) / (1.0 - lift); x = mix(mix(x, x * x * (3.0 - 2.0 * x), con), roomCurve(x), room);') && js.includes("lift: { value: +(debugParams.get('gL') || 0.02) }"), 'the walk grade sets a black level and a filmic contrast (effects pass 2026-12-12)');
 assert.ok(js.includes('targets = [vz + Math.PI + SUN_OFF, vz + Math.PI - SUN_OFF]') && js.includes("get('sunOff') || 40") && js.includes('MIN = 22 * Math.PI / 180'), 'the sun stands about 40 degrees off the back of the arrival view and never square on a facade, so outdoor shadows fall where the visitor looks (owner, 2026-12-12)');
-assert.ok(js.includes('sun.intensity = SUN_IN + (2.5 - SUN_IN) * o;') && js.includes("get('sunIn') || 3.2"), 'indoors the sun through the windows reads as real sun patches (owner, 2026-12-12)');
+// the owner, 2026-12-24: "burnt or pale": rooms get their own curve, white ends short of 1, and the baked room light stops at the door
+assert.ok(js.includes("get('ex') || 0.82)") && js.includes('gp.uniforms.room = ROOM_U;') && js.includes('GI_K * (1 - outAmt)'), 'no burnt or pale day picture: room curve shared with the pass, baked light indoors only');
+{ // the curve as the shader has it: rising, deeper below the walls' light, never pure white
+  const [, piv] = js.match(/get\('gP'\) \|\| ([\d.]+)/).map(Number), [, deep] = js.match(/get\('gD'\) \|\| ([\d.]+)/).map(Number);
+  assert.ok(js.includes('return b * (1.0 - deep * (1.0 - b / piv)) + (1.0 - piv) * t * (1.0 + deep - (deep + 0.06) * t); }'));
+  const f = (x) => { const t = Math.max(x - piv, 0) / (1 - piv), b = Math.min(x, piv); return b * (1 - deep * (1 - b / piv)) + (1 - piv) * t * (1 + deep - (deep + 0.06) * t); };
+  for (let x = 0; x < 1; x += 0.01) assert.ok(f(x + 0.01) >= f(x) - 1e-9, `the room curve rises at ${x}`);
+  assert.ok(f(0.25) < 0.2 && f(1) < 0.98 && f(1) > 0.93, 'deeper shade, soft whites');
+}
+assert.ok(js.includes('sun.intensity = SUN_IN + (2.5 - SUN_IN) * o;') && js.includes("get('sunIn') || 2.8"), 'indoors the sun through the windows reads as real sun patches (owner, 2026-12-12)');
 // shortcomings after the realism pass (2026-12-05): brass shoes on the dining chair, metals stay bright, AO on by default on a desktop
 assert.ok(/legs4\(.*sabot='metal', sabot_h=\.065\)/.test(readFileSync('tools/revit/build-furniture-library.py', 'utf8')), 'the dining chair stands on 6.5 cm brass shoes, as on board 02');
 assert.ok(js.includes('m2.metalness > 0.5 ? Math.max(k, 0.85) : dark ? 0.15 : k'), 'brass and chrome keep their reflections indoors (dark glosses: little of the room light, 2026-12-12)');
@@ -92,7 +101,7 @@ assert.ok(js.includes('canon[idx[i]]') && js.includes('var joint = edgeQueue.fil
 assert.ok(js.includes("wall: '#F3F1EC'") && js.includes('if (wall) mat.userData.triBump = 0.0002;'), 'walls: light warm limewash with a faint plaster relief');
 assert.ok(js.includes('W.lift = 0; W.crouch = false; // a saved view') && js.includes('.concat(W.lift ? [r3(W.lift)] : [])') && js.includes('W.lift = Math.max(0.4 - EYE, Math.min(40, n[6] || 0))') && js.includes('else if (left.length === 1 && gone.length)'), 'GPT review: views reset or keep the Q/E height; back-to-back faces cancel in pairs');
 assert.ok(js.includes("function outdoorKind(b, look)") && js.includes("var glass = b.opacity < 1 && !water;") && js.includes('grass: lawn, interlock: interlock, ripple: ripple') && js.includes('flat shading stays: the paving has no normals'), 'outdoor: water is water (not window glass, never black), lawns and interlock textured');
-assert.ok(js.includes('Math.max(tb.topH + 1.2, Math.min(2.4, H - 0.7))') && js.includes('return !!wh && Math.abs(wh.distance - 0.12) < 0.04;') && js.includes('step = len / count;') && js.includes('!wallAtOffset(x, y - 0.05, z) && !wallAtOffset(x, y - 0.18, z)') && html.includes('<div hidden><!-- the list of spaces is not shown'), 'dining pendant over the eye; cove wash only on a wall at the room edge; spaces list hidden');
+assert.ok(js.includes('Math.max(tb.topH + 1.2, Math.min(2.4, H - 0.7))') && js.includes('!onWall(pl, t, y - 0.03)) return null;') && js.includes('glow: onWall(pl, t, y - 0.72) ? 0.75') && html.includes('<div hidden><!-- the list of spaces is not shown'), 'dining pendant over the eye; cove wash only on a wall at the room edge; spaces list hidden');
 assert.ok(js.includes('mirrorGroup.add(mir); mirrorStandIn(mir);') && js.includes('var reach = pl.named ? 0.15 : 0.1;'), 'every mirror has a polished stand-in (only the nearest renders live); plain glass on a wet-room wall is a mirror');
 assert.ok(js.includes('dryFloorRoughnessOffset = (1.0 - marbleColor.g) * 0.08;') && js.includes('ROUGH.zoneFloor.toFixed(2)'), 'floor shader distinguishes honed marble and matte porcelain using the existing colour sample');
 assert.ok(js.includes('coverGeometry.computeVertexNormals()') && js.includes('body.add(cover)'), 'fallback bed cover is a draped surface with smooth normals');
@@ -175,8 +184,19 @@ console.log('PASS showcase presentation: every viewer id exists in the page; rea
     ['shader programs are started together', /warmThen\(shoot, function/],
     ['at rest the picture is still drawn four times a second', /now - lastDraw < 250/],
     ['a mild look up or down shifts the lens, walls stay upright', /camera\.rotation\.set\(s - down, -yaw, roll, 'YXZ'\); setShift\(-Math\.tan\(s\)\)/],
+    ['a facade seen from close by stands straight (two-point perspective)', /if \(SHIFT_LENS && S\.two\) return Math\.max\(-LENS_MAX, Math\.min\(LENS_MAX, down\)\)/],
     ['the sun goes back to its place when the visitor moves', /if \(busy\) \{ restN = 0; sunBack\(\); \}/],
     ['a room opens with nothing filling the foot of the picture', /function footCrowd\(/],
+    ['the shadow gap follows every wall, dropped ceilings too', /y - fy < \(dropped \? 1\.9 : 2\.3\)/],
+    ['the shadow gap never holds up opening', /performance\.now\(\) - t0 < 10\) walk\(planes\[at0\+\+\]\)/],
+    ['corners of the shadow gap are mitred', /where the two far edges meet/],
+    ['the gap looks into its depth from the real eye (a basic material gets no cameraPosition)', /vGapE = -\(viewMatrix\[3\]\.xyz \* mat3\(viewMatrix\)\);/],
+    ['the hidden light goes on along every wall of the room', /e\.r\.lit = true; todo\.push\(e\.r\);/],
+    ['no sun creeps in under the ceiling', /seal\.castShadow = true;/],
+    ['downlights are centred on the room and its tiles', /layoutSpots\(ceilingAbove\);/],
+    ['a switched-off television shows the room, one screen at a time and not on every frame', /pilot\.status = 'ready'; tvScreens\(\);/],
+    ['the television reflection is limited while walking', /if \(same \|\| \(u\.cam && now - u\.at < u\.gap\)\) return;/],
+    ['phones and slow computers keep the plain sheen', /able = !PILOT_LOD1 && !aoBlocked;/],
     ['stepping over a low wall starts from outdoor ground', /!outdoorGround\(here\.object\)\) return false/],
   ]) if (!re.test(v)) { console.error('FAIL speed: ' + what); process.exit(1); }
   console.log('PASS showcase speed: rays, shaders, rest, lens');

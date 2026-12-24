@@ -494,7 +494,7 @@ aside{overflow:auto;border-inline-start:1px solid var(--line);padding:24px;displ
   var p = (q.get('p') || 'sample-villa').toLowerCase();
   if (!/^[a-z0-9-]{1,60}$/.test(p)) p = 'sample-villa';
   // Change with showcase.js so released pages request the matching viewer.
-  var viewerSrc = 'showcase.js?v=16ab0847f539d0b6';
+  var viewerSrc = 'showcase.js?v=ba56b5270d3089df';
   function load(src, next, bad) { var s = document.createElement('script'); s.src = src; s.onload = next || null; s.onerror = bad || function () { fail('تعذّر تحميل العرض. تأكد من الإنترنت وحدّث الصفحة.'); }; document.body.appendChild(s); }
   function fail(msg) {
     document.getElementById('app').classList.add('failed');
