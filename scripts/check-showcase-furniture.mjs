@@ -324,6 +324,12 @@ assert.match(viewer, /if \(draw === floorMarble\) photoUpgrade\(t, PHOTO\.floorM
 assert.match(viewer, /var N = PILOT_LOD1 \? 512 : 1024/, 'phones take half the size');
 assert.match(viewer, /target\[i\] \/ Math\.max\(1, m\[i\]\)/, 'each photo is brought to the drawn pattern\'s average colour');
 assert.match(viewer, /im\.onerror = function \(\) \{[^}]*ok\(null\); \}/, 'a missing photo leaves the drawn pattern');
+// Relief and real plants (owner, 2026-12-26)
+for (const f of ['carpet', 'carpet-relief', 'linen-relief', 'leather-relief', 'marble-tops-relief', 'oak-relief', 'plaster-relief']) assert.ok(existsSync(new URL(`../public/showcase/textures/${f}.jpg`, import.meta.url)), `textures/${f}.jpg ships`);
+for (const c of ['PH-PL02', 'PH-PL03', 'PH-PL04']) for (const f of ['model', 'lod1']) assert.ok(existsSync(new URL(`../public/showcase/furniture/real/${c}/${f}.glb`, import.meta.url)), `${c}/${f}.glb ships`);
+assert.match(viewer, /RELIEF_ON === null \? PILOT_LOD1 : !RELIEF_ON/, 'phones skip the relief');
+assert.match(viewer, /\.catch\(function \(e\) \{ console\.warn\('showcase plant '[^\n]*olive\(\)/, 'a plant that does not load leaves the drawn olive');
+assert.match(viewer, /plantFit\(G, parts\.rim/, 'no leaf goes through a wall');
 // Room light (owner, 2026-12-12): walking by day, a cube picture of the room is the environment
 assert.match(viewer, /if \(MESH\) roomProbe\(dt\);/, 'the room light runs every frame');
 assert.match(viewer, /function probeWanted\(\) \{ return MESH && S\.walk && !S\.night && meshReady && debugParams\.get\('probe'\) !== 'off'; \}/, 'walking by day only; ?probe=off keeps the sky light');

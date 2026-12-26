@@ -1,6 +1,6 @@
 # Real furniture models
 
-The PH-CT01 to PH-VA01 models come from Poly Haven (https://polyhaven.com) and are released under
+The PH models below come from Poly Haven (https://polyhaven.com) and are released under
 CC0 (public domain): free to use, change and publish, no attribution required. The GLBs were
 re-rooted (floor, centre of the rear edge, +Z forward) and their textures re-encoded; the
 geometry and the materials are the artists' own.
@@ -14,6 +14,12 @@ geometry and the materials are the artists' own.
 | PH-TV01 | modern_wooden_cabinet |
 | PH-PL01 | potted_plant_04 |
 | PH-VA01 | ceramic_vase_03 |
+| PH-PL02 | pachira_aquatica_01 (variant d) |
+| PH-PL03 | pachira_aquatica_01 (variant c) |
+| PH-PL04 | potted_plant_02 (the plant without its pot) |
+
+PH-PL02 to PH-PL04 (downloaded 2026-12-26) are rooted at the soil and their triangles reduced;
+the viewer stands them in its own planter.
 
 ## CC BY 4.0 (attribution required)
 
