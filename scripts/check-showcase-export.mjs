@@ -41,7 +41,7 @@ try {
   const ex = {project: {name: '107-Villa.rvt', ref: 'T'}, views: [], furniture: [], skipped: [{what: 'room', id: 9}],
     levels: [level('GR', 0, {rooms: [{id: '1', name: 'Bath', type: 'wet', typeSource: 'name', area: 6, poly: sq(0, 0, 3, 2)}], slabs: [{poly: sq(0, 0, 12, 10), top: 0}]})]};
   const tri = (x) => [x, 0, 0, x + 4000, 0, 0, x, 3000, 0];
-  const mesh = {looks: {}, doors: [], info: {sectionBox: true, links: 0, failed: 1, lostImages: ['NQ Oak']}, buckets: {
+  const mesh = {looks: {}, doors: [], view: '{3D}', info: {sectionBox: true, links: 0, failed: 1, failedNames: ['Doors: Entrance'], viewFrom: 'WORK', viewHid: ['الفرش'], stillHidden: [], lostImages: ['NQ Oak']}, buckets: {
     'wall|240,240,240|0|': {p: tri(0), i: [0, 1, 2]}, 'ext|200,200,200|0|': {p: tri(0), i: [1, 2, 0]}, 'arch|90,90,90|0|': {p: tri(0), i: [2, 1, 0]}, 'pave|90,90,90|0|': {p: tri(300000), i: [0, 1, 2]}}};
   writeFileSync(join(dir, 'export.json'), JSON.stringify(ex)); writeFileSync(join(dir, 'mesh.json'), JSON.stringify(mesh)); writeFileSync(join(dir, 'cfg.json'), '{}');
   execFileSync(process.execPath, ['tools/revit/showcase_build.mjs', join(dir, 'export.json'), 'test-villa', join(dir, 'cfg.json'), join(dir, 'mesh.json'), dir], {stdio: 'pipe', cwd: new URL('..', import.meta.url)});
@@ -50,9 +50,11 @@ try {
   assert.equal(D.mesh.buckets.map((b) => b.grp).sort().join(), 'arch,wall', 'the doubled face and the forgotten piece are gone, the face looking the other way stays');
   assert.equal(D.mesh.step, 1, 'the model keeps its 1 mm');
   assert.equal(D.project.name, '107-Villa', 'the file ending is not part of the villa name');
-  assert.deepEqual({...D.exportInfo, lostImages: [...D.exportInfo.lostImages]}, {step: 1, sectionBox: true, links: 0, skipped: 2, lostImages: ['NQ Oak']});
+  assert.deepEqual(JSON.parse(JSON.stringify(D.exportInfo)), {step: 1, sectionBox: true, links: 0, skipped: 2, lostImages: ['NQ Oak'], skippedNames: ['Doors: Entrance'], view: '{3D}', viewFrom: 'WORK', viewHid: ['الفرش'], stillHidden: []});
   const r = checkVilla({data: D, bin: readFileSync(join(dir, 'test-villa.bin'))});
   assert.ok(r.warnings.length >= 3, 'a section box, skipped elements and a lost image are told before the upload');
+  assert.ok(r.warnings.some((w) => w.ar.includes('Doors: Entrance')), 'an element left out is told by its name');
+  assert.ok(r.notices.some((w) => w.ar.includes('WORK') && w.ar.includes('الفرش')), 'a view that hid the furniture is told');
 } finally { rmSync(dir, {recursive: true, force: true}); }
 
 // 3. the exporters
@@ -64,7 +66,9 @@ for (const [name, src] of [['showcase_export.py', plan], ['showcase_export_mesh.
 for (const [what, src, re] of [
   ['one bad element does not stop the plan', plan, /def guarded\(what, el, fn\)/], ['only the main design option', plan, /def in_design\(/], ['rooms of the last phase', plan, /def of_last_phase|of_last_phase =/],
   ['a missing 3D element is counted, not fatal', solid, /failed\.append\(/], ['ElementId in 2024 and 2026', solid, /def eid\(/], ['ElementId in 2024 and 2026 (plan)', plan, /def eid\(/],
-  ['a stair is exported once', solid, /def part_of_stair\(/], ['linked models', solid, /def add_link\(/], ['categories by id', solid, /def cat_ids\(/], ['names in any language', solid, /def js\(/]]) assert.match(src, re, what);
+  ['a stair is exported once', solid, /def part_of_stair\(/], ['linked models', solid, /def add_link\(/], ['categories by id', solid, /def cat_ids\(/], ['names in any language', solid, /def js\(/],
+  ['a door in a curtain wall (no location point) is exported', solid, /p = d\.Location\.Point if spot else c/], ['a door that cannot swing still stands', solid, /hs, route = \[\], None/],
+  ['a working view that hides the furniture is not what the visitor gets', solid, /def hidden_in\(/]]) assert.match(src, re, what);
 let python = null; for (const p of ['python', 'python3']) { try { execFileSync(p, ['--version'], {stdio: 'pipe'}); python = p; break; } catch { /* not here */ } }
 if (python) for (const src of ['showcase_export.py', 'showcase_export_mesh.py']) execFileSync(python, ['-c', 'import ast,io,sys; ast.parse(io.open(sys.argv[1], encoding="utf-8").read())', 'tools/revit/' + src], {stdio: 'pipe', cwd: new URL('..', import.meta.url)});
 
@@ -86,4 +90,5 @@ for (const [what, re] of [
   ['a frame taken away stays away', /if \(live && !live\[t\]\) continue;/],
   ['a model without rooms does not say 0 bedrooms', /if \(all\.length\) facts\.push/]
 ]) assert.match(js, re, what);
+assert.ok(!/sconces|gardenLamps/.test(js), 'no wall lights are invented on the facade or indoors');
 console.log('PASS showcase export: storeys, spaces and rooms by name; far texts, doubled faces and forgotten pieces out; one bad element never stops it; the package is complete; the notes hold on every villa');

@@ -31,6 +31,31 @@ if not isinstance(view, DB.View3D) or view.IsTemplate or view.IsPerspective:
     view = ([v for v in views3d if v.Name == '{3D}'] or [v for v in views3d if v.Name.startswith('{3D')] or views3d)[0]
 
 
+# A working view often hides categories to stay light (villa 4006, "3D - WORK FAST": the furniture, the bathrooms
+# and the joinery were hidden, and the showcase came out empty). What counts is what the model holds: when the
+# view hides some of it, the {3D} view, or the one hiding least, is read instead, and the engineer is told.
+MUST = [(getattr(DB.BuiltInCategory, b), ar) for b, ar in (
+    ('OST_Walls', u'الحوائط'), ('OST_Floors', u'الأرضيات'), ('OST_Roofs', u'الأسقف'), ('OST_Doors', u'الأبواب'),
+    ('OST_Windows', u'الشبابيك'), ('OST_CurtainWallPanels', u'زجاج الواجهات'), ('OST_CurtainWallMullions', u'قطاعات الواجهات'),
+    ('OST_Stairs', u'السلالم'), ('OST_StairsRailing', u'الدرابزين'), ('OST_Furniture', u'الفرش'), ('OST_FurnitureSystems', u'أنظمة الفرش'),
+    ('OST_PlumbingFixtures', u'الأدوات الصحية'), ('OST_Casework', u'الدواليب والمطبخ')) if hasattr(DB.BuiltInCategory, b)]
+
+
+def hidden_in(v):
+    return [ar for bic, ar in MUST if v.GetCategoryHidden(DB.ElementId(bic))
+            and DB.FilteredElementCollector(doc).OfCategory(bic).WhereElementIsNotElementType().GetElementCount()]
+
+
+view_from, view_hid = view.Name, hidden_in(view)
+if view_hid:
+    ranked = sorted([(len(hidden_in(v)), 0 if v.Name == '{3D}' else 1 if v.Name.startswith('{3D') else 2, v.Name, v)
+                     for v in DB.FilteredElementCollector(doc).OfClass(DB.View3D)
+                     if not v.IsTemplate and not v.IsPerspective and not v.IsSectionBoxActive], key=lambda q: q[:3])
+    if ranked and ranked[0][0] < len(view_hid):
+        view = ranked[0][3]
+still_hidden = hidden_in(view)
+
+
 # Categories are read by their fixed Revit number, never by their name: the names follow Revit's
 # language and change between versions (Topography became Toposolid in 2024).
 def cat_ids(pairs):
@@ -555,18 +580,22 @@ def arcs(geo, out):
 
 
 def hinges_of(d):
-    pv = plans.get(eid(d.LevelId))
-    if pv is None or not isinstance(d.Location, DB.LocationPoint):
+    # a door set in a curtain wall has no location point (villa 4006: its wooden entrance door was left out)
+    # and may have no level either: any plan draws its swing, and its hinges stand on the wall line
+    spot = isinstance(d.Location, DB.LocationPoint)
+    pv = plans.get(eid(d.LevelId)) or (None if spot or not plans else list(plans.values())[0])
+    if pv is None:
         return []
     o = DB.Options()
     o.View = pv
     geo = d.get_Geometry(o)
     if geo is None:
         return []
-    p, f = d.Location.Point, d.FacingOrientation
+    f = d.FacingOrientation
     out = []
     for a in arcs(geo, []):
         c, e0, e1 = a.Center, a.GetEndPoint(0), a.GetEndPoint(1)
+        p = d.Location.Point if spot else c
         closed, opened = (e0, e1) if abs((e0 - p).DotProduct(f)) < abs((e1 - p).DotProduct(f)) else (e1, e0)
         u, w = closed - c, opened - c
         sign = 1 if u.X * w.Y - u.Y * w.X > 0 else -1
@@ -575,14 +604,27 @@ def hinges_of(d):
     return out
 
 
+def leaf_shaped(solid):  # a thin panel, not a frame bar: its second longest side is wide
+    bb = solid.GetBoundingBox()
+    q = bb.Max - bb.Min
+    a = sorted([q.X * 0.3048, q.Y * 0.3048, q.Z * 0.3048])
+    return a[0] < 0.15 and a[1] > 0.3 and a[2] > 1.5
+
+
 def door_route(d, di, hinges):
-    p, h = d.Location.Point, d.HandOrientation
+    h, spot = d.HandOrientation, isinstance(d.Location, DB.LocationPoint)
+    if spot:
+        p = d.Location.Point
+    elif hinges:  # in a curtain wall: the middle of its hinges
+        p = DB.XYZ(sum(q[0] for q in hinges) / len(hinges) / 0.3048, sum(q[1] for q in hinges) / len(hinges) / 0.3048, 0)
+    else:
+        p = None
     def route(solid):
         gs = doc.GetElement(solid.GraphicsStyleId)
         sub = gs.GraphicsStyleCategory.Name.strip().lower() if gs is not None else ''
         if sub in HIDDEN:
             return None
-        if sub not in LEAF or not hinges:
+        if not hinges or not (sub in LEAF or not spot and not sub and leaf_shaped(solid)):
             return 'door'
         if len(hinges) == 1:
             return 'leaf:%d:0' % di
@@ -673,8 +715,11 @@ def add_element(e):
             grp = 'furn:%d' % element_id
     route = None
     if cat == 'Doors':
-        hs = hinges_of(e)
-        route = door_route(e, len(doors), hs)
+        try:
+            hs = hinges_of(e)
+            route = door_route(e, len(doors), hs)
+        except Exception:  # a door that cannot swing still stands in its place
+            hs, route = [], None
         doors.append({'id': eid(e.Id), 'hinges': hs})
     sym = eid(e.Symbol.Id) if grp.startswith('furn') and isinstance(e, DB.FamilyInstance) and e.Symbol else None
     if sym is not None and sym in heavy_cells:  # the same heavy type again: merged as it is read
@@ -730,13 +775,17 @@ for e in DB.FilteredElementCollector(doc, view.Id).WhereElementIsNotElementType(
             add_element(e)
     except Exception as err:  # one bad element never stops the export: it is left out and counted
         touched, CLUSTER = None, None
-        failed.append({'id': eid(e.Id), 'why': type(err).__name__})
+        try:
+            what = u'%s: %s' % (e.Category.Name, e.Name)
+        except Exception:
+            what = u''
+        failed.append({'id': eid(e.Id), 'why': type(err).__name__, 'what': what})
 if not stats['tris']:
     raise Exception(u'الـ 3D View "%s" فاضي: مفيش عناصر ظاهرة فيه. افتح 3D View فيه الفيلا كاملة وجرّب تاني.' % view.Name)
 
 # Written by hand: json.dumps on millions of numbers is slow under IronPython.
 f = io.open(OUT, 'w', encoding='utf-8')
-info = {'sectionBox': bool(view.IsSectionBoxActive), 'links': links, 'failed': len(failed), 'lostImages': sorted(set(lost_images))}
+info = {'viewFrom': view_from, 'viewHid': view_hid, 'stillHidden': still_hidden, 'sectionBox': bool(view.IsSectionBoxActive), 'links': links, 'failed': len(failed), 'failedNames': [q['what'] or str(q['id']) for q in failed[:5]], 'lostImages': sorted(set(lost_images))}
 f.write(u'{"view":%s,"info":%s,"buckets":{' % (js(view.Name), js(info)))
 for n, (k, b) in enumerate(buckets.items()):
     f.write(u'%s"%s":{"p":[%s],"i":[%s]}' % (u',' if n else u'', k, u','.join(map(str, b['p'])), u','.join(map(str, b['i']))))

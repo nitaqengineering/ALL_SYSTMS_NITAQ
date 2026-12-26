@@ -85,7 +85,8 @@ if (meshPath) {
   out.mesh.file = `data/${slug}.bin`;
   // what the export could not take, for the check before the upload
   const info = mesh.info || {};
-  out.exportInfo = {step: out.mesh.step, sectionBox: !!info.sectionBox, links: info.links || 0, skipped: (info.failed || 0) + (ex.skipped || []).length, lostImages: info.lostImages || []};
+  out.exportInfo = {step: out.mesh.step, sectionBox: !!info.sectionBox, links: info.links || 0, skipped: (info.failed || 0) + (ex.skipped || []).length, lostImages: info.lostImages || [],
+    skippedNames: info.failedNames || [], view: mesh.view || '', viewFrom: info.viewFrom || '', viewHid: info.viewHid || [], stillHidden: info.stillHidden || []};
   // The real geometry replaces the rebuilt walls and site; rooms and slabs stay for labels and bounds.
   out.levels.forEach((L) => {
     L.doorOpenings = (L.walls || []).flatMap((wall) => {

@@ -7525,7 +7525,7 @@
   for (var pi = 0; pi < 8; pi++) { var pl = new THREE.SpotLight(0xFFD2A0, 0, 7, Math.PI / 3, 0.7, 2); pool.push(pl); scene.add(pl); scene.add(pl.target); }
   var lastPick = 0;
   function nightLights(now) {
-    var outside = MESH && S.night && S.walk && S.garden && gardenLamps.length > 0 && openSkyAbove();
+    var outside = MESH && S.night && S.walk && S.garden && !!gardenInfo && openSkyAbove();
     var on = MESH && S.night && (outside || spots.length || bandLights.length || revitSpotList.length);
     if (!on) { if (glassMat && FRESH) glassMat.emissive.setHex(0x000000); pool.forEach(function (l) { l.intensity = 0; }); return; }
     if (now - lastPick < 250) return;
@@ -7536,12 +7536,11 @@
     // the nearest lights, at least 2.2 m apart: the lit segments of one track sit 1.2 m apart, and six
     // of them together burnt the living room white at night (user, 2026-12-05)
     var picked = ch.slice();
-    if (FRESH && S.walk) { // under the open sky the blue hour lights the facades and the rooms' warm fill stays indoors, so the wall lights read
+    if (FRESH && S.walk) { // under the open sky the blue hour lights the facades and the rooms' warm fill stays indoors
       hemi.intensity = outside ? 0.34 : 0.15; hemi.color.set(outside ? 0x5F82E0 : 0xB08A62); hemi.groundColor.set(outside ? 0x5A5148 : 0xcfc8bb); // dusk from above, the lit paving from below
       keyLight.intensity = outside ? 0.05 : 0.2; fillLight.intensity = keyLight.intensity * 0.55;
       renderer.toneMappingExposure = outside ? 0.72 : 1.12;
           }
-    if (outside) picked = gardenLamps.slice().sort(near).slice(0, 4); // the wall lights nearest the visitor, then the rooms behind the glass
     (S.ceil === 'revit' && revitSpotList.length ? revitSpotList : spots.concat(bandLights)).filter(function (s) { return s.level === li; }).sort(near).some(function (s) {
       if (picked.length >= pool.length) return true;
       if (!picked.some(function (q) { return q.p.distanceToSquared(s.p) < 2.2 * 2.2; })) picked.push(s);
@@ -7601,20 +7600,18 @@
     applyCeiling();
   }
   /* ---------- proposed garden and facade lighting (the owner, 2026-12-23) ----------
-     A bare plot reads as an unfinished model. Palms and wall lights are placed
+     A bare plot reads as an unfinished model. Palms are placed
      where the exported model proves there is room for them, and nowhere else. They are a display
-     proposal, not part of the Revit design: one button (S.garden) hides them and their light, and the palms have
-     their own (S.palms), off at first. No small shrubs and no path lights in the yard (the owner, 2026-12-26).
-     Two kinds of small GPU maps answer "what is here": one from straight above (lawn, building, height)
-     and one per facade (solid wall or opening), so no slow ray casting is needed.
+     proposal, not part of the Revit design: one button (S.garden) hides it, and the palms have
+     their own (S.palms), off at first. No small shrubs, no path lights and no wall lights, outside or in (the owner, 2026-12-26):
+     a lamp stands only where Revit has one.
+     A small GPU map from straight above answers "what is here" (lawn, building, height), so no slow ray casting is needed.
      Everything is instanced geometry without see-through textures, and adds no lamps to the scene. */
-  var gardenGroup = new THREE.Group(), palmGroup = new THREE.Group(), gardenFar = new THREE.Group(), hoodGroup = new THREE.Group(), hoodLit = null, gardenGlow = [], gardenLamps = [], gardenLens = null, gardenInfo = null;
+  var gardenGroup = new THREE.Group(), palmGroup = new THREE.Group(), gardenFar = new THREE.Group(), hoodGroup = new THREE.Group(), hoodLit = null, gardenInfo = null;
   scene.add(gardenGroup); scene.add(palmGroup);
   function gardenShow() {
     gardenGroup.visible = hoodGroup.visible = S.garden; if (hoodLit) hoodLit.emissiveIntensity = S.night ? 1.1 : 0;
     palmGroup.visible = gardenFar.visible = S.palms; // palms are optional, off until asked for (the owner, 2026-12-23)
-    gardenGlow.forEach(function (m) { m.visible = S.night; });
-    if (gardenLens) gardenLens.emissiveIntensity = S.night ? 1.6 : 0.12;
   }
   // Renders the given meshes with an orthographic camera; each pixel holds an id and a 16-bit distance from the camera.
   function idMap(list, cam2, w, h) {
@@ -7837,66 +7834,7 @@
     instances(palmGeo(5.4, 20, 10, 23), green, far, gardenFar, false, [0.8, 0.6]);
     outsideGround.parent.add(gardenFar);
     var hood = buildHood(size, ctr, grade, phone, rng(77), instances);
-    // solid wall faces round the house, one small map per side
-    var hb = houseBox(), hc = hb.getCenter(new THREE.Vector3()), hs = hb.getSize(new THREE.Vector3()), R = Math.hypot(hs.x, hs.z) / 2 + 5, ua = planAxis(), phi = Math.atan2(ua[0], -ua[1]);
-    var fpx = 0.1, fw = Math.ceil(2 * R / fpx), lo = grade - 0.2, fh = 48, sconces = [];
-    for (var sd = 0; sd < 4; sd++) {
-      var dir = new THREE.Vector3(Math.sin(phi + sd * Math.PI / 2), 0, Math.cos(phi + sd * Math.PI / 2)), right = new THREE.Vector3().crossVectors(UPV, dir);
-      var reach = (Math.abs(dir.x) * hs.x + Math.abs(dir.z) * hs.z) / 2 + 2.5, fc = new THREE.OrthographicCamera(-fw * fpx / 2, fw * fpx / 2, fh * fpx / 2, -fh * fpx / 2, 0, reach + 2);
-      fc.position.copy(hc).addScaledVector(dir, reach); fc.position.y = lo + fh * fpx / 2; fc.lookAt(fc.position.clone().sub(dir)); fc.updateMatrixWorld(); fc.updateProjectionMatrix();
-      var fm = idMap(walls, fc, fw, fh), depth = [];
-      for (var cx = 0; cx < fw; cx++) { // a column is wall when it is one flat face from 1.0 to 3.3 m
-        var d0 = null; for (var ry = 12; ry <= 35; ry++) { var ci = ry * fw + cx, dd = fm.d(ci); if (fm.id(ci) !== BUILT || (d0 != null && Math.abs(dd - d0) > 0.04)) { d0 = null; break; } if (d0 == null) d0 = dd; }
-        depth.push(d0);
-      }
-      for (cx = 0; cx < fw;) {
-        if (depth[cx] == null) { cx++; continue; }
-        var end = cx; while (end + 1 < fw && depth[end + 1] != null && Math.abs(depth[end + 1] - depth[cx]) < 0.04) end++;
-        var len = (end - cx + 1) * fpx, n2 = len < 0.9 ? 0 : Math.max(1, Math.round(len / 4.2));
-        for (var s2 = 0; s2 < n2; s2++) {
-          var u = (cx + (s2 + 0.5) * (end - cx + 1) / n2 - fw / 2) * fpx, p = fc.position.clone().addScaledVector(right, u).addScaledVector(dir, -depth[cx]);
-          var fp = p.clone().addScaledVector(dir, 0.4), mi = Math.round((ctr.z - fp.z) / PX + h / 2 - 0.5) * w + Math.round((fp.x - ctr.x) / PX + w / 2 - 0.5);
-          if (mi < 0 || mi >= w * h || !map.id(mi)) continue; // off the plot
-          var ground = map.id(mi) === LAWN || map.id(mi) === PAVE ? Y(mi) : grade; if (ground > grade + 1.2 || ground < grade - 0.5) ground = grade; // a balcony overhead, a light well below
-          if (sconces.some(function (q) { return Math.hypot(q.p.x - p.x, q.p.z - p.z) < 2.4; })) continue;
-          p.y = ground + 2.05; sconces.push({ p: p, dir: dir, g: ground, w: Math.min(1.9, len / n2 - 0.1), t: Math.min(grade + 3.3, ground + 3.4) });
-        }
-        cx = end + 1;
-      }
-    }
-    sconces.sort(function (a, b) { return a.p.distanceToSquared(arr.p) - b.p.distanceToSquared(arr.p); }); sconces = sconces.slice(0, 26);
-    // fixtures: bronze bodies, one warm lens material; the light on walls and ground is drawn, not computed
-    var bronze = new THREE.MeshStandardMaterial({ color: linCol('#3A332B'), roughness: 0.45, metalness: 0.6, clippingPlanes: [cutPlane] });
-    gardenLens = new THREE.MeshStandardMaterial({ color: 0xFFF1DC, emissive: 0xFFB56B, emissiveIntensity: 0.12, roughness: 0.5, clippingPlanes: [cutPlane] });
-    function facing(geo, mat, list, fn) {
-      if (!list.length) return null;
-      var im = new THREE.InstancedMesh(geo, mat, list.length);
-      list.forEach(function (it, n) { fn(it); o3.updateMatrix(); im.setMatrixAt(n, o3.matrix); });
-      im.frustumCulled = false; gardenGroup.add(im); return im;
-    }
-    var onWall = function (it) { o3.rotation.set(0, Math.atan2(it.dir.x, it.dir.z), 0); o3.scale.setScalar(1); o3.position.copy(it.p).addScaledVector(it.dir, 0.05); };
-    facing(new THREE.BoxGeometry(0.1, 0.3, 0.1), bronze, sconces, onWall);
-    facing(new THREE.BoxGeometry(0.075, 0.31, 0.075), gardenLens, sconces, onWall);
-    var wash = glowTex(function (c, W2, H2) { // two cones, up and down from the fixture
-      var im = c.createImageData(W2, H2);
-      for (var y = 0; y < H2; y++) for (var x = 0; x < W2; x++) {
-        var v = (y + 0.5) / H2 - 0.4, up = Math.abs(v) / (v < 0 ? 0.4 : 0.6), half = 0.10 + 0.40 * Math.pow(up, 0.7), e = Math.abs((x + 0.5) / W2 - 0.5) / half;
-        var k = Math.exp(-e * e * 2.2) * Math.pow(1 - up, 1.3) * Math.min(1, 0.55 + up * 2), edge = Math.min(1, Math.min(x, W2 - 1 - x) / (W2 * 0.12)), i4 = (y * W2 + x) * 4;
-        im.data[i4] = im.data[i4 + 1] = im.data[i4 + 2] = 255 * Math.max(0, k * edge); im.data[i4 + 3] = 255;
-      }
-      c.putImageData(im, 0, 0);
-    }, 64, 128);
-    var pool2 = glowTex(function (c, W2) { var g = c.createRadialGradient(W2 / 2, W2 / 2, 0, W2 / 2, W2 / 2, W2 / 2); g.addColorStop(0, '#fff'); g.addColorStop(0.25, '#999'); g.addColorStop(0.6, '#333'); g.addColorStop(1, '#000'); c.fillStyle = g; c.fillRect(0, 0, W2, W2); }, 64, 64);
-    function glowMat2(map2, col) { return new THREE.MeshBasicMaterial({ color: col, map: map2, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, clippingPlanes: [cutPlane] }); }
-    var washM = facing(new THREE.PlaneGeometry(1, 1), glowMat2(wash, new THREE.Color(1.7, 0.92, 0.38)), sconces, function (it) {
-      var H3 = Math.min(it.t - it.p.y, (it.p.y - it.g - 0.05) / 1.5) / 0.4; // the fixture sits 40% down the picture
-      onWall(it); o3.position.copy(it.p).addScaledVector(it.dir, 0.012); o3.position.y = it.p.y - 0.1 * H3; o3.scale.set(it.w, H3, 1); });
-    var poolG = new THREE.PlaneGeometry(1, 1); poolG.rotateX(-Math.PI / 2);
-    var spill = sconces.map(function (it) { return { x: it.p.x + it.dir.x * 0.45, y: it.g, z: it.p.z + it.dir.z * 0.45, s: 1.5 }; });
-    var poolM = facing(poolG, glowMat2(pool2, new THREE.Color(0.75, 0.43, 0.18)), spill, function (it) { o3.rotation.set(0, 0, 0); o3.position.set(it.x, it.y + 0.02, it.z); o3.scale.set(it.s, 1, it.s); });
-    [washM, poolM].forEach(function (m) { if (m) { m.renderOrder = 2; gardenGlow.push(m); } });
-    gardenLamps = sconces.map(function (it) { return { p: it.p.clone().addScaledVector(it.dir, 0.7).setY(it.p.y + 0.5), out: true }; });
-    gardenInfo = { ms: Math.round(performance.now() - t0), lawnCells: cells.length, palms: palms.length, far: far.length, hood: hood, sconces: sconces.length, at: { palms: palms, sconces: sconces } };
+    gardenInfo = { ms: Math.round(performance.now() - t0), lawnCells: cells.length, palms: palms.length, far: far.length, hood: hood, at: { palms: palms } };
     if (perfEnabled && window.__walk) window.__walk.garden = gardenInfo;
     aoSkip = null; gardenShow(); syncDock(); dirtyShadow();
   }

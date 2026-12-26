@@ -12,7 +12,7 @@ export const LIMITS = {binMB: 48, warnBinMB: 25, triangles: 3e6, warnTriangles: 
 const MAIN = /majlis|living|family|sitting|dining|bed|master|مجلس|معيشة|جلسة|طعام|نوم/i;
 
 export function checkVilla(villa) {
-  const d = villa.data, errors = [], warnings = [];
+  const d = villa.data, errors = [], warnings = [], notices = []; // notices are told, and never stop or ask
   const say = (list, ar, en) => list.push({ar, en});
   const levels = Array.isArray(d.levels) ? d.levels : [];
   const rooms = levels.flatMap((l) => l.rooms || []), notes = levels.flatMap((l) => l.notes || []);
@@ -42,13 +42,15 @@ export function checkVilla(villa) {
   const x = d.exportInfo || {};
   if (x.sectionBox) say(warnings, 'الـ 3D View اللي اتصدّر عليه Section Box شغّال: ممكن جزء من الفيلا يكون مقصوص. اقفله وصدّر تاني.', 'The exported 3D view has an active section box.');
   if (x.links) say(warnings, `فيه ${x.links} ملف Revit مربوط (Link): بيظهر كمجسّم بس، من غير غرف ولا تشطيبات. لو فيه جزء من الفيلا اعمله Bind.`, `${x.links} linked Revit model(s): shown as plain geometry.`);
-  if (x.skipped) say(warnings, `${x.skipped} عنصر في الموديل Revit ما قدرش يقراهم، واتساب مكانهم فاضي.`, `${x.skipped} element(s) could not be read and were left out.`);
+  if ((x.stillHidden || []).length) say(warnings, `مخفي في كل مشاهد الـ 3D ومش هيظهر في العرض: ${x.stillHidden.join('، ')}. أظهره في مشهد {3D} وصدّر تاني.`, 'Categories hidden in every 3D view are missing from the showcase.');
+  else if ((x.viewHid || []).length && x.viewFrom !== x.view) say(notices, `المشهد المفتوح "${x.viewFrom}" مخفي فيه: ${x.viewHid.join('، ')}. العرض اتاخد من مشهد "${x.view}" عشان الفيلا تظهر كاملة.`, 'The open view hides part of the house; another 3D view was exported.');
+  if (x.skipped) say(warnings, `${x.skipped} عنصر في الموديل Revit ما قدرش يقراهم، واتساب مكانهم فاضي${(x.skippedNames || []).length ? ': ' + x.skippedNames.join('، ') : ''}.`, `${x.skipped} element(s) could not be read and were left out.`);
   if (x.step > 3) say(warnings, `الموديل عريض جدًا، فدقة التفاصيل ${x.step} مم: قلّل العناصر البعيدة في الـ 3D View.`, `The model is very wide: detail is rounded to ${x.step} mm.`);
   (x.lostImages || []).slice(0, 8).forEach((n) => say(warnings, `صورة الخامة "${n}" مش موجودة على الجهاز ده.`, `Image of material "${n}" was not found on this PC.`));
   if (levels.length > 4) say(warnings, `الفيلا فيها ${levels.length} أدوار: راجع تشطيب الدور الأخير في المعاينة.`, 'More than four levels: check the top one.');
   if (!(d.views || []).length) say(warnings, 'مفيش مشاهد 3D (Camera views) في الموديل: الجولة هتمشي على الغرف نفسها.', 'No Revit camera views; the tour uses the rooms.');
   if (!(d.furniture || []).length) say(warnings, 'مفيش فرش في الموديل.', 'No furniture in the model.');
-  return {ok: !errors.length, errors, warnings, stats};
+  return {ok: !errors.length, errors, warnings, notices, stats};
 }
 
 if (import.meta.main) {

@@ -136,6 +136,8 @@ try:
             st.get('binMB', '?'), int((st.get('triangles') or 0) / 1000)))
         for x in report.get('errors', []):
             out.print_md(u'- ❌ ' + x.get('ar', ''))
+        for x in report.get('notices', []):
+            out.print_md(u'- ℹ️ ' + x.get('ar', ''))
         for x in report.get('warnings', []):
             out.print_md(u'- ⚠️ ' + x.get('ar', ''))
         if not report.get('ok'):
