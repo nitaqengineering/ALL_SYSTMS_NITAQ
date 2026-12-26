@@ -378,6 +378,7 @@ function Dashboard({db,go,me,all,open}){
 /* ============ شاشة المهام — مهام المهندسين المستقلة (المدير بيضيف/يعدّل) ============ */
 function Tasks({db,available,me,addTask,patchTask,delTask,taskDone,taskReopen,toast}){
   const isOwner=me.role==='owner';
+  const canCreateTask=can(me,'taskCreate');
   const umap=useMemo(()=>uIdx(db),[db.users]);
   const engs=useMemo(()=>(db.users||[]).filter(u=>u.active!==false),[db.users]);
   const [tab,setTab]=useState('open');          /* open | done */
@@ -410,7 +411,7 @@ function Tasks({db,available,me,addTask,patchTask,delTask,taskDone,taskReopen,to
 
   return <div className="wrap">
     <label><input type="checkbox" checked={visitOnly} onChange={e=>setVisitOnly(e.target.checked)}/> المعاينات فقط</label>
-    {isOwner&&<div className="card" style={{padding:16,marginBottom:18}}>
+    {canCreateTask&&<div className="card" style={{padding:16,marginBottom:18}}>
       <div className="card-h"><span className="dot"/><h3>مهمة جديدة</h3></div>
       <label>ارتباط المعاينة <select className="in" value={visitId} onChange={e=>setVisitId(e.target.value)}>
        <option value="">مهمة عادية</option>{available.filter(l=>l.workst!=='Done').map(l=><option key={l.id} value={l.id}>اسكتش {l.sketchNo} · {l.area}</option>)}</select></label>

@@ -72,11 +72,15 @@ function saveOwnerProfileForm(id) {
   return true;
 }
 function taskList() {return db.tasks || [];}
+function canCreateProjectTask() {
+  return managerPreview() || (window.NITAQ_SHARED_ACTIVE===true &&
+    typeof sharedWorkspacePermissions!=='undefined' && sharedWorkspacePermissions?.permissions?.taskCreate===true);
+}
 function canManageTask(task) {return managerPreview() || (task.engineer === previewUser && engineerPermissions(previewUser).edit);}
 function taskBlocked(task) {const project=projects.find(item=>item.id===task.projectId);return !project || stopped(project);}
 function saveProjectTask(id, values) {
   const existing = taskList().find(task => task.id === id);
-  if (!managerPreview() && (!existing || !canManageTask(existing))) throw Error('إضافة المهام والإسناد للمدير، وتعديل المهمة للمسؤول عنها');
+  if (existing ? !canManageTask(existing) : !canCreateProjectTask()) throw Error('إضافة المهام والإسناد للمدير، وتعديل المهمة للمسؤول عنها');
   const project = projects.find(project => project.id === values.projectId);
   if (!project || stopped(project)) throw Error('اختر مشروعًا جاريًا');
   if (!values.title.trim()) throw Error('عنوان المهمة مطلوب');
@@ -84,6 +88,8 @@ function saveProjectTask(id, values) {
   if (values.stage==='gas' && project.service==='FEWA') throw Error('الغاز غير متاح لدى FEWA');
   if (!projectUsers().some(user => user.name === values.engineer && user.active !== false)) throw Error('اختر مسؤولًا نشطًا');
   if (values.date && (!/^\d{4}-\d{2}-\d{2}$/.test(values.date) || !Number.isFinite(Date.parse(values.date)) || new Date(values.date).toISOString().slice(0,10)!==values.date)) throw Error('تاريخ غير صحيح');
+  if (!existing && !managerPreview() && (values.status!=='open' ||
+      (values.engineer!==previewUser && !engineerPermissions(previewUser).assign)))throw Error('إسناد المهمة يحتاج صلاحية الإسناد');
   if (!['open','done'].includes(values.status)) throw Error('حالة المهمة غير صحيحة');
   if (existing && !managerPreview() && ['projectId','stage','engineer'].some(key => values[key] !== existing[key])) throw Error('تغيير الإسناد متاح للمدير');
   const task = {...existing, ...values, title:values.title.trim(), note:values.note.trim(), id:existing?.id || 'task-'+crypto.randomUUID(), createdAt:existing?.createdAt || new Date().toISOString(), updatedAt:new Date().toISOString()};
@@ -92,10 +98,10 @@ function saveProjectTask(id, values) {
 }
 function openTaskForm(id,contextProject,contextStage) {
   const task=taskList().find(item=>item.id===id);
-  if (!managerPreview() && (!task || !canManageTask(task))) return toast('تعديل المهمة للمسؤول عنها');
+  if (task ? !canManageTask(task) : !canCreateProjectTask()) return toast('تعديل المهمة للمسؤول عنها');
   const activeProjects=projects.filter(project=>!stopped(project));
   if(!task && !activeProjects.length)return toast('لا توجد مشاريع جارية');
-  const editable=managerPreview();
+  const editable=task?managerPreview():canCreateProjectTask();
   if(!task&&(contextProject||focusedProjectId)&&!activeProjects.some(project=>project.id===(contextProject||focusedProjectId)))return toast('المشروع الحالي متوقف؛ اختر مشروعًا جاريًا');
   const projectId=task?.projectId || contextProject || focusedProjectId || activeProjects[0]?.id;
   const stageEngineer=contextStage?projects.find(project=>project.id===projectId)?.stages[contextStage]?.engineer:'';
@@ -111,6 +117,11 @@ function openTaskForm(id,contextProject,contextStage) {
   $('#task-stage').innerHTML=keys.map(key=>'<option value="'+key+'" '+(key===(task?.stage || contextStage || 'coordination')?'selected':'')+'>'+esc(columnTitle(key))+'</option>').join('');
   $('#task-engineer').innerHTML='<option value="">اختر المسؤول</option>'+opts(people,suggestedEngineer);
   $('#task-stage').disabled=$('#task-engineer').disabled=!editable;
+  if(!task&&!managerPreview()){
+    $('#task-status').value='open';
+    $('#task-status').disabled=true;
+    if(!engineerPermissions(previewUser).assign){$('#task-engineer').value=previewUser;$('#task-engineer').disabled=true;}
+  }
   $('#task-title').required=true;
 }
 function saveTaskForm(id) {
@@ -158,7 +169,7 @@ function renderOperations() {
     (!onlyMine || !previewUser || projectAssignedTo(project, previewUser));
   let content='';
   if(view==='owners') content=search+'<p class="sub">كل ملف يجمع مشاريع المالك المرتبطة به. الربط يدوي؛ تشابه الأسماء لا يدمج الملفات تلقائيًا.</p>'+operationTable(['المالك','الهاتف','البريد','المشاريع','الملف'],ownerGroups().filter(group=>group.projects.some(project=>matchesScope(project)&&projectMatchesSearch(project,operationQuery))).map(group=>[esc(group.project.name),esc(group.project.info?.phone || '—'),esc(group.project.info?.email || '—'),esc(group.projects.map(project=>project.id).join('، ')),'<button type="button" class="btn xs" data-owner-profile="'+esc(group.project.id)+'">فتح الملف</button>']));
-  if(view==='tasks') content=search+'<div class="operation-toolbar">'+(managerPreview()?'<button type="button" class="btn primary" id="newProjectTask">＋ مهمة جديدة</button>':'')+[['open','المفتوحة'],['done','المنجزة'],['all','كل المهام']].map(([value,label])=>'<button type="button" class="btn '+(taskScope===value?'primary':'')+'" data-task-scope="'+value+'">'+label+'</button>').join('')+'</div>'+taskTable(relevantTasks().filter(task=>(taskScope==='all'||task.status===taskScope)&&(matches([task.title,task.projectId,task.engineer,task.note])||projectMatchesSearch(projects.find(project=>project.id===task.projectId)||{},operationQuery))));
+  if(view==='tasks') content=search+'<div class="operation-toolbar">'+(canCreateProjectTask()?'<button type="button" class="btn primary" id="newProjectTask">＋ مهمة جديدة</button>':'')+[['open','المفتوحة'],['done','المنجزة'],['all','كل المهام']].map(([value,label])=>'<button type="button" class="btn '+(taskScope===value?'primary':'')+'" data-task-scope="'+value+'">'+label+'</button>').join('')+'</div>'+taskTable(relevantTasks().filter(task=>(taskScope==='all'||task.status===taskScope)&&(matches([task.title,task.projectId,task.engineer,task.note])||projectMatchesSearch(projects.find(project=>project.id===task.projectId)||{},operationQuery))));
   if(view==='archive')content=search+'<p class="sub">المشاريع المغلقة DONE فقط. المشاريع المعلقة HOLD تظل ضمن المتابعة. الإغلاق لا يعني اكتمال الاعتمادات.</p>'+operationTable(['المشروع','المالك','الوصف','السجل','المشروع البديل'],projects.filter(project=>matchesScope(project)&&project.stages.design.status==='DONE'&&projectMatchesSearch(project,operationQuery)).map(project=>[esc(project.id),esc(project.name),esc(project.desc),managerPreview()?'<button type="button" class="btn xs" data-project-history="'+esc(project.id)+'">سجل المشروع</button>':'—','<button type="button" class="btn xs" data-reopen="'+esc(project.id)+'">مشروع جديد مرتبط</button>']));
   if(['dashboard','reports'].includes(view))content=operationalSummary();
   $('#usersPanel').innerHTML='<section class="user-card"><h2>'+operationViews[view]+'</h2>'+content+'</section>';
@@ -166,7 +177,7 @@ function renderOperations() {
   if($('#operationSearchClear'))$('#operationSearchClear').onclick=()=>{operationQuery='';render();};
   if($('#operationSearch'))$('#operationSearch').oninput=event=>{const value=event.target.value;clearTimeout(searchTimer);searchTimer=setTimeout(()=>{operationQuery=value.trim();render();const input=$('#operationSearch');input.focus();input.setSelectionRange(value.length,value.length);},180);};
   if($('#operationSearch'))$('#operationSearch').onkeydown=event=>{if(event.key==='Enter'){$('#operationSearchButton').click();}};
-  if(managerPreview() && view==='tasks')$('#newProjectTask').onclick=()=>openTaskForm();
+  if(canCreateProjectTask() && view==='tasks')$('#newProjectTask').onclick=()=>openTaskForm();
   return true;
 }
 function operationalSummary() {

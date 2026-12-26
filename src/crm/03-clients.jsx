@@ -1472,6 +1472,8 @@ function App(){
 
   /* ===== مهام المهندسين — مستقلة عن سجلات الجدول ===== */
   const addTask=t=>{
+    if(!can(me,'taskCreate'))return false;
+    if(!can(me,'assign')&&t.engineerId!==me.id)return false;
     const rec={id:uid(),title:t.title||'',desc:t.desc||'',engineerId:t.engineerId||'',
       deliverDate:t.deliverDate||'',workst:'',doneAt:'',
       createdAt:todayISO(),createdBy:(me?me.id:'')};

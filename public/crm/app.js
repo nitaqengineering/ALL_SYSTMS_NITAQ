@@ -1756,6 +1756,7 @@ function Tasks({
   toast
 }) {
   const isOwner = me.role === 'owner';
+  const canCreateTask = can(me, 'taskCreate');
   const umap = useMemo(() => uIdx(db), [db.users]);
   const engs = useMemo(() => (db.users || []).filter(u => u.active !== false), [db.users]);
   const [tab, setTab] = useState('open'); /* open | done */
@@ -1804,7 +1805,7 @@ function Tasks({
     type: "checkbox",
     checked: visitOnly,
     onChange: e => setVisitOnly(e.target.checked)
-  }), " \u0627\u0644\u0645\u0639\u0627\u064A\u0646\u0627\u062A \u0641\u0642\u0637"), isOwner && /*#__PURE__*/React.createElement("div", {
+  }), " \u0627\u0644\u0645\u0639\u0627\u064A\u0646\u0627\u062A \u0641\u0642\u0637"), canCreateTask && /*#__PURE__*/React.createElement("div", {
     className: "card",
     style: {
       padding: 16,
@@ -8872,6 +8873,8 @@ function App() {
 
   /* ===== مهام المهندسين — مستقلة عن سجلات الجدول ===== */
   const addTask = t => {
+    if (!can(me, 'taskCreate')) return false;
+    if (!can(me, 'assign') && t.engineerId !== me.id) return false;
     const rec = {
       id: uid(),
       title: t.title || '',
