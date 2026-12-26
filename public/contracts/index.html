@@ -139,10 +139,12 @@ button,input,textarea,select{font-family:inherit}
 .article-start{break-inside:avoid;page-break-inside:avoid}
 .para-cols{display:flex;direction:ltr;break-inside:auto;page-break-inside:auto;overflow:visible}
 .para-cols>div{padding:11px 14px;font-size:12.5px;line-height:1.75}
-.para-cols .col-en{flex:1;direction:ltr;text-align:justify;border-inline-end:1px solid var(--gold);background:var(--rowbg)}
-.para-cols .col-ar{flex:1;direction:rtl;text-align:justify;background:var(--rowbg)}
-.para-cols .para{margin:5px 0}
-.col-en{flex:1;direction:ltr;text-align:justify;border-inline-end:1px solid var(--gold)}
+.para-cols .col-en{flex:1;direction:ltr;text-align:start;border-inline-end:1px solid var(--gold);background:var(--rowbg)}
+.para-cols 
+.col-ar{flex:1;direction:rtl;text-align:justify;background:var(--rowbg)}
+.mode-bi .col-ar{text-align:start !important}
+-cols .para{margin:5px 0}
+.col-en{flex:1;direction:ltr;text-align:start;border-inline-end:1px solid var(--gold)}
 .col-ar{flex:1;direction:rtl;text-align:justify;background:var(--rowbg)}
 .col-en{background:var(--rowbg)}
 .single .col-ar{border:0}
@@ -192,7 +194,7 @@ button,input,textarea,select{font-family:inherit}
    last row of content (the tfoot/table-footer-group trick above
    only works while there's still content flowing to a new page —
    on the final/only page it just trails the content, leaving a gap) */
-.doc-foot-fixed{display:none}
+
 
 /* ---- per-paragraph edit/hide controls ---- */
 .para{position:relative;cursor:text}
@@ -223,118 +225,11 @@ button,input,textarea,select{font-family:inherit}
   body{display:block}.sidebar{display:none}
   .stage{padding:0;display:block;overflow:visible;height:auto}
   .paper{width:100%;box-shadow:none;min-height:auto}
-  /* تصغير تلقائي بسيط وقت التصدير عشان العقد اللي بيفيض شوية على صفحة
-     يرجع ينضغط في صفحة واحدة. القيمة بتتحسب في exportPDF()، ولو مفيش
-     تصغير مطلوب بتفضل 1 (من غير أي تأثير) */
-  .paper{zoom:var(--print-fit,1)}
-  .doc-table thead{display:table-header-group}
-  /* الفوتر الحقيقي يُثبت أسفل كل صفحة عبر .doc-foot-fixed (ظاهر).
-     أما tfoot فنخلّيه يتكرّر ويحجز ارتفاع الفوتر في أسفل كل صفحة لكن
-     مخفيًا (visibility:hidden)، حتى لا يصل المحتوى إلى منطقة الفوتر
-     الثابت فيتراكب معه — فنضمن عدم التراكب مع بقاء الفوتر أسفل كل صفحة. */
-  .doc-table tfoot{display:table-footer-group !important; visibility:hidden !important}
-  .doc-table tfoot td{padding-bottom:5mm !important}
-  /* بنمنع تقسيم كل فقرة لوحدها بين صفحتين بس (عشان محدش يتقطع نص
-     جملة). ما بنحطش page-break-after:avoid على العنوان (.para.b) ولا
-     على شريط عنوان المادة (.blk-band) رغم إنها كانت بتمنع "يتيم" العنوان
-     في آخر الصفحة، لأن تكديس أكتر من قاعدة "avoid" فوق بعض قريب من
-     حافة الصفحة، جوه جدول بيتكرر فيه الهيدر/الفوتر لكل صفحة، بيخلي
-     متصفح كروم أحياناً "يسقط" جزء من النص تماماً بدل ما ينقله للصفحة
-     اللي بعدها (باج معروف في محرك الطباعة). فقدان نص من عقد قانوني
-     أخطر بكتير من عنوان يقعد لوحده آخر صفحة، فده الاختيار الأأمن. */
-  .para{page-break-inside:avoid}
   .no-print{display:none !important}
-  .para-ctrl{display:none !important}
-  .para-hidden{display:none !important}
-  /* تثبيت الخلفيات الملوّنة صراحةً */
-  .doc-head{ background:#fff !important; }
-  .doc-foot,.doc-foot-fixed .doc-foot{ background:#fff !important; margin-top:0; }
-  .doc-foot .foot-sign div,.doc-foot .info span{ color:#101725 !important; }
-  /* Keep only the signature block white in PDF export; contact strip remains navy. */
-  .doc-foot .foot-sign{ background:#fff !important; color:#101725 !important; }
-  .doc-foot .foot-sign div{ color:#101725 !important; }
-  .doc-foot .foot-sign .fline{ color:#6E7787 !important; }
-
-  .blk-band{ background:#EEEDEA !important; color:#101725 !important; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
-  .doc-title span{ background:transparent !important; color:#101725 !important; }
-  .col-en,.col-ar,.parties .cols>div{ background:#ffffff !important; }
-
-  /* تصغير الهوامش الداخلية شوية وقت الطباعة، عشان يبقى في مساحة
-     أكبر للمحتوى ويقل احتمال إن العقد يفيض لصفحة زيادة */
-  .doc-head{padding:10px 26px}
-  .doc-head .logo-img{height:40px}
-  .doc-head.letterhead-mode{padding:0}
-  .doc-title{padding:0 26px 2px}
-  .doc-title span{font-size:13px;padding:2px 12px}
-  .doc-body{padding:0 26px}
-  .doc-table tbody .doc-body:first-of-type{padding-top:8px}
-  .doc-table tbody .doc-body:last-of-type{padding-bottom:10px}
-  /* ملحوظة: بنسيب .blk من غير page-break-inside:avoid، لأنه بيغلّف
-     المادة كاملة (زي "المادة الثانية" اللي فيها كذا مرحلة)، ولو منعنا
-     تقسيمها هي نفسها، المتصفح بيرحّل المادة كلها لصفحة جديدة بدل ما
-     يكمّل الجزء اللي يفضل فاضي في آخر الصفحة الحالية. التقسيم الآمن
-     (منع تقطيع كل فقرة، ومنع فصل عنوان البند عن أول فقرة تحته) شغال
-     أصلاً على .para و.para.b و.blk-band تحت. */
-  .blk{margin:0;margin-top:6px;break-inside:auto;page-break-inside:auto}
-  /* Article Seven: move the whole article to the next printed page so its
-     heading/first paragraph cannot be left underneath the fixed footer. */
-  .article-seven-start{break-before:auto;page-break-before:auto}
-  /* المواد اللي محتاجة تفضل كلها في نفس الصفحة (مثل مادة الأتعاب)
-     تظل مجمعة كما كانت في التصميم الأصلي. */
-  /* المواد المحددة together:true (مثل بند الأتعاب) تبقى كاملة في صفحة
-     واحدة ولا تنقسم بين صفحتين؛ لو ما اتّسعتش في باقي الصفحة تنتقل
-     كاملةً للصفحة التالية (يظهر فراغ فوق الفوتر وهو أمر مقبول). */
-  .blk-keep{page-break-inside:avoid !important;break-inside:avoid !important}
-  .blk-keep .cols-stack,
-  .blk-keep .para-cols,
-  .blk-keep .para-cols>div,
-  .blk-keep .article-start{break-inside:avoid !important;page-break-inside:avoid !important}
-  /* كل مجموعة ثنائية اللغة تعتبر وحدة صغيرة مستقلة فقط؛ لا نسمح
-     بأن تمنع وحدة كبيرة بقية البنود من ملء الصفحة. */
-  .cols-stack{display:block !important;break-inside:auto !important;page-break-inside:auto !important}
-  .para-cols{break-inside:auto !important;page-break-inside:auto !important}
-  .para-cols>div{break-inside:auto !important;page-break-inside:auto !important}
-  .blk-band{padding:6px 14px;font-size:12.5px;break-after:avoid}
-  .cols>div{padding:6px 14px;font-size:11.5px;line-height:1.5}
-  .cols-stack{width:100%;display:block;break-inside:auto;page-break-inside:auto}
-  .article-start{display:contents;break-inside:auto;page-break-inside:auto}
-  .para-cols{display:flex;direction:ltr;break-inside:auto;page-break-inside:auto;overflow:visible}
-  .para-cols>div{padding:4px 12px;font-size:11px;line-height:1.42}
-  .para-cols .col-en{flex:1;direction:ltr;text-align:justify;border-inline-end:1px solid var(--gold);background:var(--rowbg)}
-  .para-cols .col-ar{flex:1;direction:rtl;text-align:justify;background:var(--rowbg)}
-  .para-cols .para{margin:3px 0}
-  .sign{padding:12px 30px 4px}
-
-  /* تصغير حشو الفوتر الثابت وقت الطباعة عشان يبقى ارتفاعه أقل ومضبوط */
-  .doc-foot-fixed .foot-sign{padding:8px 30px 5px}
-  .doc-foot-fixed .info{padding:6px 30px;flex-wrap:nowrap;white-space:nowrap;gap:8px;font-size:9px}
-  .doc-foot-fixed .info span{gap:2px}
-  .doc-foot-fixed .info .slogan{font-size:9px;margin-inline-start:2px}
-
-  /* الفوتر المطبوع يثبت أسفل كل صفحة. مساحة الهامش السفلي في @page
-     تحجز مكانه حتى لا يصل آخر بند إلى منطقة الفوتر أو يتغطى به. */
-  .doc-foot-fixed{display:block !important; position:fixed; left:0; right:0; bottom:0; z-index:999; width:100%; box-sizing:border-box;}
-  .doc-foot-fixed .doc-foot{width:100%; box-sizing:border-box;}
-
-  /* ترقيم الصفحات الوحيد: في منتصف الهامش السفلي للصفحة. */
-  @page{
-    size:A4;
-    /* قيمة افتراضية احتياطية بس - الرقم الحقيقي بيتحسب ويتظبط
-       أوتوماتيك في JS (measurePrintLayout) على أد ارتفاع الفوتر
-       الفعلي + مسافة تنفّس، قبل كل تصدير مباشرة */
-    margin:0 0 12mm 0;
-    /* تعريف أي "margin box" هنا بيوقف رأس/تذييل المتصفح الافتراضي
-       (اللي بيظهر فيه رابط الملف والتاريخ ورقم الصفحة) خالص */
-    @top-left{content:"";} @top-center{content:"";} @top-right{content:"";}
-    @bottom-left{content:"";}
-    @bottom-center{
-      content:"صفحة " counter(page) " من " counter(pages);
-      color:#101725; font-family:'Sakkal Majalla',Arial,sans-serif;
-      font-size:13px; direction:rtl; text-align:center;
-      vertical-align:bottom; padding-bottom:2mm;
-    }
-    @bottom-right{content:"";}
-  }
+  /* الهيدر والتوقيعات ورقم الصفحة جزء من كل صفحة في #contractPages */
+  @page{size:A4;margin:0}
+  body.cp-on>*:not(#contractPages){display:none !important}
+  body.cp-on>#contractPages{display:block;position:static;visibility:visible}
 }
 
 /* ============================================================
@@ -347,47 +242,61 @@ button,input,textarea,select{font-family:inherit}
 
 /* --- الصفحة الرئيسية --- */
 #homeScreen{
-  position:fixed; inset:0; z-index:2000;
-  background:
-    radial-gradient(1200px 600px at 80% -10%, rgba(201,162,93,.14), transparent 60%),
-    radial-gradient(900px 500px at 0% 110%, rgba(201,162,93,.10), transparent 55%),
-    linear-gradient(160deg,#101725 0%, #1C2740 60%, #101725 100%);
-  color:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center;
-  padding:32px 20px; overflow-y:auto;
+  position:fixed;inset:0;z-index:2000;overflow:auto;background:#EEEDEA;color:var(--navy);
 }
 #homeScreen.hidden{display:none}
-.home-brand{display:flex;align-items:center;gap:16px;margin-bottom:6px}
-.home-brand .logo{
-  width:64px;height:64px;border:2px solid var(--gold);border-radius:14px;
-  display:grid;place-items:center;font-weight:800;color:var(--gold);font-size:22px;letter-spacing:1px;
-  background:rgba(255,255,255,.03);
+.home-top{background:var(--navy);color:#fff}
+.home-top>div,.home-main{width:min(1320px,100%);margin:auto;padding-inline:28px}
+.home-top>div{display:flex;align-items:center;gap:18px;padding-block:16px}
+.home-top .logo-ui{height:44px;width:auto;display:block}
+.home-top h1{margin:0;font-size:20px;font-weight:700;line-height:1.4}
+.home-top p{margin:0;font-size:13.5px;color:#C3CAD6}
+.home-acts{margin-inline-start:auto;display:flex;gap:10px}
+.home-acts button{font:inherit;font-size:14px;font-weight:700;min-height:42px;border-radius:8px;padding:0 18px;cursor:pointer;border:1px solid rgba(255,255,255,.35);background:transparent;color:#fff}
+.home-acts button:hover{border-color:var(--gold)}
+.home-acts .nq-newp{background:var(--gold);border-color:var(--gold);color:var(--navy)}
+.home-acts .nq-newp:hover{background:var(--gold-soft)}
+.home-main{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:24px;align-items:start;padding-block:26px 40px}
+.home-panel{background:#fff;border:1px solid var(--panel-line);border-radius:12px;padding:20px}
+.home-panel h2{margin:0;font-size:17px;font-weight:700;line-height:1.4}
+.home-find{display:flex;align-items:center;gap:16px;margin-bottom:14px}
+.home-find input{margin-inline-start:auto;width:min(420px,60%);font:inherit;font-size:14px;min-height:42px;border:1px solid #C9CCD2;border-radius:8px;padding:0 14px;background:#fff;color:var(--navy)}
+.home-top button:focus-visible,.home-panel button:focus-visible,.home-find input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.home-list{border:1px solid var(--panel-line);border-radius:8px;overflow:hidden}
+.home-list .nq-plist{font-size:14px}.home-list .nq-plist th,.home-list .nq-plist td{padding:10px 14px}
+.home-list .nq-plist th{color:#4d5666}
+.home-list .nq-plist td:nth-child(3){font-weight:700;width:30%}.home-list .nq-by{color:#4d5666}
+.nq-st{display:inline-block;background:#F1F0EC;border-radius:20px;padding:2px 12px;font-size:13px;white-space:nowrap}
+.home-now{margin:4px 0 14px;font-size:13.5px;line-height:1.7;color:#4d5666}
+.home-now b{display:block;font-size:16px;color:var(--navy)}
+.home-steps{list-style:none;margin:0;padding:0;border-top:1px solid var(--panel-line)}
+.home-steps li{border-bottom:1px solid var(--panel-line)}
+.home-steps li:last-child{border-bottom:0}
+.home-steps button{width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:0 12px;font:inherit;text-align:start;border:0;background:none;color:var(--navy);padding:11px 6px;cursor:pointer;border-radius:6px}
+.home-steps button:hover{background:#FFFDF6}
+.home-steps strong{font-size:14.5px}
+.home-steps small{grid-column:1;font-size:12.5px;color:#4d5666;line-height:1.5}
+.home-steps em{grid-row:1/3;grid-column:2;font-style:normal;font-size:12.5px;color:#4d5666}
+.home-steps em.ok{color:#1d6b3a;font-weight:700}
+.home-steps button::after{content:"←";grid-column:3;grid-row:1/3;color:#8a6a2c;transition:transform .15s}
+.home-steps button:hover::after{transform:translateX(-4px)}
+@media(prefers-reduced-motion:reduce){.home-steps button::after{transition:none}}
+@media(max-width:1000px){.home-main{grid-template-columns:1fr}.home-side{order:-1}.home-steps{display:grid;grid-template-columns:1fr 1fr;column-gap:20px}.home-steps li:nth-last-child(2){border-bottom:0}}
+@media(max-width:700px){
+  .home-top>div{flex-wrap:wrap;gap:12px;padding-block:14px}.home-top>div,.home-main{padding-inline:16px}.home-top .logo-ui{height:36px}.home-top p{display:none}
+  .home-acts{width:100%;margin:0}.home-acts button{flex:1;padding:0 8px;min-height:44px}
+  .home-main{gap:16px;padding-block:16px 32px}.home-panel{padding:16px}
+  .home-find{display:block}.home-find input{width:100%;margin-top:10px;font-size:16px;min-height:44px}
+  .home-steps small{display:none}.home-steps button{min-height:46px}.home-steps em,.home-steps button::after{grid-row:1}
+  .nq-plist thead{display:none}.nq-plist,.nq-plist tbody{display:block}
+  .nq-plist tr{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;padding:12px 14px;border-top:1px solid var(--panel-line)}
+  .nq-plist tbody tr:first-child{border-top:0}
+  .nq-plist td,.home-list .nq-plist td{border:0;padding:0;width:auto}
+  .nq-plist td:nth-child(3){order:-2;flex:1 0 55%;font-weight:700;font-size:15px}.nq-plist td.act{order:-1}
+  .nq-plist td:nth-child(1)::before{content:"إسكتش ";color:#4d5666}.nq-plist td:nth-child(2)::before{content:"مشروع ";color:#4d5666}
+  .nq-plist td.none{display:none}
+  .nq-plist td:nth-child(5){flex-basis:100%;color:#4d5666;font-size:12.5px}.nq-by{display:inline;margin-inline-start:8px}
 }
-.home-brand h1{margin:0;font-size:26px;font-weight:800;letter-spacing:0}
-.home-brand small{display:block;color:var(--gold-soft);font-size:11px;font-weight:700;letter-spacing:4px;margin-top:3px}
-.home-sub{color:#cfd6e0;font-size:14px;margin:6px 0 34px;text-align:center;max-width:560px;line-height:1.7}
-.home-cards{display:flex;gap:26px;flex-wrap:wrap;justify-content:center;width:100%;max-width:860px}
-.home-card{
-  flex:1 1 320px; max-width:380px; min-height:230px;
-  background:#fff; color:var(--ink); border-radius:18px; padding:30px 26px 26px;
-  border:1px solid var(--panel-line); box-shadow:0 10px 40px rgba(0,0,0,.28);
-  cursor:pointer; transition:transform .18s, box-shadow .18s, border-color .18s;
-  display:flex; flex-direction:column; align-items:flex-start; text-align:right;
-  border-top:5px solid var(--gold); position:relative;
-}
-.home-card:hover{transform:translateY(-6px); box-shadow:0 18px 55px rgba(0,0,0,.38); border-color:var(--gold)}
-.home-card .ic{
-  width:60px;height:60px;border-radius:14px;background:var(--navy);color:var(--gold);
-  display:grid;place-items:center;margin-bottom:16px;
-}
-.home-card .ic svg{width:32px;height:32px}
-.home-card h2{margin:0 0 8px;font-size:22px;color:var(--navy);font-weight:800}
-.home-card p{margin:0;color:var(--muted);font-size:13.5px;line-height:1.7;flex:1}
-.home-card .go{
-  margin-top:16px;align-self:flex-start;background:var(--navy);color:#fff;border:0;border-radius:9px;
-  padding:9px 18px;font-size:13px;font-weight:700;cursor:pointer;transition:.15s
-}
-.home-card:hover .go{background:var(--gold);color:var(--navy)}
-.home-foot{margin-top:36px;color:#8ea0bd;font-size:11px;letter-spacing:1px}
 
 /* زر الرجوع للرئيسية داخل القوائم الجانبية */
 .home-btn{
@@ -449,7 +358,6 @@ button,input,textarea,select{font-family:inherit}
 /* ============================================================
    ====== بيانات المشروع + الحفظ الموحّد ======
    ============================================================ */
-.home-card.primary .ic{background:var(--gold);color:var(--navy)}
 
 /* صف الحفظ/الفتح في كل قائمة جانبية */
 .save-row{padding:0 18px 10px;display:flex;gap:8px}
@@ -483,7 +391,7 @@ button,input,textarea,select{font-family:inherit}
 .nq-toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(16px);background:var(--navy);color:#fff;
   border:1px solid var(--gold);padding:10px 18px;border-radius:10px;font-size:13px;font-weight:700;opacity:0;transition:.25s;z-index:3100;pointer-events:none;max-width:90vw}
 .nq-toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
-@media (prefers-reduced-motion:reduce){.nq-toast,.home-card{transition:none}}
+@media (prefers-reduced-motion:reduce){.nq-toast{transition:none}}
 
 /* حقول بيانات المشروع في القائمة الجانبية */
 .pd-check{display:flex;align-items:center;gap:9px;font-size:12.5px;font-weight:600;color:#374151;padding:7px 10px;
@@ -578,7 +486,7 @@ details.pd-en[open]{padding-bottom:4px}
 .op-two .op-table{border-top:0}
 /* ====== NITAQ 2026 identity ====== */
 /* Arabic must never be letter-spaced or uppercased (it breaks the joins) */
-.grp,.shared-badge,.home-foot{letter-spacing:0 !important}
+.grp,.shared-badge{letter-spacing:0 !important}
 .grp{text-transform:none}
 .paper{font-family:"Sakkal Majalla","Traditional Arabic",Arial,sans-serif;color:var(--ink)}
 .paper .doc-head,.paper .doc-foot .info{font-family:'NQ UI',Arial,sans-serif}
@@ -601,31 +509,65 @@ details.pd-en[open]{padding-bottom:4px}
 .doc-foot .info .sep{color:var(--gold)}
 .doc-foot .info .slogan{color:#8F6F35;font-family:"Sakkal Majalla","Traditional Arabic",Arial,sans-serif;font-size:13px;letter-spacing:0;font-weight:700}
 .brand .logo-ui{height:42px;width:auto;display:block}
-.home-brand .logo-ui{height:84px;width:auto;display:block}
 .pd-titlebar .pd-logo{height:44px;width:auto;display:block}
 .pd-k b{font-size:16px}.pd-k small{font-size:10px}.pd-v{font-size:18px;line-height:1.3}.pd-text{font-size:18px;line-height:1.4}.pd-strip b{font-size:22px}.pd-strip small{font-size:12px}
 .pd-band{font-size:17px}.pd-tk b{font-size:15px}.op-table{font-size:16px}.op-table b{font-size:15px}
-@media print{
-  .doc-head.letterhead-mode{padding:12px 26px 0 !important;background:#fff !important}
-  .doc-foot,.doc-foot-fixed .doc-foot{background:#fff !important}
-  .doc-foot .info span{color:#101725 !important}
-  .doc-foot .info .sep{color:#C9A25D !important}
-  .doc-foot .info .slogan{color:#8F6F35 !important}
-  .doc-foot .foot-sign div{color:#101725 !important}
-  .doc-title span{background:transparent !important;color:#101725 !important;font-size:22px;padding:1px 4px 3px}
-  .blk-band{font-size:19px;padding:3px 14px;line-height:1.3}
-  .cols>div{font-size:18px;line-height:1.3;padding:4px 14px}
-  .parties .cols>div{line-height:1.4}
-  .para-cols>div{font-size:18px;line-height:1.28;padding:2px 12px}
-  .para-cols .para,.blk p{margin:1px 0}
-  .para.b,.b{margin:3px 0 0}
-  .para-cols .col-en,.cols .col-en{font-size:16px}
-  .sign div{font-size:16px}
-  html,body,.stage{background:#fff !important}
-  .doc-foot-fixed .info{padding:5px 0;margin:0 26px;font-size:10px;gap:6px}
-  .doc-foot-fixed .info .slogan{font-size:11px}
-  .doc-foot-fixed .foot-sign div{font-size:15px}
-}
+@media print{html,body,.stage{background:#fff !important}}
+/* فتح المشروع في صفحة واحدة */
+@media print{#opPaper .op-table th,#opPaper .op-table td{padding:2px 8px;line-height:1.3} #opPaper .op-table small{line-height:1.2} #opPaper .pd-lh img{max-height:92px}}
+
+/* ===== العقد: إنجليزي فقط ===== */
+.mode-en .col-ar,.mode-en .blk-band .ar{display:none}
+.mode-en .col-en{border:0}
+.mode-en .add-btn{margin-inline-start:auto}
+.para.other-lang{color:#8F6F35}
+.paper{position:relative}
+.draft-tag{display:none}
+.paper.is-draft .draft-tag{display:block;position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:2;
+  border:1px solid var(--gold);border-radius:6px;background:#fff;color:#8F6F35;font-size:16px;font-weight:700;padding:0 12px;line-height:1.6}
+.ct-missing{margin:0 18px 10px;padding:9px 12px;border:1px solid var(--gold);border-radius:8px;background:#fffdf5;color:var(--navy);font-size:12.5px;line-height:1.7}
+.ct-missing:empty{display:none}
+
+/* ===== صفحات العقد المطبوعة: المقاسات متغيّرة بـ --k (الخط) و --l (المسافات) ===== */
+#contractPages{display:none;position:absolute;left:-9999px;top:0;width:794px;visibility:hidden;
+  font-family:"Sakkal Majalla","Traditional Arabic",Arial,sans-serif;color:#101725;--k:1;--l:1;--x:0px}
+#contractPages.measuring{display:block}
+.cp{position:relative;width:210mm;min-height:296.8mm;box-sizing:border-box;display:flex;flex-direction:column;background:#fff;overflow:visible;break-after:page}
+.cp:last-child{break-after:auto}
+.cp-head{padding:12px 26px 0}
+.cp-head img{display:block;width:100%;aspect-ratio:8/1}
+.cp-body,.cp-measure{padding:6px 26px 0}
+.cp-body{flex:1 0 auto}
+.cp-measure{width:210mm;box-sizing:border-box}
+#contractPages .doc-title{padding:0 0 calc(6px*var(--l))}
+#contractPages .doc-title span{font-size:calc(23px*var(--k));line-height:1.3;padding:0 4px 3px}
+#contractPages .cp-u{border-left:0;border-right:0}
+#contractPages .cp-u.first{padding-top:calc(6px*var(--l))}
+#contractPages .cp-u.first>:first-child{border-top:1px solid #C9A25D}
+#contractPages .cp-u.last>:last-child{border-bottom:1px solid #C9A25D}
+#contractPages .blk{margin:0;border:0}
+#contractPages .cp-u .blk.parties{border-bottom:1px solid #C9A25D}
+#contractPages .blk-band{font-size:calc(19px*var(--k));line-height:1.3;padding:calc(3px*var(--l)) 14px;background:#EEEDEA;color:#101725}
+#contractPages .cols>div,#contractPages .para-cols>div{background:#fff;font-size:calc(18px*var(--k));line-height:calc(1.28*var(--l));padding:calc(2px*var(--l)) 14px}
+#contractPages .para-cols>div{padding-block:calc(2px*var(--l) + var(--x)/2)}
+#contractPages .cols .col-en,#contractPages .para-cols .col-en{font-size:calc(16.5px*var(--k));line-height:calc(1.36*var(--l))}
+#contractPages .para{margin:0;cursor:auto}
+#contractPages .para.b,#contractPages .b{margin:0}
+#contractPages .parties p{margin:0}
+/* في العمودين الضيّقين الضبط الكامل بيفتح فراغات بين الكلمات */
+#contractPages .mode-bi .col-en,#contractPages .mode-bi .col-ar,#contractPages .parties .cols>div{text-align:start}
+.cp-foot{padding:14px 26px 7mm;font-size:15px}
+.cp-sign{display:flex;direction:ltr;gap:40px;text-align:center;font-weight:700}
+.cp-sign>div{flex:1}
+.cp-sign b{display:block;font-weight:400;font-size:14px;line-height:1.3}
+.cp-sign i{display:block;width:62%;height:26px;margin:0 auto;border-bottom:1px dotted #6E7787}
+.cp-info{display:flex;justify-content:center;align-items:center;gap:7px;white-space:nowrap;direction:ltr;border-top:1px solid #C9A25D;margin-top:9px;padding-top:5px;
+  font-family:'NQ UI',Arial,sans-serif;font-size:9.5px;letter-spacing:.05em}
+.cp-info .sep{color:#C9A25D}
+.cp-info .slogan{color:#8F6F35;font-weight:700;letter-spacing:0;font-size:12px;font-family:"Sakkal Majalla","Traditional Arabic",Arial,sans-serif}
+.cp-no{text-align:center;color:#6E7787;font-size:13px;line-height:1.2;margin-top:3px}
+.cp-draft{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;z-index:1}
+.cp-draft span{transform:rotate(-32deg);font-size:120px;font-weight:700;line-height:1.1;text-align:center;color:rgba(110,119,135,.13);white-space:nowrap}
 
 /* ===== بيانات المشروع: بيانات مضغوطة + سجل طلبات المالك كبير ===== */
 #pdPaper .pd-sec{margin-top:10px}
@@ -685,6 +627,31 @@ textarea.nq-ed{resize:vertical;min-height:52px;line-height:1.4}
 .nq-chip{display:inline-block;border:1px solid var(--panel-line);background:#fff;border-radius:20px;padding:0 10px;margin:2px 3px;cursor:pointer;white-space:nowrap;line-height:22px}
 .nq-chip:hover{border-color:var(--gold);background:var(--gold);color:var(--navy)}
 .nq-chip.st{border-style:dashed}
+/* الحفظ المشترك */
+.nq-saved.warn{color:#8a4b00;border-color:var(--gold)} button.nq-saved.show{pointer-events:auto;cursor:pointer;font-family:inherit}
+.nq-tag{font-style:normal;font-size:11.5px;border:1px solid var(--panel-line);border-radius:20px;padding:0 8px;color:var(--muted);white-space:nowrap}
+.nq-tag.warn{border-color:var(--gold);color:#8a4b00}
+.nq-by{display:block;color:var(--muted);font-size:12px}
+.nq-upload{align-items:center;background:#FFFDF6;border:1px solid var(--gold);border-radius:8px;padding:8px 12px;font-size:13px}.nq-upload[hidden]{display:none}.nq-upload span{flex:1}
+.nq-gone{border-top:1px solid var(--panel-line);padding:8px 10px;font-size:13px}.nq-gone summary{cursor:pointer;color:var(--muted)}
+.nq-gone div{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0}
+.nq-gone button{border:1px solid var(--gold);background:#fff;color:var(--navy);border-radius:8px;padding:6px 12px;font-weight:700;cursor:pointer}
+.nq-cloud-dlg{z-index:3200}
+.nq-cloud-acts{display:grid;gap:8px}
+.nq-cloud-acts button{font:inherit;text-align:start;border:1px solid var(--panel-line);background:#fff;color:var(--navy);border-radius:8px;padding:10px 14px;cursor:pointer}
+.nq-cloud-acts button:first-child{border-color:var(--gold);background:#FFFDF6}
+.nq-cloud-acts button:focus-visible,.nq-gate button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.nq-cloud-acts small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
+.nq-newer{position:fixed;inset-inline:0;top:12px;margin:auto;width:fit-content;max-width:calc(100vw - 32px);z-index:2600;display:flex;gap:14px;align-items:center;background:var(--navy);color:#fff;border-radius:10px;padding:10px 16px;font-size:13.5px;box-shadow:var(--shadow)}
+.nq-newer button{border:0;background:var(--gold);color:var(--navy);font:inherit;font-weight:700;border-radius:8px;padding:7px 14px;cursor:pointer}
+.nq-gate{position:fixed;inset:0;z-index:3100;display:grid;place-items:center;padding:16px;background:#101725}
+.nq-gate-box{width:min(380px,100%);display:grid;gap:14px;background:#fff;color:var(--navy);border-radius:12px;padding:26px}
+.nq-gate-box h2{margin:0;font-size:20px}.nq-gate-box p{margin:0;font-size:14px;line-height:1.6;color:#4d5666}
+.nq-gate-box label{display:grid;gap:6px;font-size:14px}
+.nq-gate-box input{font:inherit;font-size:16px;border:1px solid #B9BEC8;border-radius:8px;padding:10px 12px}
+.nq-gate-box button{border:0;background:var(--gold);color:var(--navy);font:inherit;font-weight:700;border-radius:8px;padding:11px;cursor:pointer}.nq-gate-box button:disabled{opacity:.6}
+@media(max-width:700px){#nqList{overflow-x:auto}.nq-upload{flex-wrap:wrap}}
+@media print{.nq-newer,.nq-gate,.nq-cloud-dlg{display:none !important}}
 /* الحفظ التلقائي */
 .nq-saved{position:fixed;left:16px;bottom:14px;z-index:2500;background:#fff;border:1px solid var(--panel-line);color:var(--muted);font-size:11.5px;padding:4px 10px;border-radius:20px;box-shadow:var(--shadow);opacity:0;transition:.25s;pointer-events:none}
 .nq-saved.show{opacity:1}
@@ -703,13 +670,6 @@ textarea.nq-ed{resize:vertical;min-height:52px;line-height:1.4}
 .nq-plist td.act{white-space:nowrap;text-align:left}
 .nq-plist .nq-del{border-color:var(--panel-line);color:var(--muted);margin-inline-start:4px;padding:7px 9px}
 .nq-empty{padding:26px;text-align:center;color:var(--muted);font-size:13px}
-.nq-sync{margin-top:12px;font-size:12.5px}.nq-sync summary{cursor:pointer;color:var(--navy);font-weight:700}
-.nq-sync p{color:var(--muted);margin:6px 0}
-/* آخر مشروع في الصفحة الرئيسية */
-.nq-resume:empty{display:none}
-.nq-resume{display:flex;gap:14px;align-items:center;background:rgba(255,255,255,.06);border:1px solid rgba(201,162,93,.45);border-radius:12px;padding:10px 16px;margin:0 0 22px;color:#E6E8EC;font-size:13.5px}
-.nq-resume small{color:#9AA3B2;margin-inline-start:8px}
-.nq-resume button{border:0;background:var(--gold);color:var(--navy);font-weight:700;border-radius:8px;padding:7px 14px;cursor:pointer}
 @media print{ .nq-miss,.nq-saved{display:none !important} }
 </style>
 <!-- ستايل طباعة خاص بخطاب التكليف: يتفعّل فقط لحظة تصدير التكليف -->
@@ -753,45 +713,21 @@ textarea.nq-ed{resize:vertical;min-height:52px;line-height:1.4}
 
 <!-- ============ الصفحة الرئيسية ============ -->
 <div id="homeScreen">
-  <div class="home-brand">
+  <header class="home-top"><div>
     <img class="logo-ui" data-nq-logo alt="NITAQ">
-    <div><h1>نظام نطاق</h1><small>NITAQ / SYSTEM</small></div>
-  </div>
-  <div class="home-sub">ابدأ بفتح المشروع، وكمّل بيانات المشروع: اسم المالك والهاتف وبيانات الأرض ونوع الخدمة بيتنقلوا تلقائيًا للعقد وخطاب التكليف، وأي تعديل في أي قسم بيوصل للباقي.</div>
-  <div id="nqResume" class="nq-resume"></div>
-  <div class="home-cards">
-    <div class="home-card" onclick="nqShowList()">
-      <div class="ic"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 5h16v2H4V5zm0 6h16v2H4v-2zm0 6h10v2H4v-2z"/></svg></div>
-      <h2>المشاريع</h2>
-      <p>كل المشاريع المحفوظة تلقائيًا: ابحث برقم الإسكتش أو رقم المشروع أو اسم المالك، وافتح أي مشروع بضغطة.</p>
-      <button class="go" type="button">عرض المشاريع ←</button>
+    <div><h1>العقود والتكاليف</h1><p>بيانات المالك والأرض بتتكتب مرة واحدة، وبتوصل للعقد وخطاب التكليف</p></div>
+    <div class="home-acts">
+      <button type="button" onclick="openSystemFile()">فتح ملف من الجهاز</button>
+      <button type="button" class="nq-newp" onclick="nqNewProject()">+ مشروع جديد</button>
     </div>
-    <div class="home-card primary" onclick="showView('open')">
-      <div class="ic"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6zm8 4v2.5H8.5v2H11V17h2v-2.5h2.5v-2H13V10h-2z"/></svg></div>
-      <h2>فتح المشروع</h2>
-      <p>أول خطوة: رقم المشروع والمالك، مستندات التعاقد، ورقيات المالك، التكاليف والشهادات، وفريق العمل.</p>
-      <button class="go" type="button">افتح مشروع جديد ←</button>
-    </div>
-    <div class="home-card" onclick="showView('project')">
-      <div class="ic"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 2h6a1 1 0 0 1 1 1v1h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2V3a1 1 0 0 1 1-1zm0 2v2h6V4H9zm-2 7v1.5h10V11H7zm0 3.5V16h10v-1.5H7zm0 3.5v1.5h6V18H7z"/></svg></div>
-      <h2>بيانات المشروع</h2>
-      <p>ملف المشروع الأساسي: المالك، الأرض، التمويل، نطاق التصميم، طلبات المالك، ومتابعة المراحل. تصدير Word / PDF.</p>
-      <button class="go" type="button">افتح بيانات المشروع ←</button>
-    </div>
-    <div class="home-card" onclick="showView('contracts')">
-      <div class="ic"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm0 2 4 4h-4V4zM8 12h8v1.5H8V12zm0 3h8v1.5H8V15zm0 3h5v1.5H8V18z"/></svg></div>
-      <h2>العقود</h2>
-      <p>إنشاء عقود الاستشارات الهندسية (تصميم / استشاري) بالعربي أو عربي وإنجليزي، مع تعديل البنود والتصدير Word / PDF.</p>
-      <button class="go" type="button">ابدأ العقود ←</button>
-    </div>
-    <div class="home-card" onclick="showView('taklif')">
-      <div class="ic"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 4h16a1 1 0 0 1 1 1v3H3V5a1 1 0 0 1 1-1zm-1 6h18v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-9zm3 3v1.5h9V13H6zm0 3v1.5h6V16H6z"/></svg></div>
-      <h2>التكاليف (خطابات التكليف)</h2>
-      <p>خطاب تكليف الاستشاري الرسمي للجهات الحكومية — استشاري عام أو دفاع مدني — بمعاينة حية وتصدير Word / PDF.</p>
-      <button class="go" type="button">ابدأ التكليف ←</button>
-    </div>
-  </div>
-  <div class="home-foot">نطاق للاستشارات الهندسية — SHARJAH / UAE</div>
+  </div></header>
+  <main class="home-main">
+    <section class="home-panel" aria-labelledby="homeListT">
+      <div class="home-find"><h2 id="homeListT">المشاريع</h2><input type="search" id="nqHomeQ" aria-label="بحث في المشاريع" placeholder="ابحث برقم الإسكتش أو رقم المشروع أو اسم المالك"></div>
+      <div id="nqHomeList" class="home-list"></div>
+    </section>
+    <aside class="home-panel home-side" id="nqResume" aria-label="أقسام المشروع"></aside>
+  </main>
 </div>
 
 <!-- ============ قسم العقود ============ -->
@@ -819,7 +755,12 @@ textarea.nq-ed{resize:vertical;min-height:52px;line-height:1.4}
     </div>
     <div class="seg gold" id="segLang">
       <button data-lang="ar" class="on">عربي فقط</button>
+      <button data-lang="en">إنجليزي فقط</button>
       <button data-lang="bi">عربي + إنجليزي</button>
+    </div>
+    <div class="seg" id="segDraft">
+      <button data-draft="1" class="on">مسودة</button>
+      <button data-draft="">نسخة للتوقيع</button>
     </div>
   </div>
 
@@ -842,6 +783,7 @@ textarea.nq-ed{resize:vertical;min-height:52px;line-height:1.4}
     <button type="button" onclick="openSystemFile()" title="فتح ملف JSON أو HTML محفوظ من النظام"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v1H3V6zm0 5h18l-1.5 7.5A2 2 0 0 1 17.5 20h-11a2 2 0 0 1-2-1.5L3 11z"/></svg>فتح ملف محفوظ</button>
   </div>
 
+  <div class="ct-missing no-print" id="contractMissing" role="status"></div>
   <div class="actions">
     <button class="btn btn-word" onclick="exportWordDocx()">
       <svg viewBox="0 0 24 24" fill="currentColor"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm0 2 4 4h-4V4zM8 13h1l1 3 1-3h1l1 3 1-3h1l-1.6 5h-1.3L11 15l-1.2 3H8.5L7 13h1z"/></svg>
@@ -857,9 +799,9 @@ textarea.nq-ed{resize:vertical;min-height:52px;line-height:1.4}
 <!-- PREVIEW -->
 <main class="stage">
   <div class="paper mode-ar" id="paper"><!-- rendered by JS --></div>
-  <div class="doc-foot-fixed" id="paperFootFixed"><!-- نسخة الفوتر الثابتة وقت الطباعة، بتتحدّث من render() --></div>
 </main>
 </div><!-- /contractsApp -->
+<div id="contractPages" aria-hidden="true"></div>
 
 <!-- ============ قسم التكليف ============ -->
 <div id="taklifApp" class="app-view">
@@ -21290,7 +21232,7 @@ window.FIELDS = [
   {grp:"الطرف الثاني (الاستشاري)", items:[
     {key:"consName", label:"الشركة",         type:"text", def:"نطاق للاستشارات الهندسية ذ.م.م.ش.و"},
     {key:"consNameEn",label:"Company (EN)",  type:"text", def:"NITAQ ENGINEERING CONSULTANCY L.L.C. SP"},
-    {key:"consTel",  label:"الهاتف",         type:"text", ph:"........................", def:"+971 54 524 6000 | +971 56 629 9449"},
+    {key:"consTel",  label:"الهاتف",         type:"text", ph:"........................", def:"+971 56 629 9449"},
   ]},
   {grp:"وصف المشروع", items:[
     {key:"projType", label:"وصف المبنى",     type:"text", def:"فيلا سكنية مكوّنة من (أرضي + أول + مظلة سيارات + سور من الجهات الأربع)"},
@@ -21589,7 +21531,7 @@ window.DOC = {
 
 /* ============ محرك نظام العقود ============ */
 const state = {
-  type:"design", lang:"ar", vals:{},
+  type:"design", lang:"ar", draft:true, vals:{},
   overrides:{},   // { "consult:2:3": {ar:"...", en:"..."} } نص معدّل لبند
   hidden:{},      // { "consult:2:3": true } بنود مخفية
   added:{}        // { "consult:2": [ {ar,en,b}, ... ] } بنود مضافة بعد مادة
@@ -21610,6 +21552,7 @@ function cloneContractState(){
   return JSON.parse(JSON.stringify({
     type: state.type,
     lang: state.lang,
+    draft: state.draft,
     vals: state.vals,
     overrides: state.overrides,
     hidden: state.hidden,
@@ -21622,7 +21565,9 @@ function restoreContractState(snap){
   restoringHistory = true;
   state.type = snap.type || "design";
   state.lang = snap.lang || "ar";
+  state.draft = !!snap.draft;   // العقود المحفوظة قبل المسودات بتفضل زي ما هي
   state.vals = JSON.parse(JSON.stringify(snap.vals || {}));
+  if(state.draft && state.vals.consTel==="+971 54 524 6000 | +971 56 629 9449") state.vals.consTel="+971 56 629 9449";   // المسودات بس، المحفوظ قبل كده ما بيتغيّرش
   state.overrides = JSON.parse(JSON.stringify(snap.overrides || {}));
   state.hidden = JSON.parse(JSON.stringify(snap.hidden || {}));
   state.added = JSON.parse(JSON.stringify(snap.added || {}));
@@ -21874,12 +21819,12 @@ function buildFields(){
   const wrap = document.getElementById("fields");
   wrap.innerHTML = "";
   FIELDS.forEach(g=>{
-    const items = g.items.filter(f=> (!f.only || f.only===state.type || (Array.isArray(f.only)&&f.only.indexOf(state.type)>-1)) && (!f.onlyLang || f.onlyLang===state.lang));
+    const items = g.items.filter(f=> (!f.only || f.only===state.type || (Array.isArray(f.only)&&f.only.indexOf(state.type)>-1)) && (!f.onlyLang || state.lang!=="ar") && !(state.lang==="en" && g.items.some(x=>x.key===f.key+"En")));
     if(!items.length) return;
     const h = document.createElement("div"); h.className="grp"; h.textContent=g.grp; wrap.appendChild(h);
     items.forEach(f=>{
       // hide EN-only *En fields when arabic-only mode (except explicit onlyLang handled above)
-      if(state.lang==="ar" && /En$/.test(f.key) && !f.onlyLang) return;
+      if(state.lang==="ar" && /En$/.test(f.key)) return;
       const d = document.createElement("div"); d.className="field";
       const lab = document.createElement("label"); lab.textContent=f.label;
       if(window.SHARED_KEYS && window.SHARED_KEYS.indexOf(f.key)>-1){ const sb=document.createElement("span"); sb.className="shared-badge"; sb.textContent="متزامن"; lab.appendChild(sb); }
@@ -21938,6 +21883,17 @@ function groupParas(list, lang){
   }).join("");
 }
 
+/* العنوان الفرعي مع أول بند تحته وحدة واحدة، وكل بند تاني لوحده */
+function clauseGroups(list){
+  const groups = [];
+  for(let i=0; i<list.length; i++){
+    const g = [list[i]];
+    while(g[g.length-1].b && i+1<list.length) g.push(list[++i]);
+    groups.push(g);
+  }
+  return groups;
+}
+
 /* ---------- render one block (band + 2 cols) with per-para controls ----------
    ai = فهرس المادة (أو 'preamble'). عند التصدير/الطباعة نُخفي الأزرار. */
 function blockHTML(band, paras, ai, together){
@@ -21947,17 +21903,7 @@ function blockHTML(band, paras, ai, together){
   /* مهم للطباعة: لا نجمع كل البنود التابعة للعنوان الفرعي في صف Flex واحد،
      لأن Chrome قد يقص آخر بند إن لم يتسع الصف بالكامل في المساحة المتبقية.
      كل بند أصبح صفاً مستقلاً، بينما العنوان (b:true) يبقى مع أول فقرة بعده. */
-  const groups = [];
-  for(let i=0; i<list.length; i++){
-    const p = list[i];
-    if(p.b){
-      const g = [p];
-      if(i+1 < list.length && !list[i+1].b) g.push(list[++i]);
-      groups.push(g);
-    }else{
-      groups.push([p]);
-    }
-  }
+  const groups = clauseGroups(list);
 
   const rowHTML = (group) => {
     const en = group.map(p=>paraRow(p,'en')).join("");
@@ -21986,8 +21932,14 @@ function blockHTML(band, paras, ai, together){
 }
 
 /* فقرة واحدة داخل عمود مع أزرار تعديل/إخفاء (أو "إظهار" لو كانت مخفية) */
-function paraRow(p, lang){
-  const txt = fill(p[lang]);
+/* بند ناقص بلغة العقد الوحيدة بيظهر باللغة التانية: ما ينفعش بند يختفي من العقد */
+function paraText(p, lang){
+  const own = String(p[lang]||"").trim(), other = lang==='en'?'ar':'en';
+  return own || state.lang==='bi' ? {txt:fill(own), lang} : {txt:fill(p[other]||""), lang:other};
+}
+function paraRow(p, lang, print){
+  const t = paraText(p, lang), txt = t.txt, dir = t.lang!==lang ? ` dir="${t.lang==='en'?'ltr':'rtl'}"` : '';
+  if(print) return `<p class="para ${p.b?'b':''}"${dir}>${esc(txt)}</p>`;
   const ctrl = p.hidden
     ? `<span class="para-ctrl no-print">
         <button title="إظهار البند" onclick="event.stopPropagation();toggleHide('${p.key}',false)">👁 إظهار</button>
@@ -21998,7 +21950,7 @@ function paraRow(p, lang){
       </span>`;
   // ondblclick: التعديل المباشر بالنقر المزدوج على البند نفسه
   const dbl = p.hidden ? '' : ` ondblclick="beginInlineEdit(this,'${p.key}')"`;
-  return `<p class="para ${p.b?'b':''} ${p.hidden?'para-hidden':''}" data-key="${p.key}"${dbl}>${esc(txt)}${ctrl}</p>`;
+  return `<p class="para ${p.b?'b':''} ${p.hidden?'para-hidden':''} ${dir?'other-lang':''}"${dir} data-key="${p.key}"${dbl}>${esc(txt)}${ctrl}</p>`;
 }
 
 /* ---------- عمليات تعديل البنود ---------- */
@@ -22033,10 +21985,10 @@ function savePara(key, lang, newText){
 /* التعديل المباشر: يجعل البند نفسه قابلاً للكتابة في مكانه داخل العقد */
 function editPara(key, lang){
   // ابحث عن عنصر البند المطلوب حسب المفتاح واللغة
-  lang = lang || (state.lang==='ar' ? 'ar' : 'ar');
+  lang = lang || (state.lang==='en' ? 'en' : 'ar');
   const paper = document.getElementById("paper");
   // نحدد العمود (عربي/إنجليزي) من خلال أقرب حاوية
-  const nodes = paper.querySelectorAll('.para[data-key="'+key+'"]');
+  const nodes = [...paper.querySelectorAll('.para[data-key="'+key+'"]')].filter(n=>n.offsetParent);
   let target = null;
   nodes.forEach(n=>{
     const col = n.closest('.col-en') ? 'en' : 'ar';
@@ -22105,10 +22057,10 @@ function toggleHide(key, isAdded){
 }
 
 function addPara(addKey){
-  const newAr = prompt("نص البند الجديد (عربي):","");
-  if(!newAr) return;
-  let newEn = "";
-  if(state.lang==="bi"){ newEn = prompt("نص البند الجديد (إنجليزي):","")||""; }
+  const newAr = state.lang==="en" ? "" : (prompt("نص البند الجديد (عربي):","")||"").trim();
+  if(!newAr && state.lang!=="en") return;
+  const newEn = state.lang==="ar" ? "" : (prompt("نص البند الجديد (إنجليزي):","")||"").trim();
+  if(!newAr && !newEn) return;
   pushHistory("إضافة بند");
   if(!state.added[addKey]) state.added[addKey]=[];
   state.added[addKey].push({ar:newAr, en:newEn, b:false});
@@ -22165,33 +22117,48 @@ function docHeadHTML(){
       <img class="letterhead-img" src="${LETTERHEAD}" alt="نطاق للاستشارات الهندسية — NITAQ Engineering Consultants">
     </div>`;
 }
-function docFootHTML(){
-  const B = BRAND;
-  const sigP1 = 'الطرف الأول ( المالك )';
-  const sigP2 = 'الطرف الثاني ( الاستشاري )';
-  return `<div class="doc-foot">
-      <div class="foot-sign">
-        <div>${esc(sigP2)}<div class="fline">................................................</div></div>
-        <div>${esc(sigP1)}<div class="fline">................................................</div></div>
-      </div>
-      <div class="info">
-        <span dir="ltr">${esc(B.loc)}</span><span class="sep">/</span>
-        <span dir="ltr">${esc(B.tel1)}</span><span class="sep">/</span>
-        <span dir="ltr">${esc(B.tel2)}</span><span class="sep">/</span>
-        <span dir="ltr">${esc(B.email)}</span>
-        <span class="slogan">${esc(B.slogan)}</span>
-      </div>
-</div>`;
+const NQ_SLOGAN_EN = "Designing space, leaving impact";
+const contractTitle = () => { const t=DOC.title[state.type]; return state.lang==='ar' ? t.ar : state.lang==='en' ? t.en : t.ar+' — '+t.en; };
+const contractFileName = () => (isDraft()?"مسودة - ":"") + typeLabelAr(state.type) + (state.lang==='ar'?" - عربي":state.lang==='en'?" - إنجليزي":" - عربي وإنجليزي");
+/* عقد متعلّم إنه اتوقّع ما يبقاش مسودة */
+function isDraft(){ return !!state.draft && !(window.PROJ && PROJ.checks && PROJ.checks.contract); }
+/* أسماء خانات التوقيع حسب لغة العقد */
+function signLabels(){
+  const v=state.vals, pick=(ar,en)=>state.lang==='ar'?ar:state.lang==='en'?en:ar+' · '+en;
+  // اسم كل طرف تحت خانته: اللي بيقرا لغة واحدة يعرف يوقّع فين
+  const name=(ar,en)=>String((state.lang==='ar'?ar||en:en||ar)||'').trim();
+  return {owner:pick('الطرف الأول (المالك)','First Party (Owner)'), cons:pick('الطرف الثاني (الاستشاري)','Second Party (Consultant)'),
+    ownerName:name(v.ownerName,v.ownerNameEn), consName:name(v.consName,v.consNameEn)};
+}
+
+/* اللي لسه ناقص في لغة العقد المختارة */
+function contractMissing(){
+  const v=state.vals, blank=k=>!String(v[k]||"").trim() || /\.{4,}/.test(v[k]), out=[];
+  const need=(k,label)=>{ if(blank(k)) out.push(label); };
+  if(state.lang!=='en'){ need('ownerName','اسم المالك'); need('plot','رقم القطعة'); need('area','المنطقة'); }
+  if(state.lang!=='ar'){ need('ownerNameEn','اسم المالك بالإنجليزي'); need('plotEn','رقم القطعة بالإنجليزي'); need('areaEn','المنطقة بالإنجليزي'); need('projTypeEn','وصف المبنى بالإنجليزي'); }
+  need('date','تاريخ الاتفاقية');
+  /* بند اتعدّل أو اتضاف بلغة واحدة بس */
+  if(state.lang!=='ar'){
+    let odd=0;
+    Object.keys(state.overrides).forEach(key=>{ const [type,ai,pi]=key.split(':'); if(type!==state.type || state.hidden[key]) return;
+      const src=(ai==='preamble'?DOC.preamble:DOC[type][+ai]).paras[+pi], o=state.overrides[key]; if(src && (o.ar!==src.ar)!==(o.en!==src.en)) odd++; });
+    Object.keys(state.added).forEach(k=>{ if(k.split(':')[0]===state.type) state.added[k].forEach(p=>{ if(!p.ar || !p.en) odd++; }); });
+    if(odd) out.push(odd===1?'بند متعدّل بلغة واحدة بس':odd+' بنود متعدّلة بلغة واحدة بس');
+  }
+  return out;
 }
 
 function render(){
   const paper = document.getElementById("paper");
-  paper.className = "paper " + (state.lang==="ar" ? "mode-ar" : "mode-bi");
-  const title = DOC.title[state.type];
+  paper.className = "paper mode-" + state.lang + (isDraft()?" is-draft":"");
+  document.querySelectorAll("#segDraft button").forEach(b=>b.classList.toggle("on", !!b.dataset.draft===isDraft()));
+  const miss = contractMissing();
+  document.getElementById("contractMissing").textContent = miss.length ? "ناقص في العقد: "+miss.join("، ") : "";
   const articles = DOC[state.type];
 
   /* first page-cell: title chip + parties + preamble */
-  let bodyHtml = `<div class="doc-title"><span>${esc(state.lang==='ar'?title.ar:title.ar+' — '+title.en)}</span></div>
+  let bodyHtml = `<div class="doc-title"><span>${esc(contractTitle())}</span></div>
       <div class="doc-body">${partiesHTML()}${blockHTML(DOC.preamble.band, DOC.preamble.paras, 'preamble')}</div>`;
 
   /* كل مواد العقد بقت جوه نفس الـ <tr> (بدل صف منفصل لكل مادة)، عشان
@@ -22204,15 +22171,11 @@ function render(){
 
   let rows = `<tr><td>${bodyHtml}</td></tr>`;
 
-  paper.innerHTML = `<table class="doc-table">
+  paper.innerHTML = `<div class="draft-tag">مسودة</div><table class="doc-table">
       <thead><tr><td>${docHeadHTML()}</td></tr></thead>
-      <tfoot><tr><td>${docFootHTML()}</td></tr></tfoot>
       <tbody>${rows}</tbody>
     </table>`;
 
-  /* نسخة الفوتر الثابتة للطباعة: نستخدمها حتى يثبت الفوتر أسفل كل صفحة. */
-  const footFixed = document.getElementById("paperFootFixed");
-  if (footFixed) footFixed.innerHTML = docFootHTML();
 }
 
 /* ---------- segmented controls ---------- */
@@ -22233,205 +22196,90 @@ document.querySelectorAll("#segLang button").forEach(b=>{
   });
 });
 
-/* ============ EXPORT: PDF (via print) ============ */
-/* قبل الطباعة:
-   نحافظ على مساحة الفوتر السفلية، ونترك محرك الطباعة يوزّع المحتوى
-   طبيعيًا بين الصفحات. المواد العادية قابلة للكسر بين مجموعات البنود،
-   بينما المواد المحددة together:true تظل في صفحة واحدة. */
-function getPrintMediaRule(){
-  for(const ss of document.styleSheets){
-    try{
-      for(const r of ss.cssRules){
-        if(r.type===CSSRule.MEDIA_RULE && /(^|[^a-z])print([^a-z]|$)/.test(r.media.mediaText)) return r;
-      }
-    }catch(e){}
-  }
-  return null;
-}
-function getPrintPageRule(mr){
-  if(!mr) return null;
-  for(const r of mr.cssRules){ if(r.type===CSSRule.PAGE_RULE) return r; }
-  return null;
-}
-/* يقيس ارتفاع الفوتر الثابت الحقيقي ويحجز له مساحة كافية في أسفل كل صفحة،
-   حتى لا يركب الفوتر فوق آخر سطور المحتوى في أي صفحة. */
-function measurePrintLayout(){
-  try{
-    const foot = document.getElementById("paperFootFixed");
-    const mr = getPrintMediaRule();
-    const pr = getPrintPageRule(mr);
-    if(!foot || !pr) return;
-    // نقيس نسخة مطابقة خارج الشاشة بعرض الصفحة الفعلي
-    const clone = foot.cloneNode(true);
-    clone.style.cssText = "display:block;position:absolute;left:-99999px;top:0;width:794px;visibility:hidden;z-index:-1";
-    document.body.appendChild(clone);
-    const hpx = clone.getBoundingClientRect().height || clone.offsetHeight || 0;
-    document.body.removeChild(clone);
-    const mm = hpx / 3.7795; // px -> mm عند 96dpi
-    // ارتفاع الفوتر + مسافة تثبيته من الأسفل (7مم) + هامش تنفّس (9مم)
-    const marginMM = 12; // tfoot يحجز مساحة الفوتر داخل الصفحة؛ نترك هامشًا صغيرًا لرقم الصفحة فقط
-    pr.style.marginBottom = marginMM + "mm";
-  }catch(e){}
-}
-
-function fitOnePage(){
-  const paper = document.getElementById("paper");
-  if(!paper) return;
-
-  // نستخدم عدد الصفحات الطبيعي الأقل الممكن، ثم نضبط التكبير/التصغير
-  // بحيث لا تنتهي الصفحة الأخيرة بسطر أو بند وحيد.
-  paper.style.removeProperty("--print-fit");
-  const pageH = 1123; // A4 CSS px تقريباً
-  const reserved = 150; // الهيدر/الفوتر وهوامش الطباعة
-  const usable = pageH - reserved;
-  const h = paper.scrollHeight;
-  const pages = Math.max(1, Math.ceil(h / usable));
-  const target = pages * usable;
-  const fit = Math.min(1, Math.max(0.88, target / h));
-  paper.style.setProperty("--print-fit", fit.toFixed(4));
-}
-function exportPDF(){ measurePrintLayout(); fitOnePage(); window.print(); }
-/* نشيل التصغير بعد ما تخلص الطباعة عشان ميفضلش متأثّر */
-window.addEventListener("afterprint", ()=>{
-  const paper = document.getElementById("paper");
-  if(paper) paper.style.removeProperty("--print-fit");
+document.querySelectorAll("#segDraft button").forEach(b=>{
+  b.addEventListener("click", ()=>{
+    const on=!!b.dataset.draft; if(on===isDraft()) return;
+    if(on && !state.draft) pushHistory("تحويل لمسودة"); else if(!on) pushHistory("تحويل لنسخة توقيع");
+    state.draft=on; render();
+    if(on && !isDraft() && window.nqSay) nqSay("العقد متعلّم إنه اتوقّع، فمش هيبقى مسودة");
+  });
 });
 
-/* ============ EXPORT: Word (.doc via HTML blob, offline) ============ */
-function exportWord(){
-  const isAr = state.lang==="ar";
-  const title = DOC.title[state.type];
-  const fname = typeLabelAr(state.type) + (isAr?" - عربي":" - عربي وإنجليزي");
-  const B=BRAND;
-  const articles = DOC[state.type];
-  const v=state.vals;
-  const dp=dateParts();
-  const ownerNameEn = (v.ownerNameEn && v.ownerNameEn!=="") ? v.ownerNameEn : (v.ownerName||"");
-
-  // عرض الأعمدة (نِسَب صريحة يحترمها Word)
-  const arW = isAr ? "100%" : "50%";
-
-  const css = `
-    body{font-family:'Sakkal Majalla',Arial,sans-serif;color:#101725;font-size:14pt;margin:0}
-    table{border-collapse:collapse}
-    p{margin:5px 0}
-    .b{font-weight:bold}
-    .titlechip{text-align:center;margin:12px 0 8px}
-    .titlechip span{color:#101725;font-weight:bold;padding:2px 6px;font-size:16pt;border-bottom:1.5pt solid #C9A25D}
-    .cell{padding:9px 12px;font-size:14pt;line-height:1.5;vertical-align:top}
-    .band-td{background:#EEEDEA;color:#101725;font-weight:bold;padding:7px 12px;font-size:15pt;border-bottom:1pt solid #C9A25D}
-    .slogan{color:#8F6F35;font-weight:bold;letter-spacing:0}
-  `;
-
-  /* خلية عربية (RTL) وخلية إنجليزية (LTR) - نُرتّبها: عربي ثم إنجليزي داخل جدول RTL */
-  function cellAr(html, w){ return `<td class="cell" bgcolor="#F9F9F9" width="${w}" style="direction:rtl;text-align:right" dir="rtl">${html}</td>`; }
-  function cellEn(html, w){ return `<td class="cell" bgcolor="#F9F9F9" width="${w}" style="direction:ltr;text-align:left" dir="ltr">${html}</td>`; }
-
-  /* تجميع فقرات كل بند (العنوان البولد + وصفه) في غلاف واحد بخاصية
-     منع التقسيم بين الصفحات، عشان يفضل البند كله في صفحة واحدة */
-  function groupClauses(list, mapFn){
-    let html = "", open = false;
-    list.forEach((p,i)=>{
-      if(p.b || i===0){
-        if(open) html += "</div>";
-        html += `<div style="page-break-inside:avoid;mso-page-break-inside:avoid">`;
-        open = true;
-      }
-      html += mapFn(p);
-    });
-    if(open) html += "</div>";
-    return html;
-  }
-
-  /* صف بند: العنوان (band) ثم صف المحتوى - كل جدول RTL
-     (بنستبعد البنود المخفية فعليًا من التصدير) */
-  function articleTable(band, paras, ai){
-    const list = effectiveParas(paras, ai).filter(p=>!p.hidden);
-    const arCell = cellAr(groupClauses(list, p=>`<p class="${p.b?'b':''}">${esc(fill(p.ar))}</p>`), arW);
-    const enCell = isAr ? "" : cellEn(groupClauses(list, p=>`<p class="${p.b?'b':''}">${esc(fill(p.en))}</p>`), "50%");
-    // صف العنوان الكحلي
-    const bandRow = isAr
-      ? `<tr><td class="band-td" width="100%" style="text-align:right;direction:rtl" dir="rtl"><b>${esc(band.ar)}</b></td></tr>`
-      : `<tr><td class="band-td" width="50%" style="text-align:right;direction:rtl" dir="rtl"><b>${esc(band.ar)}</b></td>`
-        + `<td class="band-td" width="50%" style="text-align:left;direction:ltr" dir="ltr"><b>${esc(band.en)}</b></td></tr>`;
-    // صف المحتوى: عربي أولاً (يمين في RTL) ثم إنجليزي (شمال)
-    const bodyRow = `<tr>${arCell}${enCell}</tr>`;
-    // إطار المادة: خط ذهبي علوي وسفلي
-    return `<table width="100%" dir="rtl" style="margin:8px 0 0;border-top:1px solid #C9A25D;border-bottom:1px solid #C9A25D">
-        ${bandRow}${bodyRow}</table>`;
-  }
-
-  // ===== سطر التاريخ: نعزل الأجزاء المتغيّرة لتفادي تبعثر النص المختلط =====
-  const dS = `<span dir="rtl">${esc(dp.day)||'..........'}</span>`;
-  const ddS= `<span dir="ltr">${esc(dp.dd)||'..'}</span>`;
-  const mmS= `<span dir="ltr">${esc(dp.mm)||'..'}</span>`;
-  const yS = `<span dir="ltr">${esc(dp.yyyy)||'2026'}</span>`;
-  const dateAr = `إنه في يوم ${dS} الموافق ${ddS} / ${mmS} / ${yS} م اتفق الموقعون أدناه على ما يلي:`;
-  const dateEn = `<span dir="ltr">On ${esc(dp.day_en)||'..........'}, ${esc(dp.dd)||'..'}/${esc(dp.mm)||'..'}/${esc(dp.yyyy)||'2026'}, the undersigned parties have agreed as follows:</span>`;
-
-  // ===== الأطراف: كل قيمة متغيرة في span باتجاهها =====
-  const telO = `<span dir="ltr">${esc(v.ownerTel)||'........'}</span>`;
-  const telC = `<span dir="ltr">${esc(v.consTel)||'........'}</span>`;
-  const partyAr = `<p class="b">الطرف الأول (المالك): ${esc(v.ownerName)||'<span style="color:#9aa0a8">........................</span>'}</p>`
-    + `<p>هاتف: ${telO}</p>`
-    + `<p class="b" style="margin-top:8px">الطرف الثاني (الاستشاري): ${esc(v.consName)}</p>`
-    + `<p>هاتف: ${telC}</p>`;
-  const partyEn = `<p class="b">First Party (the Owner): ${esc(ownerNameEn)||'<span style="color:#9aa0a8">........................</span>'}</p>`
-    + `<p>Tel.: ${telO}</p>`
-    + `<p class="b" style="margin-top:8px">Second Party (the Consultant): ${esc(v.consNameEn)}</p>`
-    + `<p>Tel.: ${telC}</p>`;
-
-  // ===== الهيدر المتكرر: الشعار شمال، الاسم العربي يمين (جدول RTL: عربي أولاً) =====
-  const headerHTML = `<img src="${LETTERHEAD}" style="width:100%;height:auto" alt="NITAQ">`;
-
-  // ===== الفوتر المتكرر =====
-  const footerHTML = `<table width="100%" dir="rtl"><tr>
-        <td width="50%" style="color:#101725;text-align:center;padding:8px 12px 2px;font-weight:bold">الطرف الأول ( المالك )<br><span style="color:#6E7787;font-weight:normal">................................................</span></td>
-        <td width="50%" style="color:#101725;text-align:center;padding:8px 12px 2px;font-weight:bold">الطرف الثاني ( الاستشاري )<br><span style="color:#6E7787;font-weight:normal">................................................</span></td>
-      </tr></table>
-      <div style="text-align:center;padding:6px 0;border-top:1pt solid #C9A25D;color:#101725;font-family:'Lama Sans',Arial,sans-serif;font-size:8pt;letter-spacing:.5pt" dir="ltr">
-        ${esc(B.loc)} &nbsp;/&nbsp; ${esc(B.tel1)} &nbsp;/&nbsp; ${esc(B.tel2)} &nbsp;/&nbsp; ${esc(B.email)}
-        &nbsp;&nbsp;<span class="slogan" dir="rtl">${esc(B.slogan)}</span>
-      </div>`;
-
-  // ===== جسم المستند =====
-  let body = "";
-  body += `<div class="titlechip"><span>${esc(isAr?title.ar:title.ar+' — '+title.en)}</span></div>`;
-
-  // جدول التاريخ + الأطراف (RTL: عربي أولاً ثم إنجليزي)
-  body += `<table width="100%" dir="rtl" style="margin:8px 0 0;border-top:1px solid #C9A25D;border-bottom:1px solid #C9A25D">
-      <tr>${cellAr(dateAr, arW)}${isAr?"":cellEn(dateEn,"50%")}</tr>
-      <tr>${cellAr(partyAr, arW)}${isAr?"":cellEn(partyEn,"50%")}</tr>
-    </table>`;
-
-  // التمهيد + المواد
-  body += articleTable(DOC.preamble.band, DOC.preamble.paras, 'preamble');
-  articles.forEach((a, ai)=> body += articleTable(a.band, a.paras, ai));
-
-  const full = `<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
-    <head><meta charset="utf-8">
-    <style>
-      @page Section1 {size:21cm 29.7cm; margin:1.4cm 1.6cm 1.6cm 1.6cm; mso-header:h1; mso-footer:f1; mso-header-margin:0.3cm; mso-footer-margin:0.3cm; mso-page-numbers:1;}
-      div.Section1{page:Section1}
-      ${css}
-    </style>
-    <!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]-->
-    </head>
-    <body dir="rtl" lang="AR-SA">
-    <div style="mso-element:header" id="h1">${headerHTML}</div>
-    <div style="mso-element:footer" id="f1">${footerHTML}
-      <p style="text-align:center;font-size:9pt;color:#6E7787;margin:4px 0">صفحة <span style="mso-field-code:PAGE"></span> من <span style="mso-field-code:NUMPAGES"></span></p>
-    </div>
-    <div class="Section1">${body}</div>
-    </body></html>`;
-
-  const blob = new Blob(['\ufeff'+full], {type:"application/msword;charset=utf-8"});
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url; a.download = fname + ".doc";
-  document.body.appendChild(a); a.click();
-  setTimeout(()=>{ document.body.removeChild(a); URL.revokeObjectURL(url); }, 300);
+/* ============ EXPORT: PDF (via print) ============ */
+/* العقد بيتقسّم لصفحات A4 هنا، مش في محرك الطباعة: كل صفحة فيها الهيدر والتوقيعات ورقمها.
+   1) البنود بتملا الصفحة بند بند، فمفيش مادة بتترحّل كلها وتسيب فراغ.
+   2) الخط والمسافات بيتظبطوا في حدود مقروءة عشان آخر صفحة ما تبقاش شبه فاضية.
+   3) اللي يفضل في آخر كل صفحة بيتوزّع بين البنود. */
+function contractUnits(){
+  const units=[{html:`<div class="doc-title"><span>${esc(contractTitle())}</span></div>`},{html:partiesHTML(), first:true}];
+  const article=(band,paras,ai)=>{
+    const groups=clauseGroups(effectiveParas(paras,ai).filter(p=>!p.hidden));
+    groups.forEach((g,i)=>units.push({first:!i, last:i===groups.length-1, html:
+      (i?'':`<div class="blk-band"><span class="en">${esc(band.en)}</span><span class="ar">${esc(band.ar)}</span></div>`)+
+      `<div class="para-cols"><div class="col-en">${g.map(p=>paraRow(p,'en',true)).join("")}</div><div class="col-ar">${g.map(p=>paraRow(p,'ar',true)).join("")}</div></div>`}));
+  };
+  article(DOC.preamble.band, DOC.preamble.paras, 'preamble');
+  DOC[state.type].forEach((a,ai)=>article(a.band,a.paras,ai));
+  return units;
 }
+function contractPageHTML(body,no,total){
+  const B=BRAND, s=signLabels(), sep='<span class="sep">/</span>', ownerFirst=state.lang==='en';
+  const box=(label,name)=>`<div>${esc(label)}<b dir="auto">${esc(name)||'&nbsp;'}</b><i></i></div>`, owner=box(s.owner,s.ownerName), cons=box(s.cons,s.consName);
+  const page=state.lang==='ar'?`صفحة ${no} من ${total}`:state.lang==='en'?`Page ${no} of ${total}`:`<bdi dir="ltr">${no} / ${total}</bdi>`;
+  return `<section class="cp mode-${state.lang}">
+    <div class="cp-head"><img src="${LETTERHEAD}" alt=""></div>
+    <div class="cp-body">${body}</div>
+    <div class="cp-foot"><div class="cp-sign">${ownerFirst?owner+cons:cons+owner}</div>
+      <div class="cp-info">${[B.loc,B.tel1,B.email].map(x=>`<span>${esc(x)}</span>`).join(sep)}<span class="slogan" dir="auto">${esc(state.lang==='en'?NQ_SLOGAN_EN:B.slogan)}</span></div>
+      <div class="cp-no" dir="${state.lang==='en'?'ltr':'rtl'}">${page}</div></div>
+    ${isDraft()?`<div class="cp-draft"><span>${state.lang==='ar'?'مسودة':state.lang==='en'?'DRAFT':'مسودة<br>DRAFT'}</span></div>`:''}
+  </section>`;
+}
+function layoutContract(){
+  const root=document.getElementById("contractPages"), units=contractUnits();
+  const unitHTML=(u,cls)=>`<div class="cp-u${u.first?' first':''}${u.last||cls?' last':''}">${u.html}</div>`;
+  root.classList.add("measuring"); root.style.cssText="";
+  root.innerHTML=contractPageHTML("",1,1)+`<div class="cp-measure mode-${state.lang}">${units.map(u=>unitHTML(u)).join("")}</div>`;
+  const page=root.querySelector(".cp"), room=1122-page.querySelector(".cp-head").offsetHeight-page.querySelector(".cp-foot").offsetHeight-14;
+  const els=[...root.querySelectorAll(".cp-measure>.cp-u")];
+  const flow=(k,l)=>{
+    root.style.setProperty("--k",k); root.style.setProperty("--l",l);
+    const pages=[[]]; let used=0;
+    els.map(e=>e.getBoundingClientRect().height).forEach((h,i)=>{
+      if(used+h>room && pages[pages.length-1].length){ pages.push([]); used=0; }
+      pages[pages.length-1].push(i); used+=h; pages[pages.length-1].used=used;
+    });
+    return {k,l,pages,n:pages.length,fill:pages[pages.length-1].used/room};
+  };
+  const range=(n,f)=>{ for(let i=1;i<=n;i++){ const r=f(i/n); if(r) return r; } };
+  let best=flow(1,1);
+  // Few lines on the last page: make the text slightly smaller if that saves the page.
+  if(best.n>1 && best.fill<.4) best=range(12,t=>{ const r=flow(1-.12*t,1-.08*t); return r.n<best.n && r; }) || best;
+  // Otherwise open the text up while the page count stays the same.
+  if(best.k===1){ const n=best.n; best=range(16,t=>{ const r=flow(1.12-.12*t,1.24-.24*t); return r.n===n && r; }) || best; }
+  flow(best.k,best.l);
+  root.innerHTML=best.pages.map((p,i)=>contractPageHTML(p.map((u,j)=>unitHTML(units[u],j===p.length-1)).join(""),i+1,best.n)).join("");
+  best.pages.forEach((p,i)=>{
+    const rows=root.children[i].querySelectorAll(".para-cols").length||1, spare=Math.max(0,room-p.used);
+    const el=root.children[i]; let x=i===best.n-1 && spare>room*.12 ? 0 : Math.min(16,Math.floor(spare/rows*10)/10);
+    el.style.setProperty("--x",x+"px");
+    while(x>0 && el.offsetHeight>1122){ x=Math.max(0,x-.5); el.style.setProperty("--x",x+"px"); }
+    for(let l=best.l; el.offsetHeight>1122 && l>best.l*.9; ){ l-=.02; el.style.setProperty("--l",l); }   // never a stray line on a page of its own
+  });
+  root.classList.remove("measuring");
+  return {pages:best.n, scale:+best.k.toFixed(3), spacing:+best.l.toFixed(3), lastPage:+best.fill.toFixed(2)};
+}
+async function exportPDF(){
+  if(document.fonts) await document.fonts.ready;
+  const r=layoutContract(), title=document.title;
+  await Promise.race([Promise.all([...document.querySelectorAll("#contractPages img")].map(i=>i.decode().catch(()=>{}))), new Promise(r=>setTimeout(r,1500))]);
+  document.title=contractFileName()+(state.vals.ownerName?" - "+state.vals.ownerName:"");   // اسم ملف الـPDF
+  document.body.classList.add("cp-on"); window.print(); document.title=title;
+  return r;
+}
+/* Ctrl+P من قسم العقود بيطبع نفس الصفحات */
+window.addEventListener("beforeprint", ()=>{ if(window.currentView==="contracts" && !document.body.classList.contains("cp-on")){ layoutContract(); document.body.classList.add("cp-on"); } });
+window.addEventListener("afterprint", ()=>{ document.body.classList.remove("cp-on"); document.getElementById("contractPages").innerHTML=""; });
 
 /* ---------- boot ---------- */
 /* لو الملف ده نسخة HTML محفوظة بعقد، نحمّل بياناته أولاً */
@@ -22441,6 +22289,7 @@ function exportWord(){
       const snap = window.__PRELOAD_CONTRACT__;
       state.type = snap.type || state.type;
       state.lang = snap.lang || state.lang;
+      state.draft = !!snap.draft;
       state.vals = Object.assign({}, state.vals, snap.vals || {});
       state.overrides = snap.overrides || {};
       state.hidden = snap.hidden || {};
@@ -22466,31 +22315,33 @@ function exportWordDocx(){
     WidthType, BorderStyle, ShadingType, AlignmentType, TextDirection,
     Header, Footer, PageNumber, ImageRun, VerticalAlign, HeadingLevel} = D;
 
-  const isAr = state.lang==="ar";
-  const title = DOC.title[state.type];
+  const fit = layoutContract();   // نفس مقاس الخط والمسافات اللي في الـPDF
+  document.getElementById("contractPages").innerHTML="";
+  const L = state.lang, one = L!=="bi", isAr = L==="ar", isEn = L==="en";
   const articles = DOC[state.type];
   const v = state.vals;
   const dp = dateParts();
   const B = BRAND;
   const ownerNameEn = (v.ownerNameEn && v.ownerNameEn!=="") ? v.ownerNameEn : (v.ownerName||"");
-  const fname = typeLabelAr(state.type) + (isAr?" - عربي":" - عربي وإنجليزي");
+  const fname = contractFileName();
 
   const NAVY="101725", GOLD="C9A25D", GOLDL="E0C792", INK="101725", GREY="FFFFFF", MUTE="9AA0A8", BAND="EEEDEA", BRONZE="8F6F35", STEEL="6E7787";
   const DFONT="Sakkal Majalla", UIFONT="Lama Sans";
-  const PAGE_W = 11906, MARGIN = 900;        // A4 عرض DXA، هامش
+  const PAGE_W = 11906, MARGIN = 620;        // A4 عرض DXA، هامش
   const CONTENT_W = PAGE_W - MARGIN*2;        // عرض المحتوى
   const HALF = Math.floor(CONTENT_W/2);
 
   // ---- عناصر نصية ----
   // Sakkal Majalla: Arabic 14pt / English 13pt in contract tables (≈ Arial 11pt visually)
-  function run(text, opt={}){ return new TextRun({ text:String(text), font:opt.font||DFONT, size:opt.size||(opt.rtl?28:24),
+  function run(text, opt={}){ return new TextRun({ text:String(text), font:opt.font||DFONT, size:opt.size||Math.round((opt.rtl?27:24.75)*fit.scale),
     bold:!!opt.bold, color:opt.color||INK, rightToLeft:!!opt.rtl }); }
-  function pAr(text, opt={}){ return new Paragraph({ bidirectional:true, alignment:AlignmentType.JUSTIFIED,
-    spacing:{before:20,after:20,line:216}, keepNext:!!opt.keepNext, keepLines:true, children:[run(text,{...opt,rtl:true})] }); }
-  function pEn(text, opt={}){ return new Paragraph({ alignment:AlignmentType.JUSTIFIED,
-    spacing:{before:20,after:20,line:216}, keepNext:!!opt.keepNext, keepLines:true, children:[run(text,{...opt,rtl:false})] }); }
+  function pAr(text, opt={}){ return new Paragraph({ bidirectional:true, alignment:one?AlignmentType.JUSTIFIED:AlignmentType.LEFT,
+    spacing:{before:10,after:10,line:Math.round(212*fit.spacing)}, keepNext:!!opt.keepNext, keepLines:true, children:[run(text,{...opt,rtl:true})] }); }
+  function pEn(text, opt={}){ return new Paragraph({ alignment:AlignmentType.LEFT,
+    spacing:{before:10,after:10,line:Math.round(212*fit.spacing)}, keepNext:!!opt.keepNext, keepLines:true, children:[run(text,{...opt,rtl:false})] }); }
 
   const noBorder = {top:{style:BorderStyle.NONE},bottom:{style:BorderStyle.NONE},left:{style:BorderStyle.NONE},right:{style:BorderStyle.NONE}};
+  const tableBorder = {...noBorder, insideHorizontal:{style:BorderStyle.NONE}, insideVertical:{style:BorderStyle.NONE}};
   const goldTB = {top:{style:BorderStyle.SINGLE,size:6,color:GOLD},bottom:{style:BorderStyle.SINGLE,size:6,color:GOLD},left:{style:BorderStyle.NONE},right:{style:BorderStyle.NONE}};
 
   // ---- خلية ----
@@ -22505,52 +22356,30 @@ function exportWordDocx(){
     });
   }
 
-  // ---- بناء فقرات مادة (عربي/إنجليزي) ----
-  // نربط كل فقرات البند الواحد (العنوان البولد + وصفه) ببعض بـ keepNext
-  // عشان Word ميقسمهاش على صفحتين لما البند ميكونش أول حاجة في المادة
-  function articleParas(paras, ai, lang){
-    const list = effectiveParas(paras, ai).filter(p=>!p.hidden);
-    return list.map((p,i)=>{
-      const next = list[i+1];
-      const keepNext = !!next && !next.b;
-      return lang==='ar'
-        ? pAr(fill(p.ar), {bold:p.b, keepNext}) : pEn(fill(p.en), {bold:p.b, keepNext});
-    });
+  // صف واحد أو صفين حسب اللغة: عربي أولاً (يمين في RTL)
+  function langRow(ar, en, opt={}){
+    const w=one?CONTENT_W:HALF, cells=[];
+    if(!isEn) cells.push(cell(ar(), {w, shade:opt.shade||GREY, borders:opt.borders||noBorder, margins:opt.margins}));
+    if(!isAr) cells.push(cell(en(), {w, shade:opt.shade||GREY, borders:opt.borders||noBorder, margins:opt.margins}));
+    return new TableRow({cantSplit:true, children:cells});
   }
-
-  // ---- صف العنوان الكحلي ----
-  function bandRow(band){
-    const arCell = cell([ new Paragraph({ bidirectional:true, alignment:AlignmentType.RIGHT,
-        children:[run(band.ar,{bold:true,color:NAVY,rtl:true,size:30})] }) ],
-        {w:isAr?CONTENT_W:HALF, shade:BAND, borders:goldTB});
-    if(isAr) return new TableRow({children:[arCell]});
-    const enCell = cell([ new Paragraph({ alignment:AlignmentType.LEFT,
-        children:[run(band.en,{bold:true,color:NAVY,size:26})] }) ],
-        {w:HALF, shade:BAND, borders:goldTB});
-    return new TableRow({children:[arCell, enCell]});   // عربي أولاً (يمين في RTL)
+  function langTable(rows){
+    return new Table({ width:{size:CONTENT_W, type:WidthType.DXA}, columnWidths:one?[CONTENT_W]:[HALF,HALF], visuallyRightToLeft:!isEn, borders:tableBorder, rows });
   }
+  const bandRow = band => langRow(
+    ()=>new Paragraph({ keepNext:true, bidirectional:true, alignment:AlignmentType.LEFT, children:[run(band.ar,{bold:true,color:NAVY,rtl:true,size:30})] }),
+    ()=>new Paragraph({ keepNext:true, alignment:AlignmentType.LEFT, children:[run(band.en,{bold:true,color:NAVY,size:27})] }), {shade:BAND, borders:goldTB, margins:{top:30,bottom:30,left:140,right:140}});
 
-  // ---- جدول مادة كاملة ----
+  // ---- مادة كاملة: كل بند صف لوحده، فالصفحة بتتملي بند بند والعربي قصاد الإنجليزي ----
   function articleTable(band, paras, ai){
-    const arCell = cell(articleParas(paras, ai, 'ar'), {w:isAr?CONTENT_W:HALF, shade:GREY, borders:goldTB});
-    const rows = [ bandRow(band) ];
-    if(isAr){
-      rows.push(new TableRow({children:[arCell]}));
-    } else {
-      const enCell = cell(articleParas(paras, ai, 'en'), {w:HALF, shade:GREY, borders:goldTB});
-      rows.push(new TableRow({children:[arCell, enCell]}));
-    }
-    return new Table({
-      width:{size:CONTENT_W, type:WidthType.DXA},
-      columnWidths: isAr?[CONTENT_W]:[HALF,HALF],
-      visuallyRightToLeft:true,
-      borders:noBorder,
-      rows
-    });
+    const groups = clauseGroups(effectiveParas(paras, ai).filter(p=>!p.hidden));
+    const text = (p,lang)=>{ const t=paraText(p,lang); return (t.lang==='ar'?pAr:pEn)(t.txt,{bold:p.b, keepNext:p.b}); };
+    return langTable([bandRow(band), ...groups.map((g,i)=>langRow(()=>g.map(p=>text(p,'ar')), ()=>g.map(p=>text(p,'en')),
+      {borders:i===groups.length-1?{...noBorder,bottom:goldTB.bottom}:noBorder, margins:{top:20,bottom:20,left:140,right:140}}))]);
   }
 
   // ---- سطر التاريخ ----
-  const dateArP = new Paragraph({ bidirectional:true, alignment:AlignmentType.RIGHT, spacing:{after:40}, children:[
+  const dateArP = new Paragraph({ bidirectional:true, alignment:AlignmentType.LEFT, spacing:{after:40}, children:[
     run(`إنه في يوم ${dp.day||'..........'} الموافق ${dp.dd||'..'} / ${dp.mm||'..'} / ${dp.yyyy||'2026'} م اتفق الموقعون أدناه على ما يلي:`, {rtl:true}) ]});
   const dateEnP = new Paragraph({ alignment:AlignmentType.LEFT, spacing:{after:40}, children:[
     run(`On ${dp.day_en||'..........'}, ${dp.dd||'..'}/${dp.mm||'..'}/${dp.yyyy||'2026'}, the undersigned parties have agreed as follows:`) ]});
@@ -22558,13 +22387,13 @@ function exportWordDocx(){
   // ---- الأطراف ----
   function partyArParas(){
     return [
-      new Paragraph({bidirectional:true,alignment:AlignmentType.RIGHT,children:[
+      new Paragraph({bidirectional:true,alignment:AlignmentType.LEFT,children:[
         run("الطرف الأول (المالك): ",{bold:true,rtl:true}),
         run((v.ownerName||"........................"),{rtl:true}) ]}),
-      new Paragraph({bidirectional:true,alignment:AlignmentType.RIGHT,children:[
+      new Paragraph({bidirectional:true,alignment:AlignmentType.LEFT,children:[
         run("هاتف: ",{rtl:true}),
-        run("\u2066"+(v.ownerTel||"........................")+"\u2069",{rtl:false}) ]}),
-      new Paragraph({bidirectional:true,alignment:AlignmentType.RIGHT,spacing:{before:120},children:[
+        run((v.ownerTel||"........................"),{rtl:false}) ]}),
+      new Paragraph({bidirectional:true,alignment:AlignmentType.LEFT,spacing:{before:120},children:[
         run("الطرف الثاني (الاستشاري): ",{bold:true,rtl:true}),
         run((v.consName||""),{rtl:true}) ]}),
       ...(function(){
@@ -22573,13 +22402,13 @@ function exportWordDocx(){
         const raw = v.consTel || "........................";
         const parts = raw.split("|").map(s=>s.trim()).filter(Boolean);
         if(parts.length <= 1){
-          return [ new Paragraph({bidirectional:true,alignment:AlignmentType.RIGHT,children:[
+          return [ new Paragraph({bidirectional:true,alignment:AlignmentType.LEFT,children:[
             run("هاتف: ",{rtl:true}),
-            run("\u2066"+raw+"\u2069",{rtl:false}) ]}) ];
+            run(raw,{rtl:false}) ]}) ];
         }
-        return parts.map((num,i)=> new Paragraph({bidirectional:true,alignment:AlignmentType.RIGHT,children:[
+        return parts.map((num,i)=> new Paragraph({bidirectional:true,alignment:AlignmentType.LEFT,children:[
           run(i===0 ? "هاتف: " : "",{rtl:true}),
-          run("\u2066"+num+"\u2069",{rtl:false}) ]}));
+          run(num,{rtl:false}) ]}));
       })(),
     ];
   }
@@ -22597,31 +22426,20 @@ function exportWordDocx(){
   }
 
   function partiesTable(){
-    const arDate = cell([dateArP], {w:isAr?CONTENT_W:HALF, shade:GREY, borders:goldTB});
-    const arParty= cell(partyArParas(), {w:isAr?CONTENT_W:HALF, shade:GREY, borders:goldTB});
-    let r1, r2;
-    if(isAr){ r1=new TableRow({children:[arDate]}); r2=new TableRow({children:[arParty]}); }
-    else{
-      const enDate=cell([dateEnP],{w:HALF,shade:GREY,borders:goldTB});
-      const enParty=cell(partyEnParas(),{w:HALF,shade:GREY,borders:goldTB});
-      r1=new TableRow({children:[arDate,enDate]});
-      r2=new TableRow({children:[arParty,enParty]});
-    }
-    return new Table({ width:{size:CONTENT_W,type:WidthType.DXA},
-      columnWidths:isAr?[CONTENT_W]:[HALF,HALF], visuallyRightToLeft:true, borders:noBorder, rows:[r1,r2] });
+    return langTable([ langRow(()=>dateArP, ()=>dateEnP, {borders:goldTB, margins:{top:30,bottom:30,left:140,right:140}}), langRow(partyArParas, partyEnParas, {borders:goldTB, margins:{top:30,bottom:30,left:140,right:140}}) ]);
   }
 
   // ---- عنوان الوثيقة (شريط ذهبي) ----
-  const titleText = isAr?title.ar:(title.ar+' — '+title.en);
-  const titlePara = new Paragraph({ alignment:AlignmentType.CENTER, spacing:{before:120,after:160},
-    children:[ new TextRun({text:titleText, font:DFONT, size:36, bold:true, color:NAVY, rightToLeft:true,
+  const titlePara = new Paragraph({ alignment:AlignmentType.CENTER, spacing:{before:60,after:80},
+    children:[ new TextRun({text:contractTitle(), font:DFONT, size:one?36:32, bold:true, color:NAVY, rightToLeft:!isEn,
       underline:{type:"single", color:GOLD}}) ] });
 
   // ======== الهيدر (صورة الليتر هيد الكاملة) ========
   const letterheadBase64 = LETTERHEAD.split(',')[1];
   function b64ToU8(b64){ const bin=atob(b64); const u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i); return u; }
   const LH_W = Math.round(CONTENT_W/15), LH_H = Math.round(LH_W*(200/1600));
-  const header = new Header({ children:[
+  const draft = isDraft() ? [new Paragraph({ alignment:AlignmentType.CENTER, spacing:{after:0}, children:[run(isAr?"مسودة":isEn?"DRAFT":"مسودة · DRAFT",{bold:true,color:BRONZE,size:28,rtl:!isEn})] })] : [];
+  const header = new Header({ children:[ ...draft,
     new Paragraph({ spacing:{after:0}, children:[
       new ImageRun({type:"png", data:b64ToU8(letterheadBase64), transformation:{width:LH_W,height:LH_H}})
     ]})
@@ -22630,38 +22448,41 @@ function exportWordDocx(){
   // ======== الفوتر (توقيع + خط ذهبي + بيانات + ترقيم) — هوية 2026 ========
   const footer = new Footer({ children:[
     new Table({ width:{size:CONTENT_W,type:WidthType.DXA}, columnWidths:[HALF,HALF],
-      visuallyRightToLeft:true, borders:noBorder, rows:[ new TableRow({children:[
-        cell([ new Paragraph({bidirectional:true,alignment:AlignmentType.CENTER,children:[run("الطرف الأول ( المالك )",{bold:true,color:NAVY,rtl:true})]}),
+      visuallyRightToLeft:!isEn, borders:tableBorder, rows:[ new TableRow({children:[
+        cell([ new Paragraph({bidirectional:!isEn,alignment:AlignmentType.CENTER,children:[run(signLabels().owner,{bold:true,color:NAVY,rtl:!isEn,size:one?28:24})]}),
+               new Paragraph({bidirectional:isAr,alignment:AlignmentType.CENTER,children:[run(signLabels().ownerName,{color:NAVY,rtl:isAr,size:one?24:22})]}),
                new Paragraph({alignment:AlignmentType.CENTER,children:[run("................................................",{color:STEEL})]}) ],{w:HALF,borders:noBorder}),
-        cell([ new Paragraph({bidirectional:true,alignment:AlignmentType.CENTER,children:[run("الطرف الثاني ( الاستشاري )",{bold:true,color:NAVY,rtl:true})]}),
+        cell([ new Paragraph({bidirectional:!isEn,alignment:AlignmentType.CENTER,children:[run(signLabels().cons,{bold:true,color:NAVY,rtl:!isEn,size:one?28:24})]}),
+               new Paragraph({bidirectional:isAr,alignment:AlignmentType.CENTER,children:[run(signLabels().consName,{color:NAVY,rtl:isAr,size:one?24:22})]}),
                new Paragraph({alignment:AlignmentType.CENTER,children:[run("................................................",{color:STEEL})]}) ],{w:HALF,borders:noBorder})
       ]}) ] }),
     new Paragraph({ alignment:AlignmentType.CENTER, spacing:{before:60,after:0},
       border:{top:{style:BorderStyle.SINGLE,size:6,color:GOLD,space:4}},
       children:[
-        run(`${B.loc}  /  ${B.tel1}  /  ${B.tel2}  /  ${B.email}   `,{font:UIFONT,color:NAVY,size:15}),
-        run(B.slogan,{color:BRONZE,size:20,bold:true,rtl:true})
+        run(`${B.loc}  /  ${B.tel1}  /  ${B.email}   `,{font:UIFONT,color:NAVY,size:15}),
+        run(isEn?NQ_SLOGAN_EN:B.slogan,{color:BRONZE,size:isEn?16:20,bold:true,rtl:!isEn})
     ]}),
     new Paragraph({ alignment:AlignmentType.CENTER, spacing:{before:40}, children:[
-      run("صفحة ",{color:STEEL,size:20,rtl:true}),
+      run(isAr?"صفحة ":isEn?"Page ":"",{color:STEEL,size:20,rtl:isAr}),
       new TextRun({children:[PageNumber.CURRENT],font:DFONT,size:20,color:STEEL}),
-      run(" من ",{color:STEEL,size:20,rtl:true}),
+      run(isAr?" من ":isEn?" of ":" / ",{color:STEEL,size:20,rtl:isAr}),
       new TextRun({children:[PageNumber.TOTAL_PAGES],font:DFONT,size:20,color:STEEL})
     ]})
   ]});
 
   // ======== المستند ========
   // فاصل صغير وموحّد بين كل جدول (مادة) والتالي، عشان المسافات تبقى متساوية وصغيرة
-  const spacer = () => new Paragraph({ spacing:{before:0, after:40} });
+  const spacer = () => new Paragraph({ spacing:{before:0, after:0, line:100, lineRule:'exact'}, children:[run('',{size:2})] });
   const children = [ titlePara, partiesTable(), spacer(),
     articleTable(DOC.preamble.band, DOC.preamble.paras, 'preamble') ];
   articles.forEach((a,ai)=> { children.push(spacer()); children.push(articleTable(a.band, a.paras, ai)); });
+  children.push(new Paragraph({ spacing:{before:0,after:0,line:20,lineRule:'exact'}, children:[run('',{size:2})] }));
 
   const doc = new Document({
     styles:{ default:{ document:{ run:{ font:DFONT, size:28 }, paragraph:{ spacing:{ line:216 } } } } },
     sections:[{
-      properties:{ page:{ size:{width:PAGE_W,height:16838}, margin:{top:1400,bottom:1400,left:MARGIN,right:MARGIN} },
-        bidi:true },
+      properties:{ page:{ size:{width:PAGE_W,height:16838}, margin:{top:1400,bottom:1300,left:MARGIN,right:MARGIN,header:300,footer:300} },
+        bidi:!isEn },
       headers:{ default:header }, footers:{ default:footer },
       children
     }]
@@ -23033,7 +22854,7 @@ const KIND = {
 
 const PD_FIELDS = [
   {grp:"مرجع المشروع", items:[
-    {key:"projNo",   label:"رقم المشروع",        en:"Project No.", ltr:true, hint:"بيصدر تلقائي أول ما العقد يتوقّع. الصيغة: الرقم ثم NT ثم السنة، مثال: ⁦105-NT-2026⁩"},
+    {key:"projNo",   label:"رقم المشروع",        en:"Project No.", ltr:true, hint:"اكتب نفس رقم المشروع اللي في الحسابات. سيبه فاضي لحد ما المالك يوقّع"},
     {key:"openDate", label:"تاريخ فتح الملف",    en:"File Opened", type:"date"},
     {key:"date",     label:"تاريخ توقيع العقد",  en:"Contract Date", type:"date", shared:true},
     {key:"engineer", label:"المهندس المسؤول",    en:"Engineer in Charge"},
@@ -23091,50 +22912,21 @@ const ALL = [];
 PD_FIELDS.forEach(g=>g.items.forEach(f=>ALL.push(f)));
 const F = key => ALL.find(f=>f.key===key);
 
+window.NQ_SHARED = /^https?:$/.test(location.protocol);   // النسخ المحفوظة على الجهاز بتشتغل لوحدها
 window.PROJ = {vals:{}, checks:{}};
 
-function genSketchNo(){
-  // رقم الإسكتش: بيزيد تلقائي عن آخر رقم اتكتب على نفس الجهاز
-  let last=0; try{ last=parseInt(localStorage.getItem("nitaq_sketch_serial")||"0",10)||0; }catch(e){}
-  return last ? String(last+1) : "";
-}
-function noteSketchNo(val){
-  const m=String(val||"").trim().match(/^(\d+)$/); if(!m) return;
-  try{ const n=parseInt(m[1],10), last=parseInt(localStorage.getItem("nitaq_sketch_serial")||"0",10)||0;
-    if(n>last) localStorage.setItem("nitaq_sketch_serial", String(n)); }catch(e){}
-}
-/* رقم المشروع بيصدر أول ما العقد يتعلّم إنه اتوقّع */
-function nqEnsureProjNo(){
-  if(PROJ.checks && PROJ.checks.contract && !String(PROJ.vals.projNo||"").trim()){
-    pdSet("projNo", genProjNo());
-    setTimeout(()=>{ try{ if(window.currentView==="project") buildProjFields(); else if(window.currentView==="open") buildOpenFields(); }catch(e){} },0);
-  }
-}
-window.nqEnsureProjNo=nqEnsureProjNo; window.genSketchNo=genSketchNo; window.noteSketchNo=noteSketchNo;
-function genProjNo(){
-  const d=new Date(), p=n=>String(n).padStart(2,"0");
-  // صيغة كود المشروع: رقم المشروع-NT-السنة  (مثال 105-NT-2026)
-  // الرقم بيزيد تلقائي عن آخر كود اتكتب على نفس الجهاز
-  let last=0; try{ last=parseInt(localStorage.getItem("nitaq_proj_serial")||"0",10)||0; }catch(e){}
-  return String(last+1).padStart(3,"0")+"-NT-"+d.getFullYear();
-}
 function pullShared(){
   window.SHARED_KEYS.forEach(k=>{ PROJ.vals[k]=SH()[k]||""; });
   PROJ.vals.projKind = SH().__type || state.type;
 }
 function initProj(){
   ALL.forEach(f=>{ if(f.type!=="check") PROJ.vals[f.key]=""; });
-  PROJ.vals.projNo = "";   // بيصدر بعد توقيع العقد
+  PROJ.vals.projNo = "";   // بييجي من الحسابات
   PROJ.vals.openDate = todayISO();
   pullShared();
 }
 function pdSet(key,val){
   PROJ.vals[key]=val;
-  if(key==="projNo"){
-    const m=String(val).trim().match(/^(\d+)-NT-(\d{4})$/i);
-    if(m){ try{ const n=parseInt(m[1],10), last=parseInt(localStorage.getItem("nitaq_proj_serial")||"0",10)||0;
-      if(n>last) localStorage.setItem("nitaq_proj_serial", String(n)); }catch(e){} }
-  }
   if(key==="projKind"){ SH().__type=val; return; }
   if(window.SHARED_KEYS.indexOf(key)>-1){
     SH()[key]=val; state.vals[key]=val;
@@ -23257,7 +23049,6 @@ function footHTML(){
 function renderProj(){
   const paper=document.getElementById("pdPaper");
   if(!paper) return;
-  nqEnsureProjNo();
   const v=PROJ.vals;
   const strip =
     '<div class="pd-strip">'+
@@ -23373,6 +23164,7 @@ function nqDownload(blob,name){
 window.nqDownload=nqDownload;
 
 let toastT=null;
+window.nqSay=msg=>toast(msg);
 function toast(msg){
   let t=document.getElementById("nqToast");
   if(!t){ t=document.createElement("div"); t.id="nqToast"; t.className="nq-toast"; t.setAttribute("role","status"); document.body.appendChild(t); }
@@ -23425,7 +23217,7 @@ function saveSystem(scope, fmt){
      ونفضّي الأوراق المرسومة عشان الملف ميكبرش (بتترسم تاني وقت الفتح) */
   const fromDom=()=>{
     const root=document.documentElement.cloneNode(true);
-    ["paper","paperFootFixed","tkPaper","pdPaper","opPaper","fields","tkFields","pdFields","opFields"].forEach(id=>{
+    ["paper","contractPages","tkPaper","pdPaper","opPaper","fields","tkFields","pdFields","opFields"].forEach(id=>{
       const el=root.querySelector("#"+id); if(el) el.innerHTML="";
     });
     const dlg=root.querySelector("#saveDlg"); if(dlg) dlg.classList.remove("open");
@@ -23596,7 +23388,6 @@ const OP_TEAM = [
 
 window.OPEN = {vals:{}, contract:{}, owner:{}, assign:{}};
 OP_EXTRA.concat(OP_TEAM).forEach(f=>OPEN.vals[f.key]="");
-OPEN.vals.sketchNo = (window.genSketchNo? genSketchNo() : "");
 OP_CONTRACT.forEach(f=>OPEN.contract[f.key]={status:"",ref:"",date:"",notes:""});
 OP_OWNER_DOCS.forEach(f=>OPEN.owner[f.key]={ok:false,date:""});
 OP_ASSIGN_DOCS.forEach(f=>OPEN.assign[f.key]={ok:false,date:""});
@@ -23642,7 +23433,7 @@ function buildOpenFields(){
 
   grpHead(wrap,"معلومات المشروع");
   OP_ID_KEYS.forEach(k=>{ const f=F(k); opField(wrap,{key:k,label:f.label,type:f.type,ltr:f.ltr}, ()=>PROJ.vals[k], v=>pdSet(k,v), true); });
-  OP_EXTRA.forEach(f=>opField(wrap,f,()=>OPEN.vals[f.key],v=>{ OPEN.vals[f.key]=v; if(f.key==="sketchNo" && window.noteSketchNo) noteSketchNo(v); }));
+  OP_EXTRA.forEach(f=>opField(wrap,f,()=>OPEN.vals[f.key],v=>{ OPEN.vals[f.key]=v; }));
 
   grpHead(wrap,"مستندات التعاقد");
   OP_CONTRACT.forEach(f=>{
@@ -23712,7 +23503,6 @@ function opCell(f,val,wide){
 function thAE(ar,en){ return '<b>'+ar+'</b><small>'+en+'</small>'; }
 function renderOpen(){
   const paper=document.getElementById("opPaper"); if(!paper) return;
-  if(window.nqEnsureProjNo) nqEnsureProjNo();
   const v=PROJ.vals;
   const strip =
     '<div class="pd-strip">'+
@@ -23776,7 +23566,7 @@ document.addEventListener('click', function(e){
     nqEdit(el,{type:t, value:PROJ.vals[k]||'', opts:f.opts, list:f.list, ltr:f.ltr, onSave:v=>{ pdSet(k, t==='text'||t==='textarea'? v.trim() : v); after(); }});
   } else if(kind==='o'){
     const k=parts[1], f=OP_EXTRA.concat(OP_TEAM).find(x=>x.key===k)||{};
-    nqEdit(el,{type:f.type==='select'?'select':'text', value:OPEN.vals[k]||'', opts:f.opts, ltr:f.ltr, onSave:v=>{ OPEN.vals[k]=v.trim(); if(k==='sketchNo' && window.noteSketchNo) noteSketchNo(v); after(); }});
+    nqEdit(el,{type:f.type==='select'?'select':'text', value:OPEN.vals[k]||'', opts:f.opts, ltr:f.ltr, onSave:v=>{ OPEN.vals[k]=v.trim(); after(); }});
   } else if(kind==='c'){
     const c=OPEN.contract[parts[1]], fld=parts[2];
     nqEdit(el,{type:fld==='date'?'date':'text', value:c[fld]||'', ltr:fld==='ref', onSave:v=>{ c[fld]=v.trim(); if(parts[1]==='contract' && fld==='date' && v){ try{ pdSet('date', v); }catch(_){} } after(); }});
@@ -23865,10 +23655,13 @@ if(typeof window.__PRELOAD_SYSTEM__!=="undefined" && window.__PRELOAD_SYSTEM__){
 /* ==========================================================
    NITAQ: حفظ تلقائي + قائمة المشاريع + ترقيم موحّد (اختياري)
    ========================================================== */
-const NQ_REG="nitaq_projects_v1", NQ_CUR="nitaq_current_uid", NQ_SYNC="nitaq_sync_url";
+const NQ_REG="nitaq_projects_v1", NQ_CUR="nitaq_current_uid";
 function nqLS(k,v){ try{ if(v===undefined) return localStorage.getItem(k); if(v===null) localStorage.removeItem(k); else localStorage.setItem(k,v); }catch(e){ return null; } }
 function nqReg(){ try{ return JSON.parse(nqLS(NQ_REG)||"{}")||{}; }catch(e){ return {}; } }
-function nqRegPut(r){ try{ localStorage.setItem(NQ_REG, JSON.stringify(r)); return true; }catch(e){ return false; } }
+function nqRegPut(r){ try{ localStorage.setItem(NQ_REG, JSON.stringify(r)); return true; }catch(e){
+  /* المساحة خلصت: شيل النسخ اللي محفوظة عند المكتب خلاص، وسيب أي حاجة لسه ما اترفعتش */
+  const cur=PROJ.vals.uid, keep={}; let cut=false; Object.keys(r).forEach(k=>{ if(k!==cur && r[k].cloudRev && !r[k].dirty && !r[k].conflict) cut=true; else keep[k]=r[k]; });
+  if(!cut) return false; try{ localStorage.setItem(NQ_REG, JSON.stringify(keep)); return true; }catch(e2){ return false; } } }
 function nqUid(){ return "P"+Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
 if(!PROJ.vals.uid) PROJ.vals.uid=nqUid();
 /* ملف قديم من غير معرّف = مشروع مستقل */
@@ -23880,22 +23673,31 @@ applySystemPayload=function(data, silent){
 window.applySystemPayload=applySystemPayload;
 function nqHasContent(){ const v=PROJ.vals; return !!(String(v.ownerName||"").trim() || String(v.projNo||"").trim() || String(v.requests||"").trim() || (OPEN.contract.contract||{}).status); }
 let nqLastSaved=0;
+/* مقارنة المحتوى من غير ترتيب المفاتيح ولا وقت الحفظ */
+function nqCanon(p){ const sort=v=>Array.isArray(v)?v.map(sort):v&&typeof v==="object"?Object.keys(v).sort().reduce((o,k)=>{ if(v[k]!==undefined) o[k]=sort(v[k]); return o; },{}):v;
+  const c=Object.assign({},p); delete c.savedAt; delete c.view; return JSON.stringify(sort(c)); }
+let nqBase=null, nqLeaving=false;
+function nqMark(){ nqBase={uid:PROJ.vals.uid, canon:nqCanon(Object.assign(buildPayload("all"),{scope:"all"}))}; }
 function nqAutoSave(){
   try{
+    if(nqLeaving) return;
     if(!nqHasContent()) return;
     const p=buildPayload("all"); p.scope="all";
-    const r=nqReg(), uid=PROJ.vals.uid;
-    r[uid]={uid, sketch:OPEN.vals.sketchNo||"", projNo:PROJ.vals.projNo||"", owner:PROJ.vals.ownerName||"",
+    const r=nqReg(), uid=PROJ.vals.uid, canon=nqCanon(p), old=r[uid];
+    if(old && nqBase && nqBase.uid===uid && nqBase.canon===canon){ if(!nqLastSaved) nqLastSaved=Date.now(); nqLS(NQ_CUR, uid); nqBadge(); return; }   // مفيش تعديل
+    r[uid]={cloudRev:old&&old.cloudRev, conflict:old&&old.conflict, dirty:true, uid, sketch:OPEN.vals.sketchNo||"", projNo:PROJ.vals.projNo||"", owner:PROJ.vals.ownerName||"",
             status:(OP_EXTRA[1].opts.find(o=>o[0]===OPEN.vals.status)||["",""])[1], updated:new Date().toISOString(), payload:p};
-    if(nqRegPut(r)){ nqLS(NQ_CUR, uid); nqLastSaved=Date.now(); nqBadge(); if(OPEN.vals.sketchNo) noteSketchNo(OPEN.vals.sketchNo); }
+    if(nqRegPut(r)){ nqBase={uid, canon}; if(window.NQC) NQC.changed(); nqLS(NQ_CUR, uid); nqLastSaved=Date.now(); nqBadge(); }
   }catch(e){ console.error(e); }
 }
 window.nqAutoSave=nqAutoSave;
 function nqBadge(){
   let b=document.getElementById("nqSaved");
-  if(!b){ b=document.createElement("div"); b.id="nqSaved"; b.className="nq-saved no-print"; document.body.appendChild(b); }
+  if(!b){ b=document.createElement(window.NQ_SHARED?"button":"div"); if(window.NQ_SHARED) b.type="button"; b.id="nqSaved"; b.className="nq-saved no-print"; document.body.appendChild(b); }
   const t=new Date(nqLastSaved); b.textContent="✓ محفوظ تلقائيًا "+String(t.getHours()).padStart(2,"0")+":"+String(t.getMinutes()).padStart(2,"0");
-  b.classList.toggle("show", window.currentView && window.currentView!=="home");
+  const l=window.NQC && NQC.label();
+  if(l){ b.textContent=l.text; b.classList.toggle("warn", !!l.warn); b.onclick=l.click||null; b.disabled=!l.click; }
+  b.classList.toggle("show", !!b.textContent && window.currentView && window.currentView!=="home");
 }
 setInterval(nqAutoSave, 60000);
 let nqDeb=null;
@@ -23904,20 +23706,24 @@ window.addEventListener("beforeunload", nqAutoSave);
 document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="hidden") nqAutoSave(); });
 
 /* فتح مشروع من القائمة / مشروع جديد: بيعيد تحميل الصفحة بحالة نظيفة */
-function nqOpenUid(uid){ nqAutoSave(); try{ sessionStorage.setItem("nq_open_uid", uid); }catch(e){} location.reload(); }
+function nqOpenUid(uid, view){ if(window.NQC){ NQC.open(uid, view); return; } nqAutoSave(); if(view) nqNextView(view); try{ sessionStorage.setItem("nq_open_uid", uid); }catch(e){} location.reload(); }
+function nqNextView(v){ try{ sessionStorage.setItem("nq_open_view", v); }catch(e){} }
 function nqNewProject(){ nqAutoSave(); try{ sessionStorage.setItem("nq_new", "1"); }catch(e){} location.reload(); }
 window.nqOpenUid=nqOpenUid; window.nqNewProject=nqNewProject;
 (function(){
-  let uid=null, fresh=false;
+  let uid=null, fresh=false, view=null;
+  try{ view=sessionStorage.getItem("nq_open_view"); sessionStorage.removeItem("nq_open_view"); }catch(e){}
   try{ uid=sessionStorage.getItem("nq_open_uid"); sessionStorage.removeItem("nq_open_uid"); fresh=sessionStorage.getItem("nq_new")==="1"; sessionStorage.removeItem("nq_new"); }catch(e){}
-  if(uid){ const r=nqReg()[uid]; if(r && r.payload){ applySystemPayload(r.payload, true); PROJ.vals.uid=uid; showView(r.payload.view && r.payload.view!=="home" ? r.payload.view : "open"); } }
-  else if(fresh){ showView("open"); nqSyncNext("sketch"); }
-  nqHomeResume();
+  if(uid){ const r=nqReg()[uid]; if(r && r.payload){ applySystemPayload(r.payload, true); PROJ.vals.uid=uid; showView(view || (r.payload.view && r.payload.view!=="home" ? r.payload.view : "open"));
+      if(r.seed) nqAutoSave(); else nqMark();   // ورقة جاية من نظام تاني: بتتكمّل بباقي خانات النظام
+      try{ const t=sessionStorage.getItem("nq_say"); sessionStorage.removeItem("nq_say"); if(t) setTimeout(()=>toast(t),300); }catch(e){} } }
+  else if(fresh){ showView("open"); }
 })();
 
 /* قائمة المشاريع */
 function nqFmtT(iso){ const d=new Date(iso); if(isNaN(d)) return ""; return String(d.getDate()).padStart(2,"0")+"/"+String(d.getMonth()+1).padStart(2,"0")+"/"+d.getFullYear()+" "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0"); }
 function nqListHTML(q){
+  if(window.NQC) return NQC.listHTML(q);
   q=String(q||"").trim();
   const rows=Object.values(nqReg()).sort((a,b)=>String(b.updated).localeCompare(String(a.updated)))
     .filter(r=>!q || [r.sketch,r.projNo,r.owner,r.status].join(" ").indexOf(q)>-1);
@@ -23926,61 +23732,85 @@ function nqListHTML(q){
     rows.map(r=>'<tr data-uid="'+e3(r.uid)+'"'+(r.uid===PROJ.vals.uid?' class="cur"':'')+'><td dir="ltr">'+e3(r.sketch||"—")+'</td><td dir="ltr">'+e3(r.projNo||"—")+'</td><td>'+e3(r.owner||"—")+'</td><td>'+e3(r.status||"—")+'</td><td dir="ltr">'+nqFmtT(r.updated)+'</td>'+
       '<td class="act"><button type="button" class="nq-open">فتح</button><button type="button" class="nq-del" title="حذف من القائمة">✕</button></td></tr>').join("")+'</tbody></table>';
 }
+function nqLists(){ return [["nqHomeList","nqHomeQ"],["nqList","nqQ"]].map(x=>({list:document.getElementById(x[0]), q:document.getElementById(x[1])})).filter(x=>x.list); }
+function nqDrawLists(){ nqLists().forEach(x=>{ const g=x.list.querySelector(".nq-gone[open]"); x.list.innerHTML=nqListHTML(x.q.value); const n=x.list.querySelector(".nq-gone"); if(g && n) n.open=true; }); }
+/* الضغط على صف في أي قائمة مشاريع. بيرجّع true لو الضغطة اتنفذت */
+function nqListClick(e){
+  const gone=e.target.closest("[data-gone]"); if(gone && e.target.closest(".nq-restore") && window.NQC){ NQC.restore(gone.dataset.gone); return true; }
+  const tr=e.target.closest("tr[data-uid]"); if(!tr) return false;
+  if(e.target.closest(".nq-del")){
+    if(window.NQC) NQC.remove(tr.dataset.uid);
+    else if(confirm("حذف المشروع من القائمة؟ (مش هيتمسح أي ملف محفوظ عندك)")){ const r=nqReg(); delete r[tr.dataset.uid]; nqRegPut(r); nqDrawLists(); nqHomeResume(); }
+    return true;
+  }
+  const d=document.getElementById("nqListDlg");
+  if(tr.dataset.uid===PROJ.vals.uid){ if(d) d.classList.remove("open"); if(window.currentView==="home") showView("open"); } else nqOpenUid(tr.dataset.uid);
+  return true;
+}
 function nqShowList(){
   nqAutoSave();
   let d=document.getElementById("nqListDlg");
   if(!d){
     d=document.createElement("div"); d.id="nqListDlg"; d.className="dlg-back no-print";
-    d.innerHTML='<div class="dlg nq-dlg"><div class="dlg-head"><h3>المشاريع</h3><p>كل مشروع بيتحفظ هنا تلقائيًا على الجهاز ده</p></div>'+
+    d.innerHTML='<div class="dlg nq-dlg"><div class="dlg-head"><h3>المشاريع</h3><p>'+(window.NQ_SHARED?'مشاريع المكتب كله. أي تعديل بيتحفظ تلقائيًا ويظهر لزمايلك':'كل مشروع بيتحفظ هنا تلقائيًا على الجهاز ده')+'</p></div>'+
       '<div class="dlg-body"><div class="nq-bar"><input type="search" id="nqQ" placeholder="ابحث برقم الإسكتش أو رقم المشروع أو اسم المالك"><button type="button" class="nq-newp">+ مشروع جديد</button></div>'+
       '<div id="nqList"></div>'+
-      '<details class="nq-sync"><summary>ترقيم موحّد لكل أجهزة المكتب (اختياري)</summary><p>حط رابط Google Apps Script بتاع المكتب، وكل الأجهزة هتاخد رقم الإسكتش ورقم المشروع من نفس العدّاد.</p>'+
-      '<div class="nq-bar"><input type="url" id="nqSyncUrl" dir="ltr" placeholder="https://script.google.com/macros/s/.../exec"><button type="button" class="nq-synctest">حفظ واختبار</button></div><div id="nqSyncMsg" class="hint"></div></details></div>'+
+      '</div>'+
       '<div class="dlg-foot"><small>Esc للإغلاق</small><button type="button" class="dlg-cancel">إغلاق</button></div></div>';
     document.body.appendChild(d);
     d.addEventListener("click", e=>{
       if(e.target===d || e.target.closest(".dlg-cancel")){ d.classList.remove("open"); return; }
-      const tr=e.target.closest("tr[data-uid]");
-      if(e.target.closest(".nq-del") && tr){ if(confirm("حذف المشروع من القائمة؟ (مش هيتمسح أي ملف محفوظ عندك)")){ const r=nqReg(); delete r[tr.dataset.uid]; nqRegPut(r); document.getElementById("nqList").innerHTML=nqListHTML(document.getElementById("nqQ").value); } return; }
-      if(tr && (e.target.closest(".nq-open") || e.target.closest("td"))){ if(tr.dataset.uid===PROJ.vals.uid){ d.classList.remove("open"); if(window.currentView==="home") showView("open"); } else nqOpenUid(tr.dataset.uid); return; }
+      if(nqListClick(e)) return;
       if(e.target.closest(".nq-newp")) nqNewProject();
-      if(e.target.closest(".nq-synctest")){ const u=document.getElementById("nqSyncUrl").value.trim(); nqLS(NQ_SYNC, u||null); const m=document.getElementById("nqSyncMsg");
-        if(!u){ m.textContent="الترقيم الموحّد مقفول — كل جهاز بيعدّ لوحده"; return; }
-        m.textContent="بيختبر…"; fetch(u+(u.indexOf("?")>-1?"&":"?")+"action=peek").then(r=>r.json()).then(j=>{ m.textContent="✓ متصل — آخر إسكتش: "+(j.sketch||0)+" / آخر مشروع: "+(j.project||0); }).catch(()=>{ m.textContent="✕ مقدرش يوصل للرابط — اتأكد إنه منشور Anyone"; }); }
     });
     d.querySelector("#nqQ").addEventListener("input", e=>{ document.getElementById("nqList").innerHTML=nqListHTML(e.target.value); });
     window.addEventListener("keydown", e=>{ if(e.key==="Escape") d.classList.remove("open"); });
   }
-  d.querySelector("#nqSyncUrl").value=nqLS(NQ_SYNC)||"";
   d.querySelector("#nqList").innerHTML=nqListHTML("");
   d.classList.add("open"); setTimeout(()=>d.querySelector("#nqQ").focus(),50);
+  if(window.NQC) NQC.shown();
 }
 window.nqShowList=nqShowList;
+const NQ_STEPS=[["open","فتح المشروع","الأرقام ومستندات التعاقد وورقيات المالك"],["project","بيانات المشروع","الأرض والتمويل ونطاق التصميم والمتابعة"],["contracts","العقد","عقد التصميم أو الاستشاري وتعديل البنود"],["taklif","خطاب التكليف","استشاري عام أو دفاع مدني"]];
 function nqHomeResume(){
   const box=document.getElementById("nqResume"); if(!box) return;
-  const r=nqReg(), cur=nqLS(NQ_CUR), rec=r[cur] || Object.values(r).sort((a,b)=>String(b.updated).localeCompare(String(a.updated)))[0];
-  if(!rec){ box.innerHTML=""; return; }
-  box.innerHTML='<span>آخر مشروع: <b>'+e3(rec.owner||"بدون اسم")+'</b>'+(rec.sketch?' — إسكتش <bdi dir="ltr">'+e3(rec.sketch)+'</bdi>':'')+(rec.projNo?' — <bdi dir="ltr">'+e3(rec.projNo)+'</bdi>':'')+' <small>'+nqFmtT(rec.updated)+'</small></span><button type="button" data-uid="'+e3(rec.uid)+'">متابعة ←</button>';
-  box.querySelector("button").onclick=()=>{ if(rec.uid===PROJ.vals.uid) showView("open"); else nqOpenUid(rec.uid); };
+  const r=nqReg(), cur=nqLS(NQ_CUR), here=nqHasContent();
+  const rec=here ? {uid:PROJ.vals.uid, owner:PROJ.vals.ownerName, sketch:OPEN.vals.sketchNo, projNo:PROJ.vals.projNo, payload:{open:OPEN}}
+    : r[cur] || (window.NQC && NQC.latest()) || Object.values(r).sort((a,b)=>String(b.updated).localeCompare(String(a.updated)))[0];
+  const docs=rec && rec.payload && rec.payload.open && rec.payload.open.contract || {}, done={contracts:docs.contract, taklif:docs.assignment};
+  const badge=k=>{ const st=(done[k]||{}).status; return st ? '<em'+(st==="done"?' class="ok"':'')+'>'+e3((OP_STATUS.find(o=>o[0]===st)||["",""])[1])+'</em>' : ''; };
+  const ltr=v=>'<bdi dir="ltr">'+e3(v)+'</bdi>';
+  box.innerHTML='<h2>'+(here?'المشروع المفتوح':rec?'آخر مشروع':'ابدأ مستند')+'</h2><p class="home-now">'+
+    (rec?'<b>'+e3(rec.owner||"بدون اسم")+'</b>'+[rec.sketch&&'إسكتش '+ltr(rec.sketch), rec.projNo&&'مشروع '+ltr(rec.projNo)].filter(Boolean).join(' · '):'اختار المستند، والمشروع بيتحفظ لوحده أول ما تكتب.')+'</p>'+
+    '<ul class="home-steps">'+NQ_STEPS.map(x=>'<li><button type="button" data-view="'+x[0]+'"><strong>'+x[1]+'</strong>'+badge(x[0])+'<small>'+x[2]+'</small></button></li>').join('')+'</ul>';
+  box.onclick=e=>{ const b=e.target.closest("[data-view]"); if(!b) return; if(!rec || here || rec.uid===PROJ.vals.uid) showView(b.dataset.view); else nqOpenUid(rec.uid, b.dataset.view); };
 }
+(function(){
+  const q=document.getElementById("nqHomeQ"), l=document.getElementById("nqHomeList");
+  q.addEventListener("input", nqDrawLists); l.addEventListener("click", nqListClick); nqDrawLists();
+  /* الرجوع للصفحة الرئيسية بيحفظ ويحدّث القائمة */
+  const show=window.showView; window.showView=function(name){ if(name==="home") nqAutoSave(); show(name); if(name==="home"){ nqDrawLists(); nqHomeResume(); if(window.NQC) NQC.shown(); } nqBadge(); };
+})();
 
-/* ترقيم موحّد (اختياري) عبر Google Apps Script */
-function nqSyncNext(type){
-  const u=nqLS(NQ_SYNC); if(!u) return;
-  fetch(u+(u.indexOf("?")>-1?"&":"?")+"action=next&type="+type+"&owner="+encodeURIComponent(PROJ.vals.ownerName||"")+"&sketch="+encodeURIComponent(OPEN.vals.sketchNo||""))
-    .then(r=>r.json()).then(j=>{
-      if(!j || !j.n) return;
-      if(type==="sketch"){ OPEN.vals.sketchNo=String(j.n); noteSketchNo(j.n); }
-      else { const y=new Date().getFullYear(); pdSet("projNo", String(j.n).padStart(3,"0")+"-NT-"+y); }
-      if(window.currentView==="open"){ renderOpen(); nqKeep(buildOpenFields); } else if(window.currentView==="project"){ renderProj(); nqKeep(buildProjFields); }
-    }).catch(()=>{});
-}
-window.nqSyncNext=nqSyncNext;
-const _nqEnsure=nqEnsureProjNo;
-nqEnsureProjNo=function(){ const had=String(PROJ.vals.projNo||"").trim(); _nqEnsure(); if(!had && String(PROJ.vals.projNo||"").trim()) nqSyncNext("project"); };
-window.nqEnsureProjNo=nqEnsureProjNo;
+nqHomeResume();
+
+/* اللي cloud.js محتاجه من النظام */
+function nqRedrawFields(){ if(document.querySelector(".nq-ed")) return; if(window.currentView==="open"){ renderOpen(); nqKeep(buildOpenFields); } else if(window.currentView==="project"){ renderProj(); nqKeep(buildProjFields); } }
+window.NQ={esc:e3, time:nqFmtT, toast, canon:nqCanon, reg:nqReg, badge:nqBadge, resume:nqHomeResume, hasContent:nqHasContent, uid:()=>PROJ.vals.uid,
+  status:code=>(OP_EXTRA[1].opts.find(o=>o[0]===code)||["",""])[1],
+  build:()=>Object.assign(buildPayload("all"),{scope:"all"}), autoSave:nqAutoSave,
+  store:rec=>{ const r=nqReg(); r[rec.uid]=rec; if(!nqRegPut(r)) throw Error("storage"); },
+  patch:(uid,fn)=>{ const r=nqReg(); if(r[uid]){ fn(r[uid]); nqRegPut(r); } nqBadge(); },
+  drop:uid=>{ const r=nqReg(); delete r[uid]; nqRegPut(r); if(nqLS(NQ_CUR)===uid) nqLS(NQ_CUR,null); },
+  copy:uid=>{ const r=nqReg(), n=nqUid(), rec=JSON.parse(JSON.stringify(r[uid])); rec.uid=n; rec.payload.project.vals.uid=n; rec.dirty=true; delete rec.cloudRev; delete rec.conflict; r[n]=rec; nqRegPut(r); return n; },
+  download:uid=>{ const rec=nqReg()[uid]; nqDownload(new Blob([JSON.stringify(rec.payload,null,2)],{type:"application/json;charset=utf-8"}), "نسختي - "+(String(rec.owner||"مشروع").replace(/[\\/:*?"<>|]/g,"").slice(0,40))+".json"); },
+  lists:nqLists, drawLists:nqDrawLists, go:(uid,view)=>{ nqLeaving=true; if(view) nqNextView(view); try{ sessionStorage.setItem("nq_open_uid", uid); }catch(e){} location.reload(); },
+  newUid:nqUid, today:todayISO, fresh:()=>{ nqLeaving=true; location.reload(); }};
 })();
 </script>
+<script src="../vendor/supabase-2.45.3.min.js"></script>
+<script src="../accounting-cloud-config.js"></script>
+<script src="cloud.js?v=20261227-4"></script>
 <script>
 /* ===== NITAQ: محرّر مباشر على الورقة — اضغط على أي قيمة، اكتب، Enter للحفظ، Tab للخانة اللي بعدها، Esc للإلغاء ===== */
 window.nqEdit = function(el, o){

@@ -3598,6 +3598,14 @@ function LeadDrawer({
   }, "\xD7")), /*#__PURE__*/React.createElement("div", {
     className: "dw-b"
   }, !isNew && /*#__PURE__*/React.createElement("div", {
+    style: {
+      marginBottom: 14
+    }
+  }, /*#__PURE__*/React.createElement(ProjectSheetButton, {
+    lead: L,
+    client: C,
+    engineer: uName(db, L.engineerId)
+  })), !isNew && /*#__PURE__*/React.createElement("div", {
     className: "tabs"
   }, /*#__PURE__*/React.createElement("button", {
     className: tab === 'info' ? 'on' : '',
@@ -5309,6 +5317,58 @@ function DrawingRoom({
     disabled: images.some(x => x.page >= x.pages),
     onClick: () => load(ids, images[0].page + 1)
   }, "\u0627\u0644\u062A\u0627\u0644\u064A\u0629"))));
+}
+
+/* ورقة بيانات المشروع بتتفتح في العقود والتكاليف، متعبّية من السجل المفتوح */
+const EMIRATE_EN = {
+  'الشارقة': 'Sharjah',
+  'دبي': 'Dubai',
+  'عجمان': 'Ajman',
+  'أبوظبي': 'Abu Dhabi',
+  'أم القيوين': 'Umm Al Quwain',
+  'رأس الخيمة': 'Ras Al Khaimah',
+  'الفجيرة': 'Fujairah'
+};
+function ProjectSheetButton({
+  lead,
+  client,
+  engineer
+}) {
+  if (location.protocol === 'file:') return null;
+  return /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn ghost",
+    onClick: () => {
+      const t = v => String(v || '').trim();
+      const vals = {
+        ownerName: t(client.name),
+        ownerTel: t(client.phone),
+        projNo: t(lead.projectNo),
+        emirate: t(lead.emirate),
+        emirateEn: EMIRATE_EN[lead.emirate] || '',
+        area: t(lead.area),
+        projType: t(lead.desc),
+        engineer: t(engineer)
+      };
+      try {
+        sessionStorage.setItem('nq_sheet', JSON.stringify({
+          sketch: t(lead.sketchNo),
+          vals
+        }));
+      } catch (_) {
+        alert('المتصفح مانع التخزين. تعذر فتح الورقة');
+        return;
+      }
+      if (window.parent !== window) {
+        parent.postMessage({
+          type: 'nitaq-open-sheet'
+        }, location.origin);
+        return;
+      }
+      window.open('../contracts/index.html');
+      sessionStorage.removeItem('nq_sheet');
+    }
+  }, "\u0648\u0631\u0642\u0629 \u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u0645\u0634\u0631\u0648\u0639");
 }
 function ProjectJump({
   lead

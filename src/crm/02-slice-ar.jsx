@@ -1102,6 +1102,7 @@ function LeadDrawer({db,directory,me,lead,close,save,del,logCall,revert}){
       <button className="x" onClick={close}>×</button>
     </div>
     <div className="dw-b">
+      {!isNew&&<div style={{marginBottom:14}}><ProjectSheetButton lead={L} client={C} engineer={uName(db,L.engineerId)}/></div>}
       {!isNew&&<div className="tabs">
         <button className={tab==='info'?'on':''} onClick={()=>setTab('info')}>البيانات</button>
         <button className={tab==='brief'?'on':''} onClick={()=>setTab('brief')}>ملخص ومراسلة</button>
@@ -1686,6 +1687,19 @@ function DrawingRoom({sb,me,lead}){
  <div className="dayTools"><button className="btn ghost" disabled={images[0].page===1} onClick={()=>load(ids,images[0].page-1)}>السابقة</button>صفحة {images[0].page} من {Math.min(...images.map(x=>x.pages))}<button className="btn ghost" disabled={images.some(x=>x.page>=x.pages)} onClick={()=>load(ids,images[0].page+1)}>التالية</button></div>
  </>}
  </section>
+}
+
+/* ورقة بيانات المشروع بتتفتح في العقود والتكاليف، متعبّية من السجل المفتوح */
+const EMIRATE_EN={'الشارقة':'Sharjah','دبي':'Dubai','عجمان':'Ajman','أبوظبي':'Abu Dhabi','أم القيوين':'Umm Al Quwain','رأس الخيمة':'Ras Al Khaimah','الفجيرة':'Fujairah'};
+function ProjectSheetButton({lead,client,engineer}){
+ if(location.protocol==='file:')return null;
+ return <button type="button" className="btn ghost" onClick={()=>{
+  const t=v=>String(v||'').trim();
+  const vals={ownerName:t(client.name),ownerTel:t(client.phone),projNo:t(lead.projectNo),emirate:t(lead.emirate),emirateEn:EMIRATE_EN[lead.emirate]||'',area:t(lead.area),projType:t(lead.desc),engineer:t(engineer)};
+  try{sessionStorage.setItem('nq_sheet',JSON.stringify({sketch:t(lead.sketchNo),vals}))}catch(_){alert('المتصفح مانع التخزين. تعذر فتح الورقة');return}
+  if(window.parent!==window){parent.postMessage({type:'nitaq-open-sheet'},location.origin);return}
+  window.open('../contracts/index.html');sessionStorage.removeItem('nq_sheet');
+ }}>ورقة بيانات المشروع</button>
 }
 
 function ProjectJump({lead}){

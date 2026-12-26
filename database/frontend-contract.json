@@ -167,6 +167,36 @@
           ],
           "fallback": "nitaq_engineering_workspace_read_v2",
           "migration": "database/engineering/20261120_021_compact_workspace_read.sql"
+        },
+        {
+          "name": "nitaq_contracts_list_v1",
+          "params": [],
+          "migration": "database/engineering/20261227120000_shared_contracts.sql"
+        },
+        {
+          "name": "nitaq_contracts_get_v1",
+          "params": [
+            "p_uid"
+          ],
+          "migration": "database/engineering/20261227120000_shared_contracts.sql"
+        },
+        {
+          "name": "nitaq_contracts_save_v1",
+          "params": [
+            "p_uid",
+            "p_expected",
+            "p_payload"
+          ],
+          "migration": "database/engineering/20261227120000_shared_contracts.sql"
+        },
+        {
+          "name": "nitaq_contracts_delete_v1",
+          "params": [
+            "p_uid",
+            "p_expected",
+            "p_restore"
+          ],
+          "migration": "database/engineering/20261227120000_shared_contracts.sql"
         }
       ],
       "tables": [
@@ -231,27 +261,40 @@
         },
         {
           "name": "nitaq_crm_contractors_v1",
-          "params": ["p_item"],
+          "params": [
+            "p_item"
+          ],
           "migration": "database/crm/contractors.sql"
         },
         {
           "name": "nitaq_crm_contractors_v2",
-          "params": ["p_item"],
+          "params": [
+            "p_item"
+          ],
           "migration": "database/crm/20261224110000_contractor_classification.sql"
         },
         {
           "name": "nitaq_crm_office_meetings_v1",
-          "params": ["p_from","p_to","p_item"],
+          "params": [
+            "p_from",
+            "p_to",
+            "p_item"
+          ],
           "migration": "database/crm/20261224111000_office_meetings.sql"
         },
         {
           "name": "nitaq_crm_archive_partner_v1",
-          "params": ["p_id","p_rev"],
+          "params": [
+            "p_id",
+            "p_rev"
+          ],
           "migration": "database/crm/archive_partner.sql"
         },
         {
           "name": "nitaq_crm_partners_v1",
-          "params": ["p_item"],
+          "params": [
+            "p_item"
+          ],
           "migration": "database/crm/partners_directory.sql"
         },
         {

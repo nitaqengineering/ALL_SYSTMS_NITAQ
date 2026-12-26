@@ -16,5 +16,6 @@ export const engineeringMigrations=[
  'project_data_edit_permission',
  '20261120_020_workspace_edit_consistency',
  '20261120_021_compact_workspace_read',
- '20261208130814_payment_waiting_status'
+ '20261208130814_payment_waiting_status',
+ '20261227120000_shared_contracts'
 ];

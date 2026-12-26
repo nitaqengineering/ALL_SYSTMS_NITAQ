@@ -38,10 +38,10 @@ iframe{display:block;width:100%;height:100%;border:0;background:#EEEDEA}
 <div class="portal-actions"><span id="portal-status" role="status"></span><a id="open-system" target="_blank" rel="noopener">فتح القسم في نافذة مستقلة ↗</a></div>
 </header>
 <main>
-<section id="panel-crm" role="tabpanel" aria-labelledby="tab-crm" hidden><iframe id="frame-crm" title="CRM · العملاء والاسكتشات" data-src="crm/index.html?v=20261220-r13" allow="clipboard-read; clipboard-write"></iframe></section>
+<section id="panel-crm" role="tabpanel" aria-labelledby="tab-crm" hidden><iframe id="frame-crm" title="CRM · العملاء والاسكتشات" data-src="crm/index.html?v=20261227-sheet" allow="clipboard-read; clipboard-write"></iframe></section>
 <section id="panel-accounting" role="tabpanel" aria-labelledby="tab-accounting" hidden><iframe id="frame-accounting" title="حسابات" data-src="../nitaq-erp/" allow="clipboard-read; clipboard-write"></iframe></section>
-<section id="panel-contracts" role="tabpanel" aria-labelledby="tab-contracts" hidden><iframe id="frame-contracts" title="العقود والتكاليف" data-src="contracts/index.html" allow="clipboard-read; clipboard-write"></iframe></section>
-<section id="panel-engineering" role="tabpanel" aria-labelledby="tab-engineering"><iframe id="frame-engineering" title="متابعة مشاريع" data-src="engineering/index.html?v=tender-crm-1" allow="clipboard-read; clipboard-write"></iframe></section>
+<section id="panel-contracts" role="tabpanel" aria-labelledby="tab-contracts" hidden><iframe id="frame-contracts" title="العقود والتكاليف" data-src="contracts/index.html?v=20261227-5" allow="clipboard-read; clipboard-write"></iframe></section>
+<section id="panel-engineering" role="tabpanel" aria-labelledby="tab-engineering"><iframe id="frame-engineering" title="متابعة مشاريع" data-src="engineering/index.html?v=20261227-sheet" allow="clipboard-read; clipboard-write"></iframe></section>
 <section id="panel-studio" role="tabpanel" aria-labelledby="tab-studio" hidden><iframe id="frame-studio" title="استديو نطاق" data-src="studio/index.html?v=20261205-org-70fd330d" allow="clipboard-read; clipboard-write"></iframe></section>
 </main>
 <script>
@@ -92,6 +92,10 @@ window.addEventListener('message',event=>{
  const send=()=>frame.contentWindow.postMessage({type:'nitaq-focus-project',number,account},location.origin);
  if(frame.hasAttribute('src')&&frame.contentDocument?.URL!=='about:blank'&&frame.contentDocument?.readyState==='complete')send();else frame.addEventListener('load',send,{once:true});
  selectSystem('engineering');
+});
+/* ورقة بيانات المشروع: الطلب نفسه في sessionStorage، والرسالة بتفتح القسم بس */
+window.addEventListener('message',event=>{
+ if(event.origin===location.origin&&event.data?.type==='nitaq-open-sheet'&&[systems.crm,systems.engineering].some(s=>s.frame.contentWindow===event.source))selectSystem('contracts');
 });
 selectSystem(location.hash.slice(1));
 </script>

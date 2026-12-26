@@ -13,6 +13,7 @@ import {testCompactRead} from './database-compact-read-cases.mjs';
 import {testReadyStages} from './database-ready-cases.mjs';
 import {testRetiredStages} from './database-retired-stages-cases.mjs';
 import {testTimerSafeDB} from './database-timer-cases.mjs';
+import {testSharedContracts} from './database-contracts-cases.mjs';
 import {testCrmTimerSafeDB} from './database-crm-timer-cases.mjs';
 const connection=process.env.NITAQ_TEST_DATABASE_URL;
 if(!connection||process.env.NITAQ_TEST_ALLOW_DISPOSABLE!=='1')throw Error('Set local NITAQ_TEST_DATABASE_URL and NITAQ_TEST_ALLOW_DISPOSABLE=1');
@@ -56,6 +57,8 @@ try{
  await testProjectDataPermission(accounting,actor);
  await testWorkspaceEditConsistency(accounting,actor);
  await testCompactRead(accounting,actor);
+ for(let pass=0;pass<2;pass++)await accounting.query(await read('database/engineering/20261227120000_shared_contracts.sql'));
+ await testSharedContracts(accounting,actor);
  const crm=await database('crm');await testCrmSafeDB(crm);
  for(let pass=0;pass<2;pass++)await crm.query(await read('database/crm/20261112_002_time_logs.sql'));
  await testCrmTimerSafeDB(crm);
