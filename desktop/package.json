@@ -1,0 +1,67 @@
+{
+  "name": "nitaq-erp-desktop",
+  "productName": "NITAQ ERP",
+  "version": "1.0.0",
+  "description": "تطبيق نطاق ERP لسطح المكتب — البوابة الموحّدة (متابعة المشاريع · CRM · الحسابات · الاستديو)",
+  "author": "NITAQ Engineering Consultants",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "icon": "node scripts/make-icon.mjs",
+    "dist": "electron-builder --win --x64",
+    "pack": "electron-builder --dir"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^25.1.8",
+    "png-to-ico": "^2.1.8",
+    "sharp": "^0.33.5"
+  },
+  "build": {
+    "appId": "ae.nitaq.erp",
+    "productName": "NITAQ ERP",
+    "copyright": "© NITAQ Engineering Consultants",
+    "directories": {
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "splash.html",
+      "offline.html",
+      "assets/icon.ico",
+      "assets/logo.svg"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.ico",
+      "artifactName": "NITAQ-ERP-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "نطاق ERP",
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico",
+      "installerHeaderIcon": "assets/icon.ico"
+    }
+  },
+  "allowScripts": {
+    "sharp@0.33.5": true,
+    "electron@45.8.2": true
+  }
+}
