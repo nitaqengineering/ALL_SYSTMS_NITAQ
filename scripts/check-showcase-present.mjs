@@ -79,15 +79,15 @@ assert.ok(js.includes('min(cap, oc * strength)') && js.includes("cap: { value: +
 assert.ok(js.includes('x = max(x - lift, 0.0) / (1.0 - lift); x = mix(mix(x, x * x * (3.0 - 2.0 * x), con), roomCurve(x), room);') && js.includes("lift: { value: +(debugParams.get('gL') || 0.02) }"), 'the walk grade sets a black level and a filmic contrast (effects pass 2026-12-12)');
 assert.ok(js.includes('targets = [vz + Math.PI + SUN_OFF, vz + Math.PI - SUN_OFF]') && js.includes("get('sunOff') || 40") && js.includes('MIN = 22 * Math.PI / 180'), 'the sun stands about 40 degrees off the back of the arrival view and never square on a facade, so outdoor shadows fall where the visitor looks (owner, 2026-12-12)');
 // the owner, 2026-12-24: "burnt or pale": rooms get their own curve, white ends short of 1, and the baked room light stops at the door
-assert.ok(js.includes("get('ex') || 0.82)") && js.includes('gp.uniforms.room = ROOM_U;') && js.includes('GI_K * (1 - outAmt)'), 'no burnt or pale day picture: room curve shared with the pass, baked light indoors only');
+assert.ok(js.includes("get('ex') || 0.8)") && js.includes('gp.uniforms.room = ROOM_U;') && js.includes('GI_K * (1 - outAmt)'), 'no burnt or pale day picture: room curve shared with the pass, baked light indoors only');
 { // the curve as the shader has it: rising, deeper below the walls' light, never pure white
   const [, piv] = js.match(/get\('gP'\) \|\| ([\d.]+)/).map(Number), [, deep] = js.match(/get\('gD'\) \|\| ([\d.]+)/).map(Number);
   assert.ok(js.includes('return b * (1.0 - deep * (1.0 - b / piv)) + (1.0 - piv) * t * (1.0 + deep - (deep + 0.06) * t); }'));
   const f = (x) => { const t = Math.max(x - piv, 0) / (1 - piv), b = Math.min(x, piv); return b * (1 - deep * (1 - b / piv)) + (1 - piv) * t * (1 + deep - (deep + 0.06) * t); };
   for (let x = 0; x < 1; x += 0.01) assert.ok(f(x + 0.01) >= f(x) - 1e-9, `the room curve rises at ${x}`);
-  assert.ok(f(0.25) < 0.2 && f(1) < 0.98 && f(1) > 0.93, 'deeper shade, soft whites');
+  assert.ok(f(0.25) < 0.22 && f(0.25) > 0.2 && f(1) < 0.98 && f(1) > 0.93, 'some depth in the shade, yet doors and plants not darker than the room (owner, 2026-12-26), soft whites');
 }
-assert.ok(js.includes('sun.intensity = SUN_IN + (2.5 - SUN_IN) * o;') && js.includes("get('sunIn') || 2.8"), 'indoors the sun through the windows reads as real sun patches (owner, 2026-12-12)');
+assert.ok(js.includes('sun.intensity = SUN_IN + (2.5 - SUN_IN) * o;') && js.includes("get('sunIn') || 1.9"), 'indoors the sun through the windows reads as real sun patches (owner, 2026-12-12)');
 // shortcomings after the realism pass (2026-12-05): brass shoes on the dining chair, metals stay bright, AO on by default on a desktop
 assert.ok(/legs4\(.*sabot='metal', sabot_h=\.065\)/.test(readFileSync('tools/revit/build-furniture-library.py', 'utf8')), 'the dining chair stands on 6.5 cm brass shoes, as on board 02');
 assert.ok(js.includes('m2.metalness > 0.5 ? Math.max(k, 0.85) : dark ? 0.15 : k'), 'brass and chrome keep their reflections indoors (dark glosses: little of the room light, 2026-12-12)');
@@ -173,6 +173,18 @@ try {
   rmSync(dir, {recursive: true, force: true});
 }
 
+// the owner's walk of 4067 (2026-12-26): no freeze at the first mirror, skirting in the floor's stone, square doors, a real lift door, pictures on plain walls
+assert.ok(js.includes('function warmMirrors()') && js.includes('warmMirrorsLate('), 'mirror and television shaders are prepared before the visitor walks');
+assert.ok(js.includes('hg[3] > 0.3 && hg[3] < 1.4 ? Math.PI / 2 : hg[3]'), 'a leaf drawn at 45 degrees on the plan opens square');
+assert.ok(js.includes('flip = d.x * sg.n.z - d.z * sg.n.x < 0;'), 'the skirting faces the room, not the wall');
+assert.ok(js.includes('roomDaylight(); buildSkirting();') && js.includes('dayMap._in(probe.x, probe.z, y + 0.3)') && js.includes('v.y - ymin < 0.015'), 'skirting under low windows and in rooms the plan does not name');
+assert.ok(js.includes("get('dayLo') || 0.84") && js.includes("get('dirK') || 0.14") && js.includes('gl_FragColor.rgb *= roomDepth(vDayW);'), 'rooms have depth: daylight fades from the windows and square walls differ in tone, without the AO pass');
+assert.ok(!js.includes("lathe('soapPot'"), 'no stool, candle or towel of our own beside a bathtub');
+assert.ok(js.includes('oldUpstands.forEach(function (ub) { dropTrisIn(ub, counterMeshes); });'), 'one marble upstand behind the basins: the one from Revit goes');
+assert.ok(!js.includes('shrubGeo') && !js.includes('posts = scatter('), 'no small shrubs and no path lights are added to the yard');
+assert.ok(js.includes('function tileWholeRooms()') && js.includes('!inTiled(mid0.x, mid0.z, sg.y + 0.1)'), 'a bathroom that Revit only names, and a washroom, is tiled on all its walls, without skirting');
+assert.ok(js.includes('solids.push.apply(solids, liftPanels);'), 'closed lift doors stop the visitor');
+assert.ok(js.includes('tvScreens(); hangPictures();') && js.includes('if (!rm && !roomTypeAt(mid.x, mid.y, mid.z)) return;'), 'pictures are hung once the furniture stands, indoors only');
 console.log('PASS showcase presentation: every viewer id exists in the page; realism pass (relief and sheen, linen slub, grounded contact shadows, working AO, chairs clear at corners, softer bounce); 116 round two (walkable steps, stair by shape, pendant, court curtains, skirting at the floor, pantry cabinets, vanity basins, black TV, no wall stripes); no majlis seat under a TV, wardrobes to 2.80 m, the minimal ceiling; no double-click look, round curved walls, no rug in irregular rooms, facades in a grazing sun; tour, shared view, measuring, notes and versions wired in both languages; Revit room types win, the office roomTypes and tour pass through the build; the pre-publish check stops empty, oversized and too-heavy villas and warns on unnamed ones');
 
 // Speed (2026-12-23): rays through a tree, shaders built side by side, no drawing at rest.

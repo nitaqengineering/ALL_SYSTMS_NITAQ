@@ -30,7 +30,7 @@ export function checkVilla(villa) {
   else if (triangles > LIMITS.warnTriangles) say(warnings, `المجسّم ${Math.round(triangles / 1e3)} ألف مثلث: ممكن يتقل على الموبايل.`, 'Many triangles: may be slow on phones.');
 
   const named = rooms.length + notes.length;
-  if (!named) say(errors, 'مفيش غرف (Rooms) ولا أسماء فراغات في المساقط: العرض هيطلع من غير أسماء ولا جولة.', 'No rooms or space labels at all.');
+  if (!named) say(warnings, 'مفيش غرف (Rooms) ولا أسماء فراغات فوق مسقط الفيلا: العرض هيطلع من غير أسماء ولا جولة، والحمامات والمطبخ مش هيتعرفوا. حط Rooms في Revit وصدّر تاني.', 'No rooms or space labels over the house.');
   else if (!rooms.length) say(warnings, 'مفيش Rooms في Revit، الأسماء جاية من نصوص المساقط بس. المساحات مش هتظهر.', 'No Revit rooms; names come from plan text only (no areas).');
   if (named && ![...rooms, ...notes].some((r) => MAIN.test(`${r.name || ''} ${r.nameAr || ''} ${r.type || ''}`)))
     say(warnings, 'مفيش ولا فراغ رئيسي باسم معروف (مجلس/معيشة/طعام/نوم): الجولة والستاير والسقف الساقط محتاجين الأسماء دي.', 'No main space with a known name (majlis/living/dining/bedroom).');
@@ -39,6 +39,13 @@ export function checkVilla(villa) {
     if ((l.rooms || []).length + (l.notes || []).length === 0 && (l.slabs || []).length) say(warnings, `الدور "${l.nameAr || l.name || l.id}" فيه بلاطة من غير أي غرفة أو اسم.`, `Level ${l.id} has a slab but no rooms or labels.`);
   });
   rooms.filter((r) => !(r.area > 0.5)).forEach((r) => say(warnings, `الغرفة "${r.name}" مساحتها صفر تقريبًا (Room مش مقفول؟).`, `Room "${r.name}" has no area (not enclosed?).`));
+  const x = d.exportInfo || {};
+  if (x.sectionBox) say(warnings, 'الـ 3D View اللي اتصدّر عليه Section Box شغّال: ممكن جزء من الفيلا يكون مقصوص. اقفله وصدّر تاني.', 'The exported 3D view has an active section box.');
+  if (x.links) say(warnings, `فيه ${x.links} ملف Revit مربوط (Link): بيظهر كمجسّم بس، من غير غرف ولا تشطيبات. لو فيه جزء من الفيلا اعمله Bind.`, `${x.links} linked Revit model(s): shown as plain geometry.`);
+  if (x.skipped) say(warnings, `${x.skipped} عنصر في الموديل Revit ما قدرش يقراهم، واتساب مكانهم فاضي.`, `${x.skipped} element(s) could not be read and were left out.`);
+  if (x.step > 3) say(warnings, `الموديل عريض جدًا، فدقة التفاصيل ${x.step} مم: قلّل العناصر البعيدة في الـ 3D View.`, `The model is very wide: detail is rounded to ${x.step} mm.`);
+  (x.lostImages || []).slice(0, 8).forEach((n) => say(warnings, `صورة الخامة "${n}" مش موجودة على الجهاز ده.`, `Image of material "${n}" was not found on this PC.`));
+  if (levels.length > 4) say(warnings, `الفيلا فيها ${levels.length} أدوار: راجع تشطيب الدور الأخير في المعاينة.`, 'More than four levels: check the top one.');
   if (!(d.views || []).length) say(warnings, 'مفيش مشاهد 3D (Camera views) في الموديل: الجولة هتمشي على الغرف نفسها.', 'No Revit camera views; the tour uses the rooms.');
   if (!(d.furniture || []).length) say(warnings, 'مفيش فرش في الموديل.', 'No furniture in the model.');
   return {ok: !errors.length, errors, warnings, stats};

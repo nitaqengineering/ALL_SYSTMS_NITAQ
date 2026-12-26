@@ -17,7 +17,7 @@ const DIRS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1
 const srgb = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
 
 export function bakeGI(mesh, opts = {}) {
-  const cell = opts.cell || 500, rays = opts.rays || 128, bounces = opts.bounces ?? 3, t0 = Date.now();
+  let cell = opts.cell || 500; const rays = opts.rays || 128, bounces = opts.bounces ?? 3, t0 = Date.now();
   // --- triangles of the shell, with an albedo each (the viewer's own finishes for walls, ceilings and floors)
   const tris = [], alb = [];
   let lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
@@ -41,6 +41,9 @@ export function bakeGI(mesh, opts = {}) {
   const T = new Float32Array(tris), A = new Float32Array(alb);
   // --- grid over the building (the levels' rooms if given, else the shell), half a cell outside it
   const B = opts.bounds || {lo, hi};
+  // every probe keeps its rays in memory: over MAX of them (a wide site) the grid gets coarser, or the export runs out of it
+  const MAX = 100000, count = () => [0, 1, 2].reduce((m, q) => m * (Math.ceil((B.hi[q] - B.lo[q]) / cell) + 2), 1);
+  while (count() > MAX) cell = Math.round(cell * 1.15);
   const o = [0, 1, 2].map((q) => Math.floor(B.lo[q] / cell) * cell - cell / 2), n = [0, 1, 2].map((q) => Math.ceil((B.hi[q] - o[q]) / cell) + 1);
   const [nx, ny, nz] = n, N = nx * ny * nz;
   // --- BVH: median split on the longest axis, 4 triangles a leaf

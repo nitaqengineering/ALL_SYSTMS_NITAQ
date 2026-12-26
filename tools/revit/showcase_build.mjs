@@ -16,6 +16,7 @@
 import {readFile, writeFile, mkdir, rm} from 'node:fs/promises';
 import {bakeGI} from './showcase_gi.mjs';
 import {embedImages} from './showcase_images.mjs';
+import {arabicName, pickLevels, roomType, title} from './showcase_names.mjs';
 
 const [src, slug, cfgPath, meshPath, outArg, ceilArg, brandArg, curtainArg, coveArg, furnArg] = process.argv.slice(2);
 const OUT = (outArg || 'public/showcase/data').replace(/[\\/]+$/, '');
@@ -27,36 +28,13 @@ if (!src || !/^[a-z0-9-]{1,60}$/.test(slug || '')) {
 const ex = JSON.parse(await readFile(src, 'utf8'));
 // '-' (or nothing) means no config file: the defaults below name and pick the storeys.
 const cfg = cfgPath && cfgPath !== '-' ? JSON.parse(await readFile(cfgPath, 'utf8')) : {};
-// Common Revit level names → viewer names, used when the config does not name a level.
-const STOREY = [
-  [/^(b|basement|bsmt)\b/i, 'Basement', 'القبو'],
-  [/^(gr|gf|gfl|g|ground|l0?0)\b/i, 'Ground Floor', 'الطابق الأرضي'],
-  [/^(1st|ff|ffl|first|l0?1)\b/i, 'First Floor', 'الطابق الأول'],
-  [/^(2nd|sf|sfl|second|l0?2)\b/i, 'Second Floor', 'الطابق الثاني'],
-  [/^(rf|roof)\b/i, 'Roof', 'السطح']
-];
-const storey = (name) => STOREY.find(([re]) => re.test(name.trim()));
-
-// English → Arabic for common room names (matched on the normalised name).
-const AR = {
-  'bedroom': 'غرفة نوم', 'master bedroom': 'غرفة النوم الرئيسية', 'bath': 'حمام', 'toil': 'دورة مياه',
-  'toilet': 'دورة مياه', 'toi.': 'دورة مياه', 'wash': 'مغسلة', 'dress': 'غرفة ملابس', 'majlis': 'المجلس',
-  'living': 'المعيشة', 'family hall': 'صالة العائلة', 'dining': 'الطعام', 'kitchen': 'المطبخ',
-  'pantry': 'تحضير', 'store': 'مخزن', 'laundry': 'غسيل', 'maid': 'غرفة الخادمة', 'office': 'مكتب',
-  'lift': 'مصعد', 'lobby': 'بهو', 'entrance': 'المدخل', 'cctv. room': 'غرفة المراقبة', 'gym': 'نادي رياضي',
-  'terrace': 'تراس', 'guest room': 'غرفة ضيوف', 'iron': 'كوي', 'trophy rm.': 'غرفة الجوائز',
-  'dining / game': 'طعام / ألعاب', 'f. dress': 'ملابس', 'm. dress': 'ملابس', 'sitting': 'جلسة',
-  'double hight': 'ارتفاع مزدوج', 'double height': 'ارتفاع مزدوج', 'roof': 'سطح'
-};
-const title = (s) => s.toLowerCase().replace(/(^|[\s/(-])([a-z])/g, (m, a, b) => a + b.toUpperCase());
-
-const main = new Set(cfg.main || ex.levels.filter((l) => l.rooms.length || storey(l.name)).map((l) => l.name));
+// which levels are storeys, what they are called, and the plan texts that name a space (showcase_names.mjs)
+const picked = new Map(pickLevels(ex.levels, cfg).map((p) => [p.level, p]));
 const siteNames = new Set(cfg.site || []);
-const names = {...Object.fromEntries(ex.levels.filter((l) => storey(l.name)).map((l) => [l.name, storey(l.name).slice(1)])), ...(cfg.levelNames || {})};
 const out = {
   // with plan notes naming spaces, the Revit rooms do not cover the whole built-up area
   partialRooms: cfg.partialRooms ?? ex.levels.some((l) => (l.notes || []).length),
-  project: {...ex.project, ...(cfg.project || {})},
+  project: {...ex.project, name: String(ex.project.name || '').replace(/\.rvt\b/ig, '').trim(), ...(cfg.project || {})}, // a model without a project name gives its file's
   levels: [],
   site: [],
   views: ex.views || [], // Revit perspective views: {name, eye:[x,y,z], dir:[x,y,z]} in metres
@@ -73,29 +51,30 @@ if (Array.isArray(cfg.tour) && cfg.tour.length) out.tour = cfg.tour.filter((t) =
 const TYPES = new Set(['wet', 'bedroom', 'majlis', 'kitchen', 'dining', 'living', 'service', 'terrace', 'hall']);
 const roomTypes = Object.fromEntries(Object.entries(cfg.roomTypes || {}).filter(([, v]) => TYPES.has(v)).map(([k, v]) => [k.trim().toLowerCase(), v]));
 for (const L of ex.levels) {
-  const n = names[L.name];
-  if (main.has(L.name)) {
+  const here = picked.get(L);
+  if (here) {
     const counts = {};
     L.rooms.forEach((r) => { const k = r.name.trim().toLowerCase(); counts[k] = (counts[k] || 0) + 1; });
     const seen = {};
     out.levels.push({
       ...L,
-      name: n ? n[0] : L.name, nameAr: n ? n[1] : L.name,
+      name: here.name, nameAr: here.nameAr,
       rooms: L.rooms.map((r) => {
         const k = r.name.trim().toLowerCase();
         const num = counts[k] > 1 && /bed/.test(k) ? ' ' + (seen[k] = (seen[k] || 0) + 1) : '';
         // a wash basin room is not a bathroom: keep it out of the bathroom count
-        const type = r.typeSource === 'revit' ? r.type : roomTypes[k] || (/^wash$/.test(k) ? 'service' : r.type);
-        return {...r, type, name: title(r.name.trim()) + num, nameAr: (AR[k] || title(r.name.trim())) + num};
+        const type = r.typeSource === 'revit' ? r.type : roomTypes[k] || (/^wash(?:\s*(?:room|area))?(?:[\s-]*\d+)?$|^مغاسل$|^مغسلة$/.test(k) ? 'service' : roomType(r.name));
+        return {...r, type, name: title(r.name.trim()) + num, nameAr: arabicName(r.name) + num};
       }),
       // plan text notes naming spaces that have no Revit room; the sheet title is not a space
-      notes: (L.notes || []).filter((t) => t.text.toLowerCase() !== String(ex.project.name || '').toLowerCase())
-        .map((t) => ({x: t.x, y: t.y, name: title(t.text), nameAr: AR[t.text.toLowerCase()] || title(t.text)}))
+      notes: here.labels.filter((t) => t.text.toLowerCase() !== String(ex.project.name || '').toLowerCase())
+        .map((t) => ({x: t.x, y: t.y, name: title(t.text), nameAr: arabicName(t.text)}))
     });
   } else if (siteNames.has(L.name)) {
     out.site.push({elevation: L.elevation, height: L.height, walls: L.walls, slabs: L.slabs});
   }
 }
+let farAway = 0;
 if (meshPath) {
   const mesh = JSON.parse(await readFile(meshPath, 'utf8'));
   if (Array.isArray(mesh.visibleFurniture)) {
@@ -104,6 +83,9 @@ if (meshPath) {
   }
   out.mesh = await packMesh(mesh, `${OUT}/${slug}.bin`, !!out.coveLed);
   out.mesh.file = `data/${slug}.bin`;
+  // what the export could not take, for the check before the upload
+  const info = mesh.info || {};
+  out.exportInfo = {step: out.mesh.step, sectionBox: !!info.sectionBox, links: info.links || 0, skipped: (info.failed || 0) + (ex.skipped || []).length, lostImages: info.lostImages || []};
   // The real geometry replaces the rebuilt walls and site; rooms and slabs stay for labels and bounds.
   out.levels.forEach((L) => {
     L.doorOpenings = (L.walls || []).flatMap((wall) => {
@@ -116,6 +98,20 @@ if (meshPath) {
     delete L.walls;
   });
   delete out.site;
+}
+
+// The house in the mesh's own axes and millimetres (x, height, -y): its rooms, labels and the slabs of its storeys.
+function houseBounds() {
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  const add = (x, y, r = 0) => { lo[0] = Math.min(lo[0], (x - r) * 1000); hi[0] = Math.max(hi[0], (x + r) * 1000); lo[2] = Math.min(lo[2], (-y - r) * 1000); hi[2] = Math.max(hi[2], (-y + r) * 1000); };
+  const size = (p) => Math.abs(p.reduce((a, q, i) => { const r = p[(i + 1) % p.length]; return a + q[0] * r[1] - r[0] * q[1]; }, 0)) / 2;
+  for (const L of out.levels) {
+    for (const r of L.rooms) for (const q of r.poly) add(q[0], q[1]);
+    for (const n of L.notes) add(n.x, n.y, 3);
+    for (const s of L.slabs) if (size(s.poly) < 1500) for (const q of s.poly) add(q[0], q[1]); // larger is the site
+    lo[1] = Math.min(lo[1], (L.elevation - 0.5) * 1000); hi[1] = Math.max(hi[1], (L.elevation + 4) * 1000);
+  }
+  return lo[0] < hi[0] && lo[2] < hi[2] ? {lo, hi} : null;
 }
 
 // Pack mesh buckets into one binary: per bucket, Int16 positions (quantised around a shared
@@ -131,10 +127,65 @@ async function packMesh(mesh, binPath, withGI) {
     lookIndex.set(key, looks.length); looks.push(look);
   }
   const keys = Object.keys(mesh.buckets);
-  let lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  // The same triangle twice in one place (a stair and its own flights, an element pasted over itself) flickers
+  // and weighs double: kept once. Two faces that only touch look opposite ways and both stay.
+  const seen = new Set();
+  let doubled = 0;
   for (const k of keys) {
-    const p = mesh.buckets[k].p;
-    for (let i = 0; i < p.length; i++) { const a = i % 3; if (p[i] < lo[a]) lo[a] = p[i]; if (p[i] > hi[a]) hi[a] = p[i]; }
+    if (/^(furn|leaf|door)/.test(k)) continue;
+    const {p, i: idx} = mesh.buckets[k], keep = [];
+    for (let t = 0; t < idx.length; t += 3) {
+      const v = [0, 1, 2].map((j) => { const o = idx[t + j] * 3; return `${p[o]},${p[o + 1]},${p[o + 2]}`; });
+      const s = v[0] < v[1] ? (v[0] < v[2] ? 0 : 2) : (v[1] < v[2] ? 1 : 2);
+      const id = `${v[s]};${v[(s + 1) % 3]};${v[(s + 2) % 3]}`;
+      if (seen.has(id)) { doubled++; continue; }
+      if (seen.size < 8e6) seen.add(id); // a Set holds 16 million at most
+      keep.push(idx[t], idx[t + 1], idx[t + 2]);
+    }
+    mesh.buckets[k].i = keep;
+  }
+  seen.clear();
+  if (doubled) console.log(`doubled triangles dropped: ${doubled}`);
+  let lo, hi;
+  const measure = () => {
+    lo = [Infinity, Infinity, Infinity]; hi = [-Infinity, -Infinity, -Infinity];
+    for (const k of keys) {
+      const {p, i: idx} = mesh.buckets[k];
+      for (const v of idx) for (let a = 0; a < 3; a++) { const x = p[v * 3 + a]; if (x < lo[a]) lo[a] = x; if (x > hi[a]) hi[a] = x; }
+    }
+  };
+  measure();
+  // Points are stored on a grid as fine as the model's width allows (1 mm up to 64 m). Something forgotten far from
+  // the house (villa 116: 245 m away) made it 5 mm, and thin parts lost their shape: past 2 mm, the
+  // model is cut 60 m around the house (the street and the neighbours stay, the forgotten piece goes).
+  const home = houseBounds();
+  if (home && Math.max(...hi.map((v, a) => v - lo[a])) > 128000) {
+    const far = 60000;
+    for (const k of keys) {
+      const {p, i: idx} = mesh.buckets[k], keep = [];
+      const out4 = (v) => p[v * 3] < home.lo[0] - far || p[v * 3] > home.hi[0] + far || p[v * 3 + 2] < home.lo[2] - far || p[v * 3 + 2] > home.hi[2] + far;
+      for (let t = 0; t < idx.length; t += 3) {
+        if (!out4(idx[t]) && !out4(idx[t + 1]) && !out4(idx[t + 2])) { keep.push(idx[t], idx[t + 1], idx[t + 2]); continue; }
+        farAway++;
+        // a long site or road face is cut at the line, side by side (Sutherland-Hodgman)
+        let poly = [0, 1, 2].map((j) => p.slice(idx[t + j] * 3, idx[t + j] * 3 + 3));
+        for (const [a, s, at] of [[0, 1, home.lo[0] - far], [0, -1, home.hi[0] + far], [2, 1, home.lo[2] - far], [2, -1, home.hi[2] + far]]) {
+          const next = [];
+          poly.forEach((u, i) => {
+            const w = poly[(i + 1) % poly.length], du = s * (u[a] - at), dw = s * (w[a] - at);
+            if (du >= 0) next.push(u);
+            if ((du >= 0) !== (dw >= 0)) { const f = du / (du - dw); next.push(u.map((c, q) => Math.round(c + (w[q] - c) * f))); }
+          });
+          poly = next;
+        }
+        if (poly.length < 3) continue;
+        const base = p.length / 3;
+        for (const u of poly) p.push(u[0], u[1], u[2]);
+        for (let i = 1; i + 1 < poly.length; i++) keep.push(base, base + i, base + i + 1);
+      }
+      mesh.buckets[k].i = keep;
+    }
+    if (farAway) { console.log(`cut 60 m around the house: ${farAway} triangles`); measure(); }
   }
   const origin = lo.map((v, a) => Math.round((v + hi[a]) / 2));
   const half = Math.max(...hi.map((v, a) => v - origin[a]), ...lo.map((v, a) => origin[a] - v));
@@ -180,7 +231,7 @@ async function packMesh(mesh, binPath, withGI) {
   // the warm LED look also bakes the bounce light (showcase_gi.mjs), appended after the buckets
   let gi = null;
   if (withGI) {
-    const g = bakeGI(mesh, {rays: 96});
+    const g = bakeGI(mesh, {rays: 96, bounds: home || undefined});
     if (g) { gi = {off: push(g.bytes), n: g.n, o: g.o, s: g.s, scale: g.scale}; console.log(`bounce light: ${g.stats.probes} probes, ${g.stats.tris} triangles, ${(g.stats.totalMs / 1000).toFixed(0)} s`); }
   }
   // the materials' images (names starting NQ), each once, after the buckets and the bounce light

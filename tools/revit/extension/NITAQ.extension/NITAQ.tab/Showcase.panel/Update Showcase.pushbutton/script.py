@@ -5,6 +5,7 @@ import json
 import os
 import re
 import time
+import traceback
 
 from pyrevit import revit, forms, script
 from System.Diagnostics import Process, ProcessStartInfo
@@ -154,8 +155,21 @@ try:
         if not res.get('ok'):
             raise Exception(u'الرفع:\n' + (res.get('error') or e or o))
 except Exception as err:
-    out.print_md(u'**تعذّر تحديث العرض**\n\n```\n{}\n```'.format(err))
-    forms.alert(u'تعذّر تحديث العرض. التفاصيل في نافذة pyRevit.', exitscript=True)
+    # the reason stands in the message itself, and stays in error.txt with the line it came from
+    try:
+        why = u'%s' % err
+    except Exception:
+        why = type(err).__name__
+    try:
+        trace = traceback.format_exc()
+        trace = trace if isinstance(trace, type(u'')) else trace.decode('utf-8', 'replace')
+        with io.open(os.path.join(work, 'error.txt'), 'w', encoding='utf-8') as f:
+            f.write(u'%s\nRevit %s, %s\n\n%s\n\n%s' % (time.strftime('%Y-%m-%d %H:%M'), doc.Application.VersionNumber, doc.ActiveView.Name, why, trace))
+    except Exception:
+        trace = u''
+    out.print_md(u'**تعذّر تحديث العرض**\n\n```\n{}\n\n{}\n```'.format(why, trace))
+    forms.alert(u'تعذّر تحديث العرض.\n\n{}'.format(why.strip()[:400] or type(err).__name__),
+                sub_msg=u'السبب بالتفصيل محفوظ في:\n' + os.path.join(work, 'error.txt'), exitscript=True)
 
 link = res['link']
 if brand == 'nobrand':  # the brand-free page: its link preview carries nothing of NITAQ

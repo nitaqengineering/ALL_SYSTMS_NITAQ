@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 # NITAQ Showcase — export the real Revit geometry of every model element visible in a
 # 3D view (walls, floors, stairs, railings, curtain walls, doors, furniture, fixtures...)
 # as triangle meshes grouped by material colour, so the web viewer looks like Revit.
@@ -22,9 +23,41 @@ visible_furniture = []
 view = doc.ActiveView
 if not isinstance(view, DB.View3D) or view.IsTemplate or view.IsPerspective:
     views3d = [v for v in DB.FilteredElementCollector(doc).OfClass(DB.View3D) if not v.IsTemplate and not v.IsPerspective]
-    view = ([v for v in views3d if v.Name == '{3D}'] or views3d)[0]
+    whole = [v for v in views3d if not v.IsSectionBoxActive]  # a view cut by a section box shows part of the house
+    views3d = whole or views3d
+    if not views3d:
+        raise Exception(u'مفيش 3D View عادي في الموديل. افتح الـ 3D View الافتراضي (البيت الصغير فوق في Revit) وجرّب تاني.')
+    # the default view is "{3D}", or "{3D - user name}" in a workshared model
+    view = ([v for v in views3d if v.Name == '{3D}'] or [v for v in views3d if v.Name.startswith('{3D')] or views3d)[0]
 
-SKIP = set(['Cameras', 'Lines', 'Curtain Wall Grids', 'Rooms', 'Areas', 'HVAC Zones'])
+
+# Categories are read by their fixed Revit number, never by their name: the names follow Revit's
+# language and change between versions (Topography became Toposolid in 2024).
+def cat_ids(pairs):
+    out = {}
+    for bic, label in pairs:
+        if hasattr(DB.BuiltInCategory, bic):
+            out[int(getattr(DB.BuiltInCategory, bic))] = label
+    return out
+
+
+CATS = cat_ids([
+    ('OST_Walls', 'Walls'), ('OST_Floors', 'Floors'), ('OST_Roofs', 'Roofs'), ('OST_Ceilings', 'Ceilings'),
+    ('OST_Doors', 'Doors'), ('OST_Planting', 'Planting'), ('OST_Furniture', 'Furniture'),
+    ('OST_FurnitureSystems', 'Furniture Systems'), ('OST_PlumbingFixtures', 'Plumbing Fixtures'),
+    ('OST_Casework', 'Casework'), ('OST_SpecialityEquipment', 'Specialty Equipment'), ('OST_Parking', 'Parking'),
+    ('OST_Entourage', 'Entourage'), ('OST_LightingFixtures', 'Lighting Fixtures'),
+    ('OST_ElectricalFixtures', 'Electrical Fixtures'), ('OST_GenericModel', 'Generic Models'),
+    ('OST_Cameras', 'Cameras'), ('OST_Lines', 'Lines'), ('OST_CurtainGrids', 'Curtain Wall Grids'),
+    ('OST_Rooms', 'Rooms'), ('OST_Areas', 'Areas'), ('OST_HVAC_Zones', 'HVAC Zones'), ('OST_MEPSpaces', 'Spaces'),
+    ('OST_Topography', 'Topography'), ('OST_Toposolid', 'Toposolid')])
+
+
+def cat_name(c):
+    return CATS.get(eid(c.Id), c.Name)
+
+
+SKIP = set(['Cameras', 'Lines', 'Curtain Wall Grids', 'Rooms', 'Areas', 'HVAC Zones', 'Spaces'])
 FURN = set(['Furniture', 'Furniture Systems', 'Plumbing Fixtures', 'Casework', 'Specialty Equipment',
             'Parking', 'Planting', 'Entourage', 'Lighting Fixtures', 'Electrical Fixtures',
             'Generic Models'])  # loose decor (rugs, plants) in villa models
@@ -54,9 +87,21 @@ LIB = [os.path.join(os.environ.get('CommonProgramFiles', r'C:\Program Files\Comm
 TO_M = {'inches': 0.0254, 'feet': 0.3048, 'millimeters': 0.001, 'centimeters': 0.01, 'meters': 1.0}
 
 
-def ascii_only(text):
-    # IronPython's json encoder fails on non-ASCII .NET strings (Cyrillic/Italian material names)
-    return ''.join([ch for ch in (text or '') if ord(ch) < 128])
+def js(v):
+    # JSON written here: IronPython's own encoder fails on non-ASCII .NET strings (Cyrillic, Italian or
+    # Arabic material names), so every such letter goes out as \\uXXXX and the names arrive whole
+    if v is None:
+        return u'null'
+    if v is True or v is False:
+        return u'true' if v else u'false'
+    if isinstance(v, dict):
+        return u'{%s}' % u','.join([js(k if isinstance(k, type(u'')) else str(k)) + u':' + js(x) for k, x in v.items()])
+    if isinstance(v, (list, tuple)):
+        return u'[%s]' % u','.join([js(x) for x in v])
+    if isinstance(v, (str, type(u''))):
+        return u'"%s"' % u''.join([ch if 31 < ord(ch) < 127 and ch not in u'"\\' else u'\\u%04x' % ord(ch) if ord(ch) < 65536
+                                   else u'\\u%04x\\u%04x' % (0xD7C0 + (ord(ch) >> 10), 0xDC00 + (ord(ch) & 1023)) for ch in v])
+    return u'%s' % json.dumps(v)
 
 
 def find_texture(value):
@@ -65,7 +110,7 @@ def find_texture(value):
         tries = [cand] if os.path.isabs(cand) else \
             [os.path.join(b, cand) for b in LIB] + [os.path.join(os.path.dirname(doc.PathName or ''), cand)]
         for t in tries:
-            if os.path.isfile(t) and ascii_only(t) == t:
+            if os.path.isfile(t):
                 return t
     return None
 
@@ -81,18 +126,60 @@ def distance_m(prop):
     return float(prop.Value) * 0.0254
 
 
-def appearance(m):
-    ae = doc.GetElement(m.AppearanceAssetId) if eid(m.AppearanceAssetId) > 0 else None
-    if ae is None:
-        return None
+NQ = re.compile(r'^\s*nq[\s_-]', re.I)  # the materials whose image the presentation shows (showcase_images.mjs)
+library = None
+
+
+def library_asset(name):
+    # a material straight from Autodesk's library, never edited, holds only the asset's name: its content is read there
+    global library
+    if library is None:
+        library = {}
+        try:
+            for x in doc.Application.GetAssets(Visual.AssetType.Appearance):
+                library[x.Name] = x
+        except Exception:
+            pass
+    return library.get(name)
+
+
+def first_image(a):
+    # the colour image, wherever the material's own schema keeps it: ceramic_color, stone_color, hardwood_color,
+    # opaque_albedo... ("generic_diffuse" exists only in the Generic schema)
+    for i in range(a.Size):
+        try:
+            p = a.get_Item(i) if hasattr(a, 'get_Item') else a[i]
+            if not re.search(r'(?:_color|_albedo|_diffuse)$', p.Name) or p.NumberOfConnectedProperties == 0:
+                continue
+            for j in range(p.NumberOfConnectedProperties):
+                bmp = p.GetConnectedProperty(j)
+                path = bmp.FindByName('unifiedbitmap_Bitmap') if hasattr(bmp, 'FindByName') else None
+                if path is not None and path.Value:
+                    return bmp
+        except Exception:
+            continue
+    return None
+
+
+def appearance(m, src):
+    # cls/schema let the viewer give untextured materials a fitting surface (wood, fabric...). The name and
+    # class always go out, also when Revit gives no appearance (villa 4006: 301 of its materials).
+    look = {'name': m.Name or '', 'cls': m.MaterialClass or '', 'schema': ''}
     try:
-        a = ae.GetRenderingAsset()
+        ae = src.GetElement(m.AppearanceAssetId) if eid(m.AppearanceAssetId) > 0 else None
+        a = ae.GetRenderingAsset() if ae is not None else None
+        if a is not None and a.Size == 0 and NQ.search(look['name']):
+            a = library_asset(a.Name) or a
+        if a is None or a.Size == 0:
+            return look
+        look['schema'] = a.Name or ''
+        read_asset(look, a)
     except Exception:
-        return None
-    if a is None or a.Size == 0:
-        return None
-    # cls/schema let the viewer give untextured materials a fitting surface (wood, fabric...).
-    look = {'name': ascii_only(m.Name), 'cls': ascii_only(m.MaterialClass), 'schema': ascii_only(a.Name)}
+        stats['looksPartly'] = stats.get('looksPartly', 0) + 1
+    return look
+
+
+def read_asset(look, a):
     colour = a.FindByName('generic_diffuse')  # other schemas keep the material's shading colour
     if colour is not None:
         try:
@@ -100,15 +187,17 @@ def appearance(m):
             look['rgb'] = [int(c.Red), int(c.Green), int(c.Blue)]
         except Exception:
             pass
-        if colour.NumberOfConnectedProperties:
-            bmp = colour.GetSingleConnectedAsset()
-            path = bmp.FindByName('unifiedbitmap_Bitmap') if bmp is not None else None
-            tex = find_texture(str(path.Value)) if path is not None else None
-            if tex:
-                look['tex'] = tex
-                sx, sy = bmp.FindByName('texture_RealWorldScaleX'), bmp.FindByName('texture_RealWorldScaleY')
-                look['sx'] = round(distance_m(sx), 4) if sx is not None else 0.3
-                look['sy'] = round(distance_m(sy), 4) if sy is not None else look['sx']
+    bmp = first_image(a)
+    if bmp is not None:
+        value = u'%s' % bmp.FindByName('unifiedbitmap_Bitmap').Value
+        tex = find_texture(value)
+        if tex:
+            look['tex'] = tex
+            sx, sy = bmp.FindByName('texture_RealWorldScaleX'), bmp.FindByName('texture_RealWorldScaleY')
+            look['sx'] = round(distance_m(sx), 4) if sx is not None else 0.3
+            look['sy'] = round(distance_m(sy), 4) if sy is not None else look['sx']
+        elif NQ.search(look['name']):
+            lost_images.append(look['name'])
     g = a.FindByName('generic_glossiness')
     if g is not None:
         try:
@@ -121,29 +210,32 @@ def appearance(m):
             look['metal'] = bool(mt.Value)
         except Exception:
             pass
-    return look
+
+
+link_doc = None  # while a linked model is walked: its materials are its own
+link_key = ''
 
 
 def material(mid, fallback):
-    k = eid(mid)
+    k = '%s%d' % (link_key, eid(mid))
     if k in mats:
         return mats[k]
-    m = doc.GetElement(mid) if k > 0 else None
-    r = (fallback[0], fallback[1], '')
-    if isinstance(m, DB.Material):
-        c = m.Color
-        look = appearance(m)
-        key = ''
-        if look:
-            key = 'm%d' % k
-            looks[key] = look
-        r = ((c.Red, c.Green, c.Blue) if c.IsValid else fallback[0], m.Transparency, key)
-    mats[k] = r
+    src = link_doc or doc
+    m = src.GetElement(mid) if eid(mid) > 0 else None
+    if not isinstance(m, DB.Material):
+        # no material on this face: the colour of its own category. Not remembered: kept once, every face without
+        # a material in the whole model took the colour of the first one met
+        return (fallback[0], fallback[1], '')
+    c = m.Color
+    key = 'm%s' % k
+    looks[key] = appearance(m, src)
+    r = mats[k] = ((c.Red, c.Green, c.Blue) if c.IsValid else fallback[0], m.Transparency, key)
     return r
 
 
 buckets = {}
 stats = {'elements': 0, 'tris': 0, 'byCategory': {}}
+lost_images, failed = [], []
 
 
 def bucket(grp, m):
@@ -366,6 +458,9 @@ def covered(f):
     return inside == 0 or under * 2 >= inside
 
 
+LAWN = re.compile(u'grass|lawn|turf|\u0646\u062c\u064a\u0644|\u0639\u0634\u0628', re.I)
+
+
 def surface_kind(elem, cat):
     if cat == 'Walls' and isinstance(elem, DB.Wall) and elem.WallType.Kind != DB.WallKind.Curtain:
         exterior = elem.WallType.Function == DB.WallFunction.Exterior
@@ -376,6 +471,11 @@ def surface_kind(elem, cat):
                 return 'ceil' if n is not None and n.Z < -0.7 else 'arch'
             return 'ext' if exterior and n.DotProduct(out) > 0.5 else 'wall'
         return kind
+    if cat in ('Toposolid', 'Topography'):  # the ground itself: open air, never a room's floor
+        def kind(f):
+            n, _ = face_normal(f)
+            return 'pave' if n is not None and n.Z > 0.5 else 'arch'
+        return kind
     if cat in ('Floors', 'Roofs', 'Ceilings'):
         def kind(f):
             n, pt = face_normal(f)
@@ -383,7 +483,7 @@ def surface_kind(elem, cat):
                 return 'arch'
             if n.Z > 0.7:
                 m = doc.GetElement(f.MaterialElementId)
-                if m is not None and 'grass' in m.Name.lower():  # lawns are never an interior floor
+                if m is not None and LAWN.search(m.Name):  # lawns are never an interior floor
                     return 'pave'
                 return 'floor' if cat == 'Floors' and covered(f) else 'pave' if cat == 'Floors' else 'arch'
             return 'ceil' if n.Z < -0.7 else 'arch'
@@ -419,7 +519,12 @@ def walk(geo, grp, fb, route=None, kind=None):
                 except Exception:
                     m = None
                 if m is not None and m.NumTriangles:
-                    fg = kind(f) if kind and gg == 'arch' else gg
+                    fg = gg
+                    if kind and gg == 'arch':
+                        try:
+                            fg = kind(f)
+                        except Exception:
+                            fg = 'arch'
                     n += add_mesh(bucket(fg, material(f.MaterialElementId, fb)), m)
         elif isinstance(g, DB.GeometryInstance):
             n += walk(g.GetInstanceGeometry(), grp, fb, route, kind)
@@ -431,8 +536,8 @@ def walk(geo, grp, fb, route=None, kind=None):
 # Doors: the leaf (Panel/Glass/Ironmongery solids) is exported apart from the frame, hinged where
 # the door's plan swing arc is centred. The arc's closed end lies on the wall line, its open end
 # shows which way the leaf swings, so no family convention has to be guessed.
-LEAF = set(['Panel', 'Glass', 'Ironmongery'])
-HIDDEN = set(['Clearance Zone', 'Mounting Space', 'Opening'])
+LEAF = set(['panel', 'panels', 'door panel', 'leaf', 'door leaf', 'glass', 'ironmongery', 'hardware', 'handle', 'handles', 'door handle', 'knob', 'lock'])
+HIDDEN = set(['clearance zone', 'clearance', 'mounting space', 'opening'])
 plans = {}
 for pv in DB.FilteredElementCollector(doc).OfClass(DB.ViewPlan):
     if not pv.IsTemplate and pv.ViewType == DB.ViewType.FloorPlan and pv.GenLevel is not None:
@@ -474,7 +579,7 @@ def door_route(d, di, hinges):
     p, h = d.Location.Point, d.HandOrientation
     def route(solid):
         gs = doc.GetElement(solid.GraphicsStyleId)
-        sub = gs.GraphicsStyleCategory.Name if gs is not None else ''
+        sub = gs.GraphicsStyleCategory.Name.strip().lower() if gs is not None else ''
         if sub in HIDDEN:
             return None
         if sub not in LEAF or not hinges:
@@ -489,23 +594,38 @@ def door_route(d, di, hinges):
     return route
 
 
-for e in DB.FilteredElementCollector(doc, view.Id).WhereElementIsNotElementType():
+# A stair gives its flights and landings again as elements of their own: taken from the stair alone, or every
+# tread is drawn twice in the same place (villa 4006: 96k triangles more, and the marble flickers).
+STAIRS = set(eid(s.Id) for s in DB.FilteredElementCollector(doc, view.Id).OfCategory(DB.BuiltInCategory.OST_Stairs)
+             .WhereElementIsNotElementType())
+
+
+def part_of_stair(e):
+    try:
+        return isinstance(e, (DB.Architecture.StairsRun, DB.Architecture.StairsLanding)) and eid(e.GetStairs().Id) in STAIRS
+    except Exception:
+        return False
+
+
+def add_element(e):
+    global CLUSTER, clusters
     c = e.Category
-    if c is None or c.CategoryType != DB.CategoryType.Model or c.Name in SKIP:
-        continue
+    if c is None or c.CategoryType != DB.CategoryType.Model or cat_name(c) in SKIP or part_of_stair(e):
+        return
+    cat = cat_name(c)
     if isinstance(e, DB.ModelText):  # 3D notes for the team ("HIDDEN DOOR" in villa 4006), not part of the house
-        continue
+        return
     # The metadata export selects the same IDs for localized and office-specific families.
     element_id = eid(e.Id)
     kind = furniture_kinds.get(element_id) if furniture_kinds is not None else None
     # Plants with valid replacement bounds can avoid exporting heavy source foliage.
     if kind == 'plant':
         visible_furniture.append(element_id)
-        continue
+        return
     geo = e.get_Geometry(opts)
     if geo is None:
-        continue
-    if c.Name == 'Planting' and isinstance(e, DB.FamilyInstance) and e.Symbol:
+        return
+    if cat == 'Planting' and isinstance(e, DB.FamilyInstance) and e.Symbol:
         tk = eid(e.Symbol.Id)
         if tk not in heavy_types:
             heavy_types[tk] = plant_cost(geo, PLANT_CAP) > PLANT_CAP
@@ -514,18 +634,18 @@ for e in DB.FilteredElementCollector(doc, view.Id).WhereElementIsNotElementType(
             n = add_bush(bucket('furn', plant_colour(geo, ((92, 118, 70), 0, ''))), bb)
             stats['elements'] += 1
             stats['tris'] += n
-            stats['byCategory'][c.Name] = stats['byCategory'].get(c.Name, 0) + n
+            stats['byCategory'][cat] = stats['byCategory'].get(cat, 0) + n
             stats['bushes'] = stats.get('bushes', 0) + 1
-            continue
+            return
     fb = DEFAULT
     if c.Material is not None:
         fb = material(c.Material.Id, DEFAULT)
     # doors are their own group: the walk mode lets the visitor pass through them
-    grp = 'furn' if c.Name in FURN or eid(c.Id) in FURN_IDS else 'door' if c.Name == 'Doors' else 'arch'
+    grp = 'furn' if cat in FURN or eid(c.Id) in FURN_IDS else 'door' if cat == 'Doors' else 'pave' if cat == 'Topography' else 'arch'
     # a Generic Model that is part of the building (villa 107, 2026-12-22: the entrance canopy, an in-place
     # Generic Model, went out with the furniture and hid with it): in-place, or hung 2.2 m or more above its
     # level, it is architecture, so it shows whatever the furniture button says
-    if grp == 'furn' and not kind and c.Name == 'Generic Models' and isinstance(e, DB.FamilyInstance) and e.Symbol:
+    if grp == 'furn' and not kind and cat == 'Generic Models' and isinstance(e, DB.FamilyInstance) and e.Symbol:
         try:
             lv = doc.GetElement(e.LevelId) if e.LevelId is not None else None
             bb = e.get_BoundingBox(None)
@@ -545,26 +665,26 @@ for e in DB.FilteredElementCollector(doc, view.Id).WhereElementIsNotElementType(
     elif kind:
         grp = 'furn:%d' % element_id
     elif (furniture_kinds is None and grp == 'furn'
-          and c.Name.strip() in ('Furniture', 'Furniture Systems', 'Generic Models')
+          and cat in ('Furniture', 'Furniture Systems', 'Generic Models')
           and isinstance(e, DB.FamilyInstance) and e.Symbol
           and isinstance(e.Location, DB.LocationPoint)):
         name = u'%s %s' % (e.Symbol.FamilyName, e.Name)
         if REDRESS.search(name):
             grp = 'furn:%d' % element_id
     route = None
-    if c.Name == 'Doors':
+    if cat == 'Doors':
         hs = hinges_of(e)
         route = door_route(e, len(doors), hs)
         doors.append({'id': eid(e.Id), 'hinges': hs})
     sym = eid(e.Symbol.Id) if grp.startswith('furn') and isinstance(e, DB.FamilyInstance) and e.Symbol else None
     if sym is not None and sym in heavy_cells:  # the same heavy type again: merged as it is read
         CLUSTER, clusters = heavy_cells[sym], {}
-        n = walk(geo, grp, fb, route, surface_kind(e, c.Name))
+        n = walk(geo, grp, fb, route, surface_kind(e, cat))
         CLUSTER = None
         stats['simplified'] = stats.get('simplified', 0) + 1
     else:
         marks = bucket_marks() if grp.startswith('furn') else None
-        n = walk(geo, grp, fb, route, surface_kind(e, c.Name))
+        n = walk(geo, grp, fb, route, surface_kind(e, cat))
         if marks is not None:
             r = simplify_piece(marks, n)
             if isinstance(r, tuple):
@@ -578,19 +698,55 @@ for e in DB.FilteredElementCollector(doc, view.Id).WhereElementIsNotElementType(
             visible_furniture.append(element_id)
         stats['elements'] += 1
         stats['tris'] += n
-        stats['byCategory'][c.Name] = stats['byCategory'].get(c.Name, 0) + n
+        stats['byCategory'][cat] = stats['byCategory'].get(cat, 0) + n
+
+
+# A linked model (the site, the structure) comes in as it is, in its own materials: Revit gives it as one piece,
+# so its walls and floors do not get the finishes of a room. The check before the upload tells the engineer.
+def add_link(e):
+    global link_doc, link_key
+    ld = e.GetLinkDocument()
+    if ld is None:
+        return
+    link_doc, link_key = ld, 'L%d_' % eid(e.Id)
+    try:
+        geo = e.get_Geometry(opts)
+        n = walk(geo, 'arch', DEFAULT) if geo is not None else 0
+    finally:
+        link_doc, link_key = None, ''
+    if n:
+        stats['elements'] += 1
+        stats['tris'] += n
+        stats['byCategory']['RVT Links'] = stats['byCategory'].get('RVT Links', 0) + n
+
+
+links = 0
+for e in DB.FilteredElementCollector(doc, view.Id).WhereElementIsNotElementType():
+    try:
+        if isinstance(e, DB.RevitLinkInstance):
+            links += 1
+            add_link(e)
+        else:
+            add_element(e)
+    except Exception as err:  # one bad element never stops the export: it is left out and counted
+        touched, CLUSTER = None, None
+        failed.append({'id': eid(e.Id), 'why': type(err).__name__})
+if not stats['tris']:
+    raise Exception(u'الـ 3D View "%s" فاضي: مفيش عناصر ظاهرة فيه. افتح 3D View فيه الفيلا كاملة وجرّب تاني.' % view.Name)
 
 # Written by hand: json.dumps on millions of numbers is slow under IronPython.
 f = io.open(OUT, 'w', encoding='utf-8')
-f.write(u'{"view":%s,"buckets":{' % json.dumps(view.Name))
+info = {'sectionBox': bool(view.IsSectionBoxActive), 'links': links, 'failed': len(failed), 'lostImages': sorted(set(lost_images))}
+f.write(u'{"view":%s,"info":%s,"buckets":{' % (js(view.Name), js(info)))
 for n, (k, b) in enumerate(buckets.items()):
     f.write(u'%s"%s":{"p":[%s],"i":[%s]}' % (u',' if n else u'', k, u','.join(map(str, b['p'])), u','.join(map(str, b['i']))))
-f.write(u'},"doors":%s,"looks":%s,"fixtureCategories":true,"furnitureCategories":true' % (json.dumps(doors), json.dumps(looks)))
+f.write(u'},"doors":%s,"looks":%s,"fixtureCategories":true,"furnitureCategories":true' % (js(doors), js(looks)))
 if furniture_kinds is not None:
-    f.write(u',"visibleFurniture":%s' % json.dumps(visible_furniture))
+    f.write(u',"visibleFurniture":%s' % js(visible_furniture))
 f.write(u'}')
 f.close()
 stats['doors'] = len(doors)
+stats['failed'] = failed[:20]
 stats['hingedLeaves'] = sum(len(d['hinges']) for d in doors)
 stats['looks'] = len(looks)
 stats['textured'] = len([l for l in looks.values() if 'tex' in l])

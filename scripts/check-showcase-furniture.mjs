@@ -107,7 +107,7 @@ const readWoodMaterial = new Function('rmat', 'debugParams', woodSettings + sour
 const materialStub = (kind, lightness, color, roughness, texture, scale) => ({kind, color, roughness, texture, scale});
 const woodMaterial = readWoodMaterial(materialStub, new URLSearchParams());
 const oakBoards = woodMaterial(false), oakFrames = woodMaterial(true);
-assert.deepEqual(oakBoards, {kind: 'honeyOak', color: '#8C5C30', roughness: 0.42, texture: 'wood', scale: 0.5});
+assert.deepEqual(oakBoards, {kind: 'honeyOak', color: '#A98158', roughness: 0.42, texture: 'wood', scale: 0.5});
 assert.deepEqual(oakFrames, {...oakBoards, texture: 'woodV'});
 assert.equal(readWoodMaterial(materialStub, new URLSearchParams('oak=dark'))(true).color, '#60452C');
 
@@ -339,7 +339,7 @@ assert.ok(viewer.includes('albedoLum(m2) < 0.3'), 'dark glosses below 0.3 keep a
 assert.match(viewer, /b\.grp === 'arch' && look && \/\\btv\\b\|televis\|display\/i[^\n]*archScreenMat/, 'every part of a Revit TV is one black screen (the frame won the depth test, owner 116 round two: the TV is black)');
 assert.match(viewer, /function probe\(x, z, dir\)/, 'the walker\'s probe is untouched');
 assert.match(viewer, /textureCube\(src, vec3\(-vDir\.x, vDir\.y, vDir\.z\)\)/, 'the cube is mirrored once before PMREM (r128 reads cubes mirrored)');
-assert.match(viewer, /if \(far > 1\.2 && \(!PILOT_LOD1 \|\| roomPr\.still > 0\.35\)\) probeStart\(\);/, 'phones take a picture only once the visitor stops');
+assert.match(viewer, /if \(far > 1\.2 && \(!PILOT_LOD1 \|\| roomPr\.still > 0\.35 \|\| far > 3\)\) probeStart\(\);/, 'phones take a picture once the visitor stops, or is over 3 m from the last one');
 assert.match(viewer, /\(Array\.isArray\(o\.material\) \? o\.material : \[o\.material\]\)\.forEach\(function \(m2\)/, 'environment strength reaches multi-material pieces');
 console.log('PASS furniture: ambiguous family names, equipment with cabinet finishes, category survival through publish packing, plan furniture against its walls, bedroom and kitchen boards');
 assert.match(source('addBedThrow', 'placePilotModel'), /intersectObjects\(hits/, 'the bed throw follows the duvet surface (cast down onto it), never a floating slab');
