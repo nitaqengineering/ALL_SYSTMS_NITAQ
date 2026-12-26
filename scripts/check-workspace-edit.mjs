@@ -39,4 +39,9 @@ project.clientId='shared-owner';const colleague={...structuredClone(project),id:
 ctx.before=JSON.stringify({projects:structuredClone(ctx.projects)});project.name='Changed by engineer';
 vm.runInContext('reconcileOwnerChanges(before)',ctx);assert.equal(colleague.name,'Owner','engineer metadata edit must not fan out owner/info mutations');
 ctx.managerPreview=()=>true;vm.runInContext('reconcileOwnerChanges(before)',ctx);assert.equal(colleague.name,'Changed by engineer','manager shared-owner reconciliation remains available');
+// Opening papers live here only: never counted or stored until someone sets them, and not repeated when typed by hand before.
+ctx.papers={id:'p2',name:'O',documents:[{id:'c1',name:'الخريطة المساحية',status:'مستلم'}]};const inPapers=e=>vm.runInContext(e,ctx);
+assert.equal(inPapers('docCounts(papers).required'),4);assert.equal(inPapers("documentList(papers).filter(d=>d.name==='الخريطة المساحية').length"),1);
+ctx.managerPreview=()=>true;inPapers("setDocumentStatus(papers,'familyBook','مستلم')");
+assert.equal(ctx.papers.documents.map(d=>d.id).join(),'identity,passport,titleDeed,familyBook,c1');assert.ok(ctx.papers.documents.every(d=>d.status&&!('opening' in d)));assert.equal(inPapers('docCounts(papers).required'),5);
 console.log('PASS workspace UI: document edit permissions, unauthorized grid edits preserve data, tender edit/assignment permissions remain independent');

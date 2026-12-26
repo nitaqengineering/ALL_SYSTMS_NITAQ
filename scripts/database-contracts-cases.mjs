@@ -57,6 +57,15 @@ export async function testSharedContracts(c,mgr){
  assert.equal((await save(B,'Pone',5,file('Pone','x'))).result,'deleted');await assert.rejects(remove(A,'Pone',5,true),denied);
  assert.equal((await remove(mgr,'Pone',5,true)).result,'saved');assert.equal((await get(B,'Pone')).payload.note,'by A again');
 
+ // The printed Open Project sheet reads the follow-up project's documents by number, members only.
+ const docs=(who,no)=>rpc(who,'public.nitaq_contracts_project_v1($1)',[no]);
+ const batch=(await c.query('select id from nitaq_engineering.import_batches limit 1')).rows[0].id;
+ await c.query("insert into nitaq_engineering.projects(id,import_id,data) values('9105',$1,$2)",[batch,{id:'9105',name:'Docs owner',info:{idNumber:'secret'},documents:[{id:'passport',name:'x',status:'مستلم',note:'n',expiry:'2030-01-01'}]}]);
+ assert.deepEqual(await docs(A,'09105-nt-2026'),[{id:'9105',name:'Docs owner',designer:'',documents:[{id:'passport',status:'مستلم',note:'n'}],requests:[]}]);
+ assert.deepEqual(await docs(A,''),[]);assert.deepEqual(await docs(A,'9106'),[]);
+ for(const who of [OFF,OUT,null])await assert.rejects(docs(who,'9105'),denied);
+ await c.query("delete from nitaq_engineering.projects where id='9105'");
+
  // Malformed files.
  for(const [uid,doc] of [['Pbad',{}],['Pbad',file('Pother','x')],['x y',file('x y','x')],['Pbad',{...file('Pbad','x'),big:'x'.repeat(3000001)}]])await assert.rejects(save(A,uid,null,doc),invalid);
  assert.equal((await save(A,'Pnew',3,file('Pnew','x'))).file.revision,1,'a file missing after a database restore is taken back');

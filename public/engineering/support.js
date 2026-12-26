@@ -140,7 +140,7 @@ function renderDocumentColumns(list){
   for(const p of projects){
     for(const [kind,entries] of [['document',documentList(p)],['request',requestList(p)]]){
       for(const entry of entries){
-        if(kind==='document' && entry.builtin && ['identity','passport','titleDeed'].includes(entry.id)) continue;
+        if(kind==='document' && (!entry.status || entry.builtin && ['identity','passport','titleDeed'].includes(entry.id))) continue;
         const key=kind+':'+(entry.builtin?entry.id:entry.name.trim());
         if(!columns.has(key))columns.set(key,{kind,name:entry.name,entries:new Map()});
         columns.get(key).entries.set(p.id,entry);
@@ -179,7 +179,7 @@ function renderDocumentColumns(list){
   $('#table').innerHTML=`<thead><tr><th class="fixednum">Project</th><th class="fixedname">Owner</th>${fields.map(([label])=>`<th>${esc(englishColumnHeading(label))}</th>`).join('')}${ordered.map(c=>`<th>${esc(englishColumnHeading(c.name))}</th>`+(noc(c)?`<th>${esc(englishColumnHeading(c.name))} Expiry</th>`:'')).join('')}<th>Location</th><th>Project File</th><th>Overall Status</th></tr></thead><tbody>${list.map(p=>`<tr><td class="fixednum">${esc(p.id)}</td><td class="fixedname">${esc(p.name)}</td>${fields.map(([label,key,type])=>input(p,label,key,p.info?.[key] ?? p.documents?.find(d=>d.id===({idExpiry:'identity',passportExpiry:'passport'})[key])?.expiry,'',type)).join('')}${ordered.map(c=>cell(p,c)).join('')}<td>${esc(p.location)}</td><td>${documentSummary(p)}</td><td>${stopped(p)?p.stages.design.status:'جارٍ العمل'}</td></tr>`).join('')||`<tr><td class="empty" colspan="${ordered.length+fields.length+ordered.filter(noc).length+5}">لا توجد مشاريع تطابق الفلاتر</td></tr>`}</tbody>`;
 }
 function docStatus(d){return d.status!=='لا يلزم'&&d.expiry&&d.expiry<today()?'منتهي الصلاحية':d.status}
-function docCounts(p){const docs=documentList(p);return {received:docs.filter(d=>docStatus(d)==='مستلم').length,required:docs.filter(d=>d.status!=='لا يلزم').length,total:docs.length}}
+function docCounts(p){const docs=documentList(p);return {received:docs.filter(d=>docStatus(d)==='مستلم').length,required:docs.filter(d=>d.status&&d.status!=='لا يلزم').length,total:docs.length}}
 function documentSummary(p){const d=docCounts(p),i=infoCounts(p);return `<button class="btn xs" data-docs="${esc(p.id)}">فتح ملف المستندات</button><div class="sub">بيانات ${i.complete}/${i.total} · مستندات ${d.received}/${d.required}</div><div class="sub">${requestSummary(p)}</div>`}
 
 function tenderFields(p){return field('المقاول المختار / المرشح','tendercontractor',p.tender?.contractor||'')+'<button type="button" class="btn xs" data-crm-pick="one">اختيار من السجل</button><label for="tenderoffers">العروض والمقارنة / ملاحظات المناقصة</label><textarea id="tenderoffers">'+esc(p.tender?.offers||'')+'</textarea><button type="button" class="btn xs" data-crm-pick="many">إضافة مقاولين</button><p class="sub">توقيع عقد المقاول يُسجل مستقلًا في عمود عقد المقاول.</p>'}

@@ -482,6 +482,8 @@ details.pd-en[open]{padding-bottom:4px}
 .op-table .st-none{color:#b8bcc4;font-weight:400}
 .op-table .bx{display:inline-grid;place-items:center;width:15px;height:15px;border:1.5px solid var(--navy);border-radius:3px;font-size:10px;color:#fff;font-weight:800;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .op-table .bx.on{background:var(--navy)}
+.op-from{font-size:12px;line-height:1.7;color:var(--muted);margin:0 0 10px}
+.op-table td.nt{font-size:13px;line-height:1.3}
 .op-two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:0}
 .op-two .op-table{border-top:0}
 /* ====== NITAQ 2026 identity ====== */
@@ -22951,7 +22953,7 @@ function buildProjFields(){
     g.items.filter(f=>PD_HIDE.indexOf(f.key)<0).forEach(f=>{
       if(f.type==="check"){
         const lab=document.createElement("label"); lab.className="pd-check";
-        const cb=document.createElement("input"); cb.type="checkbox"; cb.checked=!!PROJ.checks[f.key];
+        const cb=document.createElement("input"); cb.type="checkbox"; cb.checked=opTrack(f.key); cb.disabled=f.key==="docs" && nqDocs.state==="linked";
         cb.addEventListener("change",e=>{ PROJ.checks[f.key]=e.target.checked; renderProj(); });
         lab.appendChild(cb); lab.appendChild(document.createTextNode(f.label));
         host.appendChild(lab); return;
@@ -23059,7 +23061,7 @@ function renderProj(){
     '</div>';
   const track =
     '<section class="pd-sec">'+band("متابعة المشروع","PROJECT TRACKING")+'<div class="pd-track">'+
-    TRACK.map(k=>{ const f=F(k), on=!!PROJ.checks[k];
+    TRACK.map(k=>{ const f=F(k), on=opTrack(k);
       return '<div class="pd-tk nq-tog'+(on?' on':'')+'" data-nq-trk="'+k+'" title="اضغط للتعليم / الإلغاء"><span class="bx">'+(on?'✓':'')+'</span><span><b>'+e3(f.label)+'</b><small>'+e3(f.en)+'</small></span></div>';
     }).join("")+'</div></section>';
 
@@ -23086,7 +23088,7 @@ function renderProj(){
 document.addEventListener('click', function(e){
   const trk=e.target.closest('[data-nq-trk]'); if(!trk) return;
   try{
-    const k=trk.getAttribute('data-nq-trk'); PROJ.checks[k]=!PROJ.checks[k];
+    const k=trk.getAttribute('data-nq-trk'); if(k==='docs' && nqDocs.state==='linked') return nqSay('أوراق المالك بتتحسب من مستندات متابعة المشاريع'); PROJ.checks[k]=!PROJ.checks[k];
     const f=document.querySelector('.app-view.active .fields'); const t=f?f.scrollTop:0;
     renderProj(); buildProjFields();
     const f2=document.querySelector('.app-view.active .fields'); if(f2) f2.scrollTop=t;
@@ -23119,7 +23121,7 @@ window.exportProjWord = function(){
     '<td style="background:#EEEDEA;color:#8F6F35;padding:4px 8px;font-size:8.5pt;border-top:1px solid #C9A25D;border-bottom:1px solid #C9A25D;text-align:left" dir="ltr">'+en+'</td></tr></table>';
   const textW=k=>{ const x=(v[k]||"").trim(); return '<table dir="rtl" style="width:100%;border-collapse:collapse"><tr><td style="border:1px solid #E4E1DA;padding:8px 10px;font-size:10.5pt;line-height:1.8">'+(x?e3(x).replace(/\n/g,"<br>"):'—')+'</td></tr></table>'; };
   const trackW='<table dir="rtl" style="width:100%;border-collapse:collapse;font-size:10pt"><tr>'+
-    TRACK.map(k=>'<td style="border:1px solid #E4E1DA;padding:6px 8px;text-align:center"><b style="color:#101725">'+(PROJ.checks[k]?'☑':'☐')+' '+e3(F(k).label)+'</b></td>').join("")+'</tr></table>';
+    TRACK.map(k=>'<td style="border:1px solid #E4E1DA;padding:6px 8px;text-align:center"><b style="color:#101725">'+(opTrack(k)?'☑':'☐')+' '+e3(F(k).label)+'</b></td>').join("")+'</tr></table>';
 
   const body=
     '<img src="'+LETTERHEAD+'" style="width:100%;height:auto" alt="NITAQ">'+
@@ -23392,6 +23394,27 @@ OP_CONTRACT.forEach(f=>OPEN.contract[f.key]={status:"",ref:"",date:"",notes:""})
 OP_OWNER_DOCS.forEach(f=>OPEN.owner[f.key]={ok:false,date:""});
 OP_ASSIGN_DOCS.forEach(f=>OPEN.assign[f.key]={ok:false,date:""});
 
+/* المستندات مكانها متابعة المشاريع. nqDocs بييجي من cloud.js:
+   none = المشروع لسه مش في المتابعة، فالتعليم هنا مؤقتًا · linked = بنقرا من المتابعة وما بنعدلش · unknown = تعذر السؤال، فما بنعدلش */
+window.nqDocs={state:"none"};
+const OP_SOURCE={ownerId:"identity",passport:"passport",family:"familyBook",title:"titleDeed",survey:"surveyMap",noc:"neighborNoc",unified:"unifiedNumber",
+  undertakings:"undertakings",civil:"civilDefence",housing:"housingCert",hassantuk:"hassantuk",soil:"soil"};
+const opLocked=()=>nqDocs.state!=="none";
+function opSource(key){ const id=OP_SOURCE[key], p=nqDocs.project; return id && ((id==="soil"?p.requests:p.documents).find(d=>d.id===id)||{status:""}); }
+/* اللي بيظهر في الورقة لكل بند: {ok, na, note, date} */
+function opDoc(g,key){
+  const own=OPEN[g][key]; if(nqDocs.state!=="linked") return own;
+  if(key==="assignLetter") return {ok:!!PROJ.checks.taklif};
+  if(key==="dataSheet") return {ok:!!PROJ.vals.ownerName && /^(?!.*\.{3}).+/.test(PROJ.vals.plot||"")};
+  const d=opSource(key); return {ok:d.status==="مستلم"||d.status==="تم الاستلام", na:d.status==="لا يلزم", note:d.note||""};
+}
+function opRow(key){
+  const own=OPEN.contract[key]; if(nqDocs.state!=="linked" || key!=="undertakings") return own;
+  const d=opSource(key); return {status:d.status==="مستلم"?"done":d.status==="ناقص"?"pending":"", na:d.status==="لا يلزم", ref:own.ref, date:own.date, notes:d.note||own.notes};
+}
+const opTeam=k=>k==="designer" && nqDocs.state==="linked" && nqDocs.project.designer || OPEN.vals[k];
+const opTrack=k=>k==="docs" && nqDocs.state==="linked" ? OP_OWNER_DOCS.every(f=>{ const d=opDoc("owner",f.key); return d.ok||d.na; }) : !!PROJ.checks[k];
+
 /* سحب الحالات من بيانات المشروع/العقد */
 function opPull(){
   OP_CONTRACT.forEach(f=>{
@@ -23437,6 +23460,7 @@ function buildOpenFields(){
 
   grpHead(wrap,"مستندات التعاقد");
   OP_CONTRACT.forEach(f=>{
+    if(opLocked() && f.key==="undertakings") return;
     const c=OPEN.contract[f.key];
     const box=mk("div","op-item");
     const t=mk("div","t",f.label); if(f.link) badge(t); box.appendChild(t);
@@ -23478,11 +23502,19 @@ function buildOpenFields(){
       row.appendChild(lab); row.appendChild(dt); wrap.appendChild(row);
     });
   };
-  docList("ورقيات المالك", OP_OWNER_DOCS, OPEN.owner);
-  docList("التكاليف والشهادات", OP_ASSIGN_DOCS, OPEN.assign);
+  if(opLocked()){
+    grpHead(wrap,"المستندات");
+    wrap.appendChild(mk("p","op-from",nqDocs.state==="linked"
+      ? "بتتقري من متابعة المشاريع (مشروع "+nqDocs.project.id+"). عدّلها هناك من «مستندات المشاريع»، والورقة هنا هتتحدث لوحدها."
+      : "تعذر قراءة المستندات من متابعة المشاريع دلوقتي. الورقة بتعرض آخر حاجة اتسجلت هنا، والتعديل موقوف لحد ما الاتصال يرجع."));
+  } else {
+    if(window.NQ_SHARED) wrap.appendChild(mk("p","op-from","المشروع لسه مش في متابعة المشاريع، فعلّم المستندات هنا. لما يتفتح هناك برقمه هتتقري منه."));
+    docList("ورقيات المالك", OP_OWNER_DOCS, OPEN.owner);
+    docList("التكاليف والشهادات", OP_ASSIGN_DOCS, OPEN.assign);
+  }
 
   grpHead(wrap,"فريق العمل");
-  OP_TEAM.forEach(f=>opField(wrap,f,()=>OPEN.vals[f.key],v=>{ OPEN.vals[f.key]=v; }));
+  OP_TEAM.filter(f=>!(f.key==="designer" && nqDocs.state==="linked" && nqDocs.project.designer)).forEach(f=>opField(wrap,f,()=>OPEN.vals[f.key],v=>{ OPEN.vals[f.key]=v; }));
 }
 
 /* ---------- الورقة ---------- */
@@ -23491,10 +23523,15 @@ const stLabel=v=>{ const o=OP_STATUS.find(o=>o[0]===v); return (o&&o[0])?o[1]:""
 /* تنبيه الناقص قبل التعاقد — كل شارة بتتعلّم بالضغط عليها */
 function nqMissingHTML(){
   const m=[];
-  OP_OWNER_DOCS.forEach(f=>{ if(!OPEN.owner[f.key].ok) m.push('<span class="nq-chip" data-nq-doc="owner:'+f.key+'" title="اضغط لما يوصل">'+e3(f.label)+'</span>'); });
-  OP_CONTRACT.forEach(f=>{ if(OPEN.contract[f.key].status!=="done") m.push('<span class="nq-chip st" data-nq-st="'+f.key+'" title="اضغط لتغيير الحالة">'+e3(f.label)+'</span>'); });
-  if(!m.length) return '<div class="nq-miss ok no-print">✓ كل المستندات الأساسية مكتملة</div>';
-  return '<div class="nq-miss no-print"><b>ناقص ('+m.length+'):</b> '+m.join('')+'</div>';
+  const locked=opLocked();
+  OP_OWNER_DOCS.forEach(f=>{ const d=opDoc("owner",f.key); if(!d.ok && !d.na) m.push('<span class="nq-chip"'+(locked?'':' data-nq-doc="owner:'+f.key+'" title="اضغط لما يوصل"')+'>'+e3(f.label)+'</span>'); });
+  OP_CONTRACT.forEach(f=>{ const c=opRow(f.key), fixed=locked && f.key==="undertakings"; if(c.status!=="done" && !c.na) m.push('<span class="nq-chip'+(fixed?'':' st" data-nq-st="'+f.key+'" title="اضغط لتغيير الحالة')+'">'+e3(f.label)+'</span>'); });
+  // علامات اتحطت هنا قبل ما المشروع يدخل المتابعة: ما بتضيعش في صمت
+  const early=nqDocs.state!=="linked" ? [] : [["owner",OP_OWNER_DOCS],["assign",OP_ASSIGN_DOCS]].flatMap(([g,list])=>list.filter(f=>OP_SOURCE[f.key] && OPEN[g][f.key].ok && !opDoc(g,f.key).ok && !opDoc(g,f.key).na).map(f=>f.label))
+    .concat(OPEN.contract.undertakings.status==="done" && opRow("undertakings").status!=="done" && !opRow("undertakings").na ? ["التعهدات"] : []);
+  const moved=early.length ? '<div class="nq-miss no-print"><b>متعلّمة هنا قبل كده ومش مستلمة في متابعة المشاريع:</b> '+e3(early.join("، "))+'. راجعها وعلّمها هناك.</div>' : '';
+  if(!m.length) return moved+ '<div class="nq-miss ok no-print">✓ كل المستندات الأساسية مكتملة</div>';
+  return moved+'<div class="nq-miss no-print"><b>ناقص ('+m.length+'):</b> '+m.join('')+'</div>';
 }
 function opCell(f,val,wide){
   return '<div class="pd-cell'+(wide?' wide':'')+'"><div class="pd-k"><b>'+e3(f.label)+'</b><small>'+e3(f.en)+'</small></div>'+
@@ -23515,17 +23552,18 @@ function renderOpen(){
     opCell(F("ownerTel"), v.ownerTel)+
     opCell(F("ownerEmail"), v.ownerEmail)+
     opCell(OP_EXTRA[1], stLabel2(OPEN.vals.status), true);
-  const cRows = OP_CONTRACT.map(f=>{ const c=OPEN.contract[f.key], s=c.status;
+  const locked=opLocked(), linked=nqDocs.state==="linked";
+  const cRows = OP_CONTRACT.map(f=>{ const c=opRow(f.key), s=c.status, fixed=locked && f.key==="undertakings";
     return '<tr><td class="it">'+thAE(e3(f.label),e3(f.en))+'</td>'+
-      '<td class="st st-'+(s||"none")+' nq-tog" data-nq-st="'+f.key+'" title="اضغط لتغيير الحالة: مطلوب ← قيد الإجراء ← تم">'+(s==="done"?"✓ ":"")+(stLabel(s)||"—")+'</td>'+
+      '<td class="st st-'+(s||"none")+(fixed?'"':' nq-tog" data-nq-st="'+f.key+'" title="اضغط لتغيير الحالة: مطلوب ← قيد الإجراء ← تم"')+'>'+(s==="done"?"✓ ":"")+(c.na?"لا يلزم":stLabel(s)||"—")+'</td>'+
       '<td dir="ltr" class="c" data-nq-id="c:'+f.key+':ref">'+(c.ref?e3(c.ref):"—")+'</td>'+
       '<td class="c" data-nq-id="c:'+f.key+':date">'+(c.date?e3(fmtD(c.date)):"—")+'</td>'+
-      '<td data-nq-id="c:'+f.key+':notes">'+(c.notes?e3(c.notes):"")+'</td></tr>'; }).join("");
+      '<td'+(fixed?'':' data-nq-id="c:'+f.key+':notes"')+'>'+(c.notes?e3(c.notes):"")+'</td></tr>'; }).join("");
   const docTable=(list,store,title,en)=>
-    '<table class="op-table"><thead><tr><th class="it">'+thAE(title,en)+'</th><th class="ck">✓</th><th class="c">'+thAE("التاريخ","Date")+'</th></tr></thead><tbody>'+
-    list.map(f=>{ const it=store[f.key], g=(store===OPEN.owner?"owner":"assign");
-      return '<tr class="nq-tog" data-nq-doc="'+g+':'+f.key+'" title="اضغط للتعليم / الإلغاء"><td class="it">'+thAE(e3(f.label),e3(f.en))+'</td><td class="ck">'+(it.ok?'<span class="bx on">✓</span>':'<span class="bx"></span>')+'</td>'+
-             '<td class="c" data-nq-id="dd:'+g+':'+f.key+'">'+(it.date?e3(fmtD(it.date)):"—")+'</td></tr>'; }).join("")+'</tbody></table>';
+    '<table class="op-table"><thead><tr><th class="it">'+thAE(title,en)+'</th><th class="ck">✓</th><th class="c">'+(linked?thAE("ملاحظات","Notes"):thAE("التاريخ","Date"))+'</th></tr></thead><tbody>'+
+    list.map(f=>{ const g=(store===OPEN.owner?"owner":"assign"), it=opDoc(g,f.key);
+      return '<tr'+(locked?'':' class="nq-tog" data-nq-doc="'+g+':'+f.key+'" title="اضغط للتعليم / الإلغاء"')+'><td class="it">'+thAE(e3(f.label),e3(f.en))+'</td><td class="ck">'+(it.ok?'<span class="bx on">✓</span>':'<span class="bx"></span>')+'</td>'+
+             (linked?'<td class="nt">'+(it.na?"لا يلزم":e3(it.note||"")||"—")+'</td></tr>':'<td class="c"'+(locked?'':' data-nq-id="dd:'+g+':'+f.key+'"')+'>'+(it.date?e3(fmtD(it.date)):"—")+'</td></tr>'); }).join("")+'</tbody></table>';
 
   paper.innerHTML =
     '<div class="pd-lh"><img src="'+LETTERHEAD+'" alt="NITAQ"></div>'+
@@ -23541,7 +23579,7 @@ function renderOpen(){
       '<section class="pd-sec">'+band("ورقيات العقد","LEGAL DOCUMENTS RECEIVED")+
         '<div class="op-two">'+docTable(OP_OWNER_DOCS,OPEN.owner,"ورقيات المالك","Owner Documents")+docTable(OP_ASSIGN_DOCS,OPEN.assign,"التكاليف والشهادات","Assignments & Certificates")+'</div></section>'+
       '<section class="pd-sec">'+band("فريق العمل","TEAM ASSIGNMENT")+'<div class="pd-grid">'+
-        OP_TEAM.map((f,i)=>opCell(f,OPEN.vals[f.key], i===OP_TEAM.length-1 && OP_TEAM.length%2===1)).join("")+'</div></section>'+
+        OP_TEAM.map((f,i)=>opCell(f,opTeam(f.key), i===OP_TEAM.length-1 && OP_TEAM.length%2===1)).join("")+'</div></section>'+
     '</div>'+
     footHTML();
 }
@@ -23621,11 +23659,11 @@ window.exportOpenWord=function(){
     '<tr>'+kv(OP_EXTRA[1],stLabel2(OPEN.vals.status))+'<td style="'+B+'" colspan="2"></td></tr></table>';
   const cT='<table dir="rtl" style="width:100%;border-collapse:collapse"><tr>'+
     ['البند','الحالة','الرقم','التاريخ','ملاحظات'].map(x=>'<td style="'+H+'">'+x+'</td>').join("")+'</tr>'+
-    OP_CONTRACT.map(f=>{ const c=OPEN.contract[f.key]; return '<tr><td style="'+B+';font-weight:bold">'+e3(f.label)+'</td><td style="'+B+'">'+(stLabel(c.status)||'—')+'</td><td style="'+B+'">'+(c.ref?e3(c.ref):'—')+'</td><td style="'+B+'">'+(c.date?fmtD(c.date):'—')+'</td><td style="'+B+'">'+e3(c.notes||'')+'</td></tr>'; }).join("")+'</table>';
-  const dT=(list,store,title)=>'<table dir="rtl" style="width:100%;border-collapse:collapse"><tr><td style="'+H+'">'+title+'</td><td style="'+H+';text-align:center">✓</td><td style="'+H+'">التاريخ</td></tr>'+
-    list.map(f=>{ const it=store[f.key]; return '<tr><td style="'+B+'">'+e3(f.label)+'</td><td style="'+B+';text-align:center">'+(it.ok?'☑':'☐')+'</td><td style="'+B+'">'+(it.date?fmtD(it.date):'—')+'</td></tr>'; }).join("")+'</table>';
-  const two='<table dir="rtl" style="width:100%;border-collapse:collapse"><tr><td style="vertical-align:top;width:50%;padding-left:6px">'+dT(OP_OWNER_DOCS,OPEN.owner,"ورقيات المالك")+'</td><td style="vertical-align:top;width:50%;padding-right:6px">'+dT(OP_ASSIGN_DOCS,OPEN.assign,"التكاليف والشهادات")+'</td></tr></table>';
-  const team='<table dir="rtl" style="width:100%;border-collapse:collapse">'+OP_TEAM.map(f=>'<tr>'+kv(f,OPEN.vals[f.key]).replace('width:30%','width:80%')+'</tr>').join("")+'</table>';
+    OP_CONTRACT.map(f=>{ const c=opRow(f.key); return '<tr><td style="'+B+';font-weight:bold">'+e3(f.label)+'</td><td style="'+B+'">'+(c.na?'لا يلزم':stLabel(c.status)||'—')+'</td><td style="'+B+'">'+(c.ref?e3(c.ref):'—')+'</td><td style="'+B+'">'+(c.date?fmtD(c.date):'—')+'</td><td style="'+B+'">'+e3(c.notes||'')+'</td></tr>'; }).join("")+'</table>';
+  const linked=nqDocs.state==="linked", dT=(list,g,title)=>'<table dir="rtl" style="width:100%;border-collapse:collapse"><tr><td style="'+H+'">'+title+'</td><td style="'+H+';text-align:center">✓</td><td style="'+H+'">'+(linked?'ملاحظات':'التاريخ')+'</td></tr>'+
+    list.map(f=>{ const it=opDoc(g,f.key); return '<tr><td style="'+B+'">'+e3(f.label)+'</td><td style="'+B+';text-align:center">'+(it.ok?'☑':'☐')+'</td><td style="'+B+'">'+(linked?(it.na?'لا يلزم':e3(it.note||'')||'—'):it.date?fmtD(it.date):'—')+'</td></tr>'; }).join("")+'</table>';
+  const two='<table dir="rtl" style="width:100%;border-collapse:collapse"><tr><td style="vertical-align:top;width:50%;padding-left:6px">'+dT(OP_OWNER_DOCS,"owner","ورقيات المالك")+'</td><td style="vertical-align:top;width:50%;padding-right:6px">'+dT(OP_ASSIGN_DOCS,"assign","التكاليف والشهادات")+'</td></tr></table>';
+  const team='<table dir="rtl" style="width:100%;border-collapse:collapse">'+OP_TEAM.map(f=>'<tr>'+kv(f,opTeam(f.key)).replace('width:30%','width:80%')+'</tr>').join("")+'</table>';
   const body=
     '<img src="'+LETTERHEAD+'" style="width:100%;height:auto" alt="NITAQ">'+
     '<p style="text-align:center;margin:8pt 0 0"><span style="font-size:18pt;font-weight:bold;color:#101725;border-bottom:1.5pt solid #C9A25D">فتح المشروع <span style="font-family:Lama Sans,Arial,sans-serif;font-size:13pt;font-weight:normal;color:#8F6F35" dir="ltr">Open Project</span></span></p>'+
@@ -23796,7 +23834,7 @@ nqHomeResume();
 
 /* اللي cloud.js محتاجه من النظام */
 function nqRedrawFields(){ if(document.querySelector(".nq-ed")) return; if(window.currentView==="open"){ renderOpen(); nqKeep(buildOpenFields); } else if(window.currentView==="project"){ renderProj(); nqKeep(buildProjFields); } }
-window.NQ={esc:e3, time:nqFmtT, toast, canon:nqCanon, reg:nqReg, badge:nqBadge, resume:nqHomeResume, hasContent:nqHasContent, uid:()=>PROJ.vals.uid,
+window.NQ={docs:d=>{ const same=nqCanon(d)===nqCanon(nqDocs); window.nqDocs=d; if(!same) nqRedrawFields(); }, projNo:()=>PROJ.vals.projNo||"", esc:e3, time:nqFmtT, toast, canon:nqCanon, reg:nqReg, badge:nqBadge, resume:nqHomeResume, hasContent:nqHasContent, uid:()=>PROJ.vals.uid,
   status:code=>(OP_EXTRA[1].opts.find(o=>o[0]===code)||["",""])[1],
   build:()=>Object.assign(buildPayload("all"),{scope:"all"}), autoSave:nqAutoSave,
   store:rec=>{ const r=nqReg(); r[rec.uid]=rec; if(!nqRegPut(r)) throw Error("storage"); },
@@ -23810,7 +23848,7 @@ window.NQ={esc:e3, time:nqFmtT, toast, canon:nqCanon, reg:nqReg, badge:nqBadge, 
 </script>
 <script src="../vendor/supabase-2.45.3.min.js"></script>
 <script src="../accounting-cloud-config.js"></script>
-<script src="cloud.js?v=20261227-4"></script>
+<script src="cloud.js?v=20261227-6"></script>
 <script>
 /* ===== NITAQ: محرّر مباشر على الورقة — اضغط على أي قيمة، اكتب، Enter للحفظ، Tab للخانة اللي بعدها، Esc للإلغاء ===== */
 window.nqEdit = function(el, o){

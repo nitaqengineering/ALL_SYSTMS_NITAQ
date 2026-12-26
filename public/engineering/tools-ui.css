@@ -351,3 +351,16 @@ header > .btn {color:var(--ink,#132a46)}
  html[data-workspace-density="comfortable"] .pcard-stage .inline-state select,
  html[data-workspace-density="comfortable"] .pcard-stage .detail-btn {min-height:44px}
 }
+
+/* العقد وطلبات المالك جوه ملف المستندات */
+.doc-section h4{margin:16px 0 8px}
+.doc-unset td{color:#5d6675}
+.sheet-track{display:flex;flex-wrap:wrap;gap:8px 22px;margin:0;padding:0;list-style:none;color:#5d6675}
+.sheet-track .on{color:#1d6b3a}
+.sheet-requests{margin:0;padding-inline-start:22px;line-height:1.8;max-height:260px;overflow:auto}
+.sheet-requests bdi{color:#5d6675;font-variant-numeric:tabular-nums;margin-inline-end:6px}
+.sheet-add{display:grid;grid-template-columns:minmax(0,1fr) 170px auto;gap:4px 10px;align-items:end;margin:14px 0}
+.sheet-add label{margin:0;grid-row:1}
+.sheet-add input{grid-row:2;width:100%;min-width:0}
+.sheet-add button{grid-row:2;grid-column:3}
+@media(max-width:640px){.sheet-add{grid-template-columns:1fr}.sheet-add>*{grid-row:auto!important;grid-column:1!important}}

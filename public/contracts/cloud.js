@@ -91,7 +91,7 @@ async function refresh(){
   if(mine && rec && !rec.dirty && !rec.conflict && uid in revs && mine.revision>revs[uid] && !mine.deleted) banner(mine); else if(mine && mine.revision===revs[uid]) banner(null);
   redraw();
 }
-async function tick(){ if(!client || !me || document.visibilityState==='hidden') return; await sync(); if(state==='ready' || state==='error') try{ await refresh(); }catch(e){ fail(e); } }
+async function tick(){ if(!client || !me || document.visibilityState==='hidden') return; docs(); await sync(); if(state==='ready' || state==='error') try{ await refresh(); }catch(e){ fail(e); } }
 async function fetchFile(uid){
   const out=await answered(client.rpc('nitaq_contracts_get_v1',{p_uid:uid}));
   if(out.result==='found') NQ.store({uid, sketch:out.file.sketch, projNo:out.file.projNo, owner:out.file.owner, status:NQ.status(out.file.status),
@@ -113,6 +113,21 @@ async function open(uid,view){
     if(NQ.reg()[uid]) return NQ.go(uid,view);
     fail(e); NQ.toast(e instanceof Offline?'مفيش اتصال — المشروع ده مش محفوظ على جهازك':'تعذر فتح المشروع');
   }
+}
+
+/* ---------- مستندات المشروع من متابعة المشاريع (قراءة بس) ---------- */
+let docsFor='', docsAt=0;
+async function docs(){
+  const no=String(NQ.projNo()).trim();
+  if(!no){ docsFor=''; return NQ.docs({state:'none'}); }
+  if(no===docsFor && Date.now()-docsAt<25000) return;
+  docsFor=no; docsAt=Date.now();
+  let next;
+  try{
+    const hits=(await answered(client.rpc('nitaq_contracts_project_v1',{p_no:no}))).filter(p=>sameNo(p.id,no));
+    next=hits.length===1?{state:'linked',project:hits[0]}:hits.length?{state:'unknown'}:{state:'none'};
+  }catch(e){ docsAt=0; if(window.nqDocs.state==='linked' && sameNo(window.nqDocs.project.id,no)) return; next={state:'unknown'}; }
+  if(docsFor===no && String(NQ.projNo()).trim()===no) NQ.docs(next);
 }
 
 /* ---------- ورقة بيانات المشروع: طلب جاي من CRM أو متابعة المشاريع ---------- */
@@ -279,11 +294,11 @@ async function change(uid,revision,restore){
 async function start(){
   try{ await refresh(); }
   catch(e){ if(e instanceof Offline || e.missing){ ungate(); fail(e); return; } fail(e); return; }
-  ungate(); setState('ready'); await sync(); await sheet();
+  ungate(); setState('ready'); docs(); await sync(); await sheet();
 }
 window.NQC={label,listHTML,open,remove,redraw,
   restore(uid){ const f=(files||[]).find(x=>x.uid===uid); if(f) change(uid,f.revision,true); },
-  changed(){ clearTimeout(timer); timer=setTimeout(sync,1200); },
+  changed(){ clearTimeout(timer); timer=setTimeout(()=>{ if(me && String(NQ.projNo()).trim()!==docsFor) docs(); return sync(); },1200); },
   shown(){ redraw(); if(me && state==='ready') refresh().catch(fail); },
   latest(){ return files ? rows()[0]||null : undefined; }};
 (async function(){
@@ -293,7 +308,7 @@ window.NQC={label,listHTML,open,remove,redraw,
   client.auth.onAuthStateChange((event,session)=>{ if(event==='SIGNED_IN' && session && el('nqGate')) setTimeout(start,0); });
   let session=null; try{ session=(await client.auth.getSession()).data.session; }catch(e){}
   if(session) await start(); else { setState('signedout'); gate(); }
-  window.addEventListener('message',e=>{ if(e.origin===location.origin && e.source===window.parent && e.data && e.data.type==='nitaq-section-active' && e.data.section==='contracts') sheet(); });
+  window.addEventListener('message',e=>{ if(e.origin===location.origin && e.source===window.parent && e.data && e.data.type==='nitaq-section-active' && e.data.section==='contracts'){ docsAt=0; if(me) docs(); sheet(); } });
   setInterval(()=>{ if(!me && client && !el('nqGate')) start(); else tick(); },30000);
   window.addEventListener('online',()=>me?tick():el('nqGate')||start());
   document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') tick(); });

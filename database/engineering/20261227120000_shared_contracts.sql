@@ -2,7 +2,8 @@
 -- Every ACTIVE workspace member may read and edit; only the creator or a manager may delete.
 -- Tables are RLS-locked and reachable only through these SECURITY DEFINER RPCs. Saves are
 -- compare-and-swap on revision, so one person's edit never silently overwrites another's.
--- It reads workspace membership only; it never touches projects, stages or accounting records.
+-- It reads workspace membership and, for the Open Project sheet, a project's documents; it never
+-- changes projects, stages or accounting records.
 begin;
 
 create table if not exists nitaq_engineering.contract_files(
@@ -151,9 +152,27 @@ begin
  return jsonb_build_object('result','saved','file',nitaq_engineering.contract_summary(f));
 end $$;
 
-revoke all on function public.nitaq_contracts_list_v1(),public.nitaq_contracts_get_v1(text),public.nitaq_contracts_save_v1(text,bigint,jsonb),
+-- The follow-up project(s) carrying this number, for the printed Open Project sheet. Read-only, and only
+-- what every active member already reads in the follow-up workspace. "105" and "105-NT-2026" are one number.
+create or replace function public.nitaq_contracts_project_v1(p_no text) returns jsonb
+language plpgsql stable security definer set search_path='' as $$
+declare no text;
+begin
+ perform nitaq_engineering.contract_actor();
+ no:=ltrim(regexp_replace(upper(btrim(coalesce(p_no,''))),'-NT-[0-9]{4}$',''),'0');
+ if no='' then return '[]'::jsonb; end if;
+ return coalesce((select jsonb_agg(jsonb_build_object('id',p.id,'name',coalesce(p.data->>'name',''),
+    'designer',coalesce((select s.data->>'engineer' from nitaq_engineering.stages s where s.project_id=p.id and s.stage_key='design'),''),
+    'documents',coalesce((select jsonb_agg(jsonb_build_object('id',d->>'id','status',d->>'status','note',coalesce(d->>'note','')))
+      from jsonb_array_elements(case when jsonb_typeof(p.data->'documents')='array' then p.data->'documents' else '[]'::jsonb end) d),'[]'::jsonb),
+    'requests',coalesce((select jsonb_agg(jsonb_build_object('id',d->>'id','status',d->>'status','note',coalesce(d->>'note','')))
+      from jsonb_array_elements(case when jsonb_typeof(p.data->'requests')='array' then p.data->'requests' else '[]'::jsonb end) d),'[]'::jsonb)) order by p.id)
+   from nitaq_engineering.projects p where ltrim(regexp_replace(upper(btrim(p.id)),'-NT-[0-9]{4}$',''),'0')=no),'[]'::jsonb);
+end $$;
+
+revoke all on function public.nitaq_contracts_project_v1(text),public.nitaq_contracts_list_v1(),public.nitaq_contracts_get_v1(text),public.nitaq_contracts_save_v1(text,bigint,jsonb),
  public.nitaq_contracts_delete_v1(text,bigint,boolean) from public,anon;
-grant execute on function public.nitaq_contracts_list_v1(),public.nitaq_contracts_get_v1(text),public.nitaq_contracts_save_v1(text,bigint,jsonb),
+grant execute on function public.nitaq_contracts_project_v1(text),public.nitaq_contracts_list_v1(),public.nitaq_contracts_get_v1(text),public.nitaq_contracts_save_v1(text,bigint,jsonb),
  public.nitaq_contracts_delete_v1(text,bigint,boolean) to authenticated;
 insert into nitaq_engineering.migrations(version) values('20261227120000_shared_contracts') on conflict do nothing;
 notify pgrst,'reload schema';

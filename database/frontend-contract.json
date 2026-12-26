@@ -169,6 +169,13 @@
           "migration": "database/engineering/20261120_021_compact_workspace_read.sql"
         },
         {
+          "name": "nitaq_contracts_project_v1",
+          "params": [
+            "p_no"
+          ],
+          "migration": "database/engineering/20261227120000_shared_contracts.sql"
+        },
+        {
           "name": "nitaq_contracts_list_v1",
           "params": [],
           "migration": "database/engineering/20261227120000_shared_contracts.sql"
