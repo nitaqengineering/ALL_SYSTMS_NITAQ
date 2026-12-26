@@ -271,10 +271,10 @@ assert.match(kitchen, /kitchenPreset !== 'classic'/, '?kitchen=classic shows the
 assert.match(kitchen, /oakFronts = KS && kitchenPreset !== 'white'/, '?kitchen=white changes the cabinet finish only');
 assert.match(kitchen, /if \(KS\) return box\(G, groove/, 'base fronts get a finger groove, no bar handle');
 assert.match(kitchen, /if \(!KS\) handle\(G, x2/, 'uppers open with a push');
-assert.match(kitchen, /var topMat = island \? quartz : wallTop;/, 'travertine on wall runs, Calacatta only on an island');
+assert.match(kitchen, /var topMat = island \? quartz : wallTop;/, 'one worktop on every run');
 assert.match(kitchen, /f\.island && Lr >= 1\.2 && !wallAt\(/, 'a module boxed in by the range is no island');
 assert.match(kitchen, /a square module may turn/, 'a misread run still faces its doors into the room');
-assert.match(kitchen, /KX\.travertine, hw, base - h\.y/, 'a travertine backsplash from counter to hood');
+assert.ok(!/KX\.travertine/.test(kitchen) && /function closeRanges\(runs\)/.test(kitchen) && /box\(hood, liftSt/.test(kitchen), 'no stone behind the range, no slot beside it, a brushed steel hood (owner, 2026-12-26)');
 assert.match(kitchen, /part\.mesh\.material = steel; part\.mesh\.userData\.appliance = 'fridge'/, 'the fridge stays steel');
 for (const kind of ['enamel', 'steel', 'glass']) assert.match(source('libMaterials', 'placePilotModel'), new RegExp("f\\.kind === '" + kind + "'"), 'library finish ' + kind);
 assert.match(source('libMaterials', 'placePilotModel'), /rmat\('libBoucle'[\s\S]*rmat\('libFabric'/, 'catalogue fabrics keep their board colour under every finish scheme');

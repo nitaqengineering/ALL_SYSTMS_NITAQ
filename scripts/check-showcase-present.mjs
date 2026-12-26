@@ -6,7 +6,7 @@
 //   its tour through;
 // - showcase_check.mjs stops an empty or oversized villa and warns on a villa without names.
 import assert from 'node:assert/strict';
-import {readFileSync, mkdtempSync, writeFileSync, rmSync} from 'node:fs';
+import {existsSync, readFileSync, mkdtempSync, writeFileSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFileSync} from 'node:child_process';
@@ -25,6 +25,12 @@ const ids = [...new Set([...js.matchAll(/\$\('([A-Za-z][\w-]*)'\)/g)].map((m) =>
 const missing = ids.filter((id) => !made.has(id) && !new RegExp(`id="${id}"`).test(html));
 assert.deepEqual(missing, [], 'viewer ids missing from index.html: ' + missing.join(', '));
 
+// 1b. the floor map is a drawn plan, not a lit top view; it closes on a press outside it.
+assert.match(js, /function planPass\(/, 'the plan is drawn from height and use');
+assert.match(js, /function planDoors\(/, 'doors keep their leaf and swing on the plan');
+assert.match(js, /if \(!planSheet \|\| planSheetKey !== key\)/, 'names are laid out once per sheet, not on every frame');
+assert.match(js, /if \(mapBig && S\.walk && e\.target !== map\)/, 'a press outside closes the big map');
+
 // 2. the presentation tools are wired: the dock buttons, the tour, the view link, notes, versions.
 for (const id of ['bTour', 'bMeasure', 'bNote', 'tour', 'tourNext', 'tourPrev', 'notes', 'noteDialog', 'noteSend', 'verSel', 'marks'])
   assert.ok(html.includes(`id="${id}"`), 'index.html has #' + id);
@@ -38,8 +44,26 @@ assert.ok(/KERB = 0\.8/.test(js) && js.includes('h - W.floor <= KERB && overKerb
 // one menu (2026-12-23): every button the presentation hides is still reachable from it
 {
   const menu = js.slice(js.indexOf('function menuGroups()'), js.indexOf('function toggleInfo()'));
-  for (const id of ['bFurn', 'bGarden', 'bPalms', 'bWalls', 'bTour', 'bMeasure', 'bNote', 'bPlan', 'bReset', 'btnPhoto', 'btnVideo', 'btnCameraRoute', 'btnLang', 'fSet', 'fFull'])
+  for (const id of ['bFurn', 'bGarden', 'bPalms', 'bWalls', 'bMeasure', 'bNote', 'bPlan', 'bReset', 'btnPhoto', 'btnVideo', 'btnCameraRoute', 'btnLang', 'fSet', 'fFull'])
     assert.ok(menu.includes(`'${id}'`), 'the menu has ' + id);
+  // the places list (2026-12-26): one button instead of a row of names; same names told apart; the tour on the bar
+  assert.ok(html.includes('id="pPlace"') && html.includes('id="pplaces"') && !html.includes('pstrip') && !js.includes('pstrip'), 'the row of names is a list behind one button');
+  assert.ok(js.includes('if (all[n] > 1) o.name = n') && js.includes("$('pTour').onclick") && js.includes("presentFly(s, s.li, true)"), 'names told apart; the guided tour glides');
+  // motion (2026-12-26): one picture melts into the next, the visitor can take the camera mid-move, no live blur over the 3D
+  assert.ok(js.includes('function dissolve(fn, ms)') && js.includes('if (veil && !--veil) veilOff();') && js.includes('function flyTake()'), 'dissolves let go once the new frame is drawn; a settling move gives way to the hand');
+  assert.ok(!html.includes('backdrop-filter') && !html.includes('font-weight:600'), 'no blur over a moving picture, no fake bold');
+  const view = readFileSync(new URL('../public/showcase/view.html', import.meta.url), 'utf8');
+  for (const id of ['pPlace', 'pPrev', 'pcap', 'splash', 'tourBar']) assert.ok(view.includes(`id="${id}"`), 'view.html is current: #' + id);
+  const src = (a, b) => js.slice(js.indexOf(a), js.indexOf(b, js.indexOf(a)));
+  const spaces = new Function('S', 'D', 'door', `var MESH = 1, CX = 0, CY = 0; var mainEntrance = () => door, T = (k) => k; var nm = o => S.lang === 'ar' ? (o.nameAr || o.name) : o.name; var inPoly = () => true;
+    ${src('function kindOf(', 'function tourStops()')} ${src('var TOUR_ORDER', 'var TOUR_TXT')}
+    ${src('var P_SKIP', 'var P_ICON')} ${src('var P_SERVICE', '/* One picture melts')} return presentSpaces(0).map(o => o.name);`);
+  const got = spaces({ lang: 'ar' }, { levels: [{ rooms: [['Bedroom 2', 'غرفة نوم 2'], ['Maid', 'غرفة الخادمة'], ['Bedroom 1', 'غرفة نوم 1'], ['Bath', 'حمام']].map(([name, nameAr]) => ({ name, nameAr, area: 9, _c: [0, 0] })),
+    notes: [['Living Area'], ['Living Area'], ['Majles'], ['Area = 97 M / 1044 Sqf'], ['Existing S.b'], ['Outdoor Sitting Area']].map(([name]) => ({ name, x: 0, y: 0 })) }] });
+  assert.deepEqual(got, ['المجلس', 'المعيشة 1', 'المعيشة 2', 'جلسة خارجية', 'غرفة نوم 1', 'غرفة نوم 2', 'غرفة الخادمة'], 'the list: Arabic names, in order, no areas or old-plan labels, service rooms last');
+  const lv = { levels: [{ rooms: [], notes: [{ name: 'Majles', x: 0, y: 9 }, { name: 'Entrance', x: 1, y: 1 }] }, { rooms: [], notes: [{ name: 'Majles', x: 0, y: 9 }] }] };
+  assert.deepEqual(spaces({ lang: 'ar' }, lv, { li: 0, inX: 0, inZ: 0 }), ['mainIn', 'المجلس'], 'the main entrance heads its floor, before the majlis, and is listed once');
+  assert.deepEqual(spaces({ lang: 'ar' }, lv, { li: 1, inX: 0, inZ: 0 })[0] !== 'mainIn', true, 'and only its own floor');
 }
 assert.ok(js.includes("searchParams.set('at'"), 'the share link carries the view');
 assert.ok(!/location\.href\.replace\(\/\[\?&\]debug/.test(js), 'the old view-less share handler is gone');
@@ -174,6 +198,47 @@ try {
 }
 
 // the owner's walk of 4067 (2026-12-26): no freeze at the first mirror, skirting in the floor's stone, square doors, a real lift door, pictures on plain walls
+// the walk always starts at the building's main entrance, read from the building itself (owner, 2026-12-26)
+assert.ok(js.includes('function findEntrance()') && js.includes('function leads(d)') && js.includes('if (!leads(d)) return;'), 'the main entrance is a door between the open ground and the house');
+assert.ok(js.includes('exteriorGates.some(function (g) { var ax') && js.includes('2 * seenBy') && js.includes('(steps ? 1 : 0)'), 'width, name, porch, steps, gate and the Revit exterior views choose the main one');
+assert.ok(js.includes('a door set in a glass opening (116)') && js.includes('on the step before the door (4006)'), 'a door inside a glass front, and an entrance known only by its name, are found too');
+assert.ok(js.includes('if (sp.door && goIn(') && js.includes('if (goIn(false, true)) return;'), 'the walk, the tour and the way in from outside all go through it');
+
+// tap a sofa or a chair, change its cloth (owner, 2026-12-26)
+assert.ok(js.includes('seatPieces = listSeats();') && js.includes('seatsStart(); })') && js.includes("chosenCode('sm', own)") && js.includes('localStorage.setItem(SKEY, seatsCode())'), 'the seating takes a new cloth, kept on this device and in the shared link');
+assert.ok(js.includes('!m2.userData.cloth && albedoLum(m2) < 0.3') && js.includes('m.polygonOffsetFactor = 0;'), 'a dark cloth is not lit as a black screen, and never shows through the throw on it');
+// tap the kitchen, change its fronts or its worktop (owner, 2026-12-26)
+assert.ok(js.includes('kitchens = listKitchens();') && js.includes('kitchensStart(); seatsStart(); })') && js.includes("chosenCode('km', own)") && js.includes('localStorage.setItem(KKEY, kitchensCode())'), 'the kitchen takes new fronts and worktops, kept on this device and in the shared link');
+// tap a curtain or a rug, change its cloth (owner, 2026-12-26)
+assert.ok(js.includes('rugPieces = listRugs();') && js.includes('textilesStart(); kitchensStart();') && js.includes("chosenCode('tm', own)") && js.includes('localStorage.setItem(TKEY, textilesCode())') && js.includes('m === curtainMat || m.userData.voile'), 'curtains and rugs take a new cloth, kept on this device and in the shared link; a sheer one casts no contact shade');
+// tap a wall, change its material (owner, 2026-12-26)
+assert.ok(js.includes('function wallTap(') && js.includes('if (outOfDoors(w.point, n)) return null;'), 'a tapped wall takes a new material indoors; the facade keeps its Revit colour');
+assert.ok(js.includes("chosenCode('wm', own)") && js.includes("['wm', 'fm', 'sm', 'km', 'tm', 'gm', 'xm'].some(") && js.includes('localStorage.setItem(WKEY, wallsCode())'), 'the chosen wall materials come back on this device and travel with the shared link');
+assert.ok(js.includes('look(eye);') && js.includes('never out of the place\'s own outline'), 'all the walls of an L-shaped place are found');
+// a tap on a door goes through it (owner, 2026-12-26: "I can't get into the villa")
+assert.ok(js.includes('if (tapEntrance(f)) {') && js.includes('way = wayThrough(f)') && js.includes('W.target = W.target.next'), 'a tapped door is walked through, and the main door leads in');
+assert.ok(js.includes('if (fly) return; // on the way in already') && js.includes('if (!fly || !fly.entry) flyTake();') && js.includes('goIn(false, false, true)'), 'tapping again on the way in never starts it over, and it starts from where the visitor stands');
+// floors too, and the 14 ambientCG materials in groups (owner, 2026-12-26)
+assert.ok(js.includes('function floorFace(x, z, y)') && js.includes('G.room[j] === rm') && js.includes('the terraces keep their paving'), 'a tapped floor changes in its own place only: the walls bound it, a bath or a kitchen stays on its own');
+assert.ok(js.includes("chosenCode('gm', ownG)") && js.includes('localStorage.setItem(GKEY, groundsCode())') && js.includes("u.searchParams.set('gm', groundsCode())"), 'the interlock and the terraces take a new paving, kept on this device and in the shared link');
+assert.ok(js.includes("['bed', 'tv'].forEach(function (kind)"), 'in a bedroom the feature wall is the one behind the bed, not behind its television');
+assert.ok(js.includes('ceilGroup.add(washMesh); washOnWalls();') && js.includes('wallsFrom(code); washOnWalls();'), 'the arcs of light take the wall\'s own colour: no grey patches on navy, also after a reload');
+{
+  const list = (name, end) => js.slice(js.indexOf(name), js.indexOf(end, js.indexOf(name)));
+  const walls = list('var WALL_MATS = [', 'function matPhoto'), looks = list('var LOOKS = [', '];'), rows = [...looks.matchAll(/id: 'look\d'.*?wall: '(\w+)', focus: '(\w+)', floor: '(\w+)', bedFloor: '(\w+)', seat: '(\w+)', acc: \['(\w+)', '(\w+)', '(\w+)'\], dining: '(\w+)', curtain: '(\w+)', rug: '(\w+)', kit: \['(\w+)', '(\w+)'\]/g)];
+  assert.equal(rows.length, 5, 'five ready-made looks');
+  const cloth = list('var CURTAIN_MATS = [', '], RUG_MATS'), rugs = list('RUG_MATS = [', '].map('), seats = list('var SEAT_MATS = [', '];');
+  const kits = list('var KIT_MATS = {', '};'), floors = walls + list('var BIG_MATS = [', '];') + list('var FLOOR_MATS = ', '  ]);');
+  const parquet = [...js.matchAll(/id: '(\w+)', g: 'parquet'/g)].map((m) => m[1]);
+  assert.ok(parquet.length > 3 && rows.every((r) => !parquet.includes(r[3])), 'no look lays parquet in a hall: large porcelain or marble there (owner, 2026-12-27)');
+  for (const r of rows) [walls, walls, floors, floors, seats, seats, seats, seats, seats, cloth, rugs, kits, kits].forEach((src, i) => assert.ok(src.includes(`'${r[i + 1]}'`), `a look names a material that exists: ${r[i + 1]}`));
+}
+assert.ok(js.includes("chosenCode('xm', ownX)") && js.includes('localStorage.setItem(XKEY, facadeCode())') && js.includes("u.searchParams.set('xm', facadeCode())") && js.includes('facadeGroup(t)'), 'the facade changes by its Revit colour, kept on this device and in the shared link');
+assert.ok(js.includes("chosenCode('fm', ownF)") && js.includes('localStorage.setItem(FKEY, floorsCode())'), 'the chosen floors come back on this device and travel with the shared link');
+for (const [, f] of js.matchAll(/ ph: '([a-z-]+)'/g)) assert.ok(existsSync(new URL(`../public/showcase/textures/${f}.jpg`, import.meta.url)), `material picture ${f}.jpg is there`);
+assert.ok(js.includes('function isJoinery(o)') && js.includes('if (isJoinery(o) !== !!frames) return;') && js.includes('off the wall '), 'window and door frames keep their own colour, and curtains hang clear of the wall');
+// the open plan throws no shadow of what is hidden (owner, 2026-12-26)
+assert.ok(js.includes('function cutShadows()') && js.includes('if (o.userData.sunSeal) o.visible = S.walk;') && js.includes('ground.visible = S.walk || !outsideGround;') && js.includes('if (shadowDirty) { cutShadows(); renderer.shadowMap.needsUpdate = true; shadowDirty = false; }'), 'the floors above and the page outside the plot carry no shadow in the plan view');
 assert.ok(js.includes('function warmMirrors()') && js.includes('warmMirrorsLate('), 'mirror and television shaders are prepared before the visitor walks');
 assert.ok(js.includes('hg[3] > 0.3 && hg[3] < 1.4 ? Math.PI / 2 : hg[3]'), 'a leaf drawn at 45 degrees on the plan opens square');
 assert.ok(js.includes('flip = d.x * sg.n.z - d.z * sg.n.x < 0;'), 'the skirting faces the room, not the wall');
@@ -209,7 +274,15 @@ console.log('PASS showcase presentation: every viewer id exists in the page; rea
     ['a switched-off television shows the room, one screen at a time and not on every frame', /pilot\.status = 'ready'; tvScreens\(\);/],
     ['the television reflection is limited while walking', /if \(same \|\| \(u\.cam && now - u\.at < u\.gap\)\) return;/],
     ['phones and slow computers keep the plain sheen', /able = !PILOT_LOD1 && !aoBlocked;/],
+    ['metals do not turn black at night', /metalNight\(\); if \(S\.walk && !S\.night\) aluTone\(outAmt\);/],
+    ['a white window frame keeps its Revit colour outdoors', /var o = outAmt; aluTone\(o\);/],
     ['stepping over a low wall starts from outdoor ground', /!outdoorGround\(here\.object\)\) return false/],
   ]) if (!re.test(v)) { console.error('FAIL speed: ' + what); process.exit(1); }
+  // two functions of one name in the same scope: the later silently replaces the earlier (it once stopped tap-to-walk)
+  const seen = new Set();
+  for (const m of v.matchAll(/^  (?:async )?function ([\w$]+)/gm)) {
+    if (seen.has(m[1])) { console.error('FAIL showcase: two functions named ' + m[1] + ' in the viewer'); process.exit(1); }
+    seen.add(m[1]);
+  }
   console.log('PASS showcase speed: rays, shaders, rest, lens');
 }
